@@ -14,19 +14,18 @@ from ._board_paths import dangers, world_order
 from ._board_style import page
 from ._combat_turn import _ATTACK, _DEFENCE
 from ._deposit_html import _time
-from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start
+from ._diplomacy_html import _conversation, _label as _room_label, _room_link, _start, referee_thread
 from ._forecast_html import forecast_body
 from ._draft_html import _ACTIONS, _controls, _hidden, _message
 from ._help import help_body
-from ._page_frame import tabs
+from ._page_frame import tabs, unread
 from ._player_map import world_status
 from ._team import share_form
-from ._replay import replay_body
 from ._report_html import foreign_fleet_text, own_fleet_text, world_facts
 from ._faith_odds import section as conversion_section
 from ._rival_html import grant_fields, rival_body
 from ._sheets import received_list
-from .annexes import TRUST, PlayerNote
+from .annexes import MAX_TEXT, TRUST, PlayerNote
 from .coloniser import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action
 from .drafts import GENERAL_ORDERS
 from .duel import NavalForce, resolve_ambush_attack, resolve_exchange
@@ -80,13 +79,13 @@ def standings_page(desk, standings) -> str:
         f'<h2>Classement final</h2>{standings_table(standings, desk.view.player)}'
         '<p class="muted">Deux joueurs au même total partagent la même place.</p></section>'
         f'<section><h2>Points tour après tour</h2>{progress_table(standings)}</section>'
-        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers, les ordres et les combats de tous, tour par tour</a></p>'
+        f'<section><h2>Revoir la partie</h2><p><a class="bouton" href="{desk.base}/revoir?tour=0">L’univers, chaque monde, les ordres et les comptes rendus de tous, tour par tour</a></p>'
         f'<p><a href="{desk.base}/carte">Ma carte du dernier tour</a> · '
         f'<a href="{desk.base}/bilan">Mes comptes rendus, tour par tour</a></p></section>'))
 
 
-def replay_page(desk, frame) -> str:
-    return _screen(desk, "revoir", "Revoir la partie", replay_body(desk.base, frame))
+def replay_page(desk, title: str, body: str) -> str:
+    return _screen(desk, "revoir", title, body)
 
 
 def account_page(desk) -> str:
@@ -268,11 +267,30 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
 # ------------------------------------------------------------------------------------------------- messages
 
 
-def messages_page(desk, code: Optional[str]):
+def _referee_letters(desk) -> str:
+    """Les messages de l'arbitre, et la réponse (NBL-D500)."""
+    return (f'<section><h2>Messages de l’arbitre</h2>{referee_thread(desk.referee)}'
+            f'<form method="post" action="{desk.base}/messages/arbitre">{_hidden("jeton", desk.ticket("arbitre"))}'
+            f'<label>Votre réponse <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
+            '<button>Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Vous seul lisez ses messages.</p></section>')
+
+
+def referee_page(desk, code: Optional[str]) -> str:
+    """Partie sans conversations, ou terminée : seuls ces messages existent."""
+    return _screen(desk, "messages", "Messages", f'<div class="diplomacy">{_referee_letters(desk)}</div>', code)
+
+
+def messages_tab(desk, code: Optional[str], room: bool) -> str:
+    """Onglet ouvert : celui de l'action qui vient d'avoir lieu, sinon le premier qui a du nouveau."""
+    done = {"posee": "fiches", "otee": "fiches", "message": "anonymes", "trop": "anonymes", "reponse": "arbitre", "trop_reponses": "arbitre"}.get(code)
+    return done or "conversations" if done or room else next((tab for tab in ("arbitre", "fiches", "anonymes") if tab in desk.unread), "conversations")
+
+
+def messages_page(desk, code: Optional[str], opened: str):
     """Rend la fonction de rendu attendue par le transport des conversations."""
     def render(route, player, peers, rooms, room, *, create_ticket, reply_ticket=""):
         rows = "".join(f'<li><a href="{_room_link(route, item.id)}"{" aria-current=\"page\"" if room is not None and room.id == item.id else ""}>'
-                       f'{_room_label(item, player)}</a></li>' for item in rooms)
+                       f'{_room_label(item, player)}{unread(desk.unread.get(item.id, 0))}</a></li>' for item in rooms)
         received = "".join(f'<li><p class="muted">Reçu le {_time(m.at)}</p><p class="diplomacy-message">{escape(m.text)}</p></li>'
                            for m in desk.anonymous)
         options = "".join(f'<option value="{escape(peer)}">{escape(peer)}</option>' for peer in peers)
@@ -288,10 +306,11 @@ def messages_page(desk, code: Optional[str]):
                  f'<div class="detail-joueur"><p class="vers-liste"><a href="{route}">← Toutes les conversations</a></p>{_conversation(room, route, player, reply_ticket)}</div></div>')
         anonymous = (f'<section><h2>Messages anonymes</h2>{f"<ul class=\"anonymes\">{received}</ul>" if received else "<p>Aucun message reçu.</p>"}{form}</section>')
         count = lambda items: f" ({len(items)})" if items else ""
-        opened = {"posee": "fiches", "otee": "fiches", "message": "anonymes", "trop": "anonymes"}.get(code, "conversations")
         return _screen(desk, "messages", "Messages", '<div class="diplomacy">' + tabs("courrier", (
-            ("conversations", "Conversations" + count(rooms), talks), ("fiches", "Fiches reçues" + count(desk.sheets), received_list(desk)),
-            ("anonymes", "Messages anonymes" + count(desk.anonymous), anonymous)), opened) + "</div>", code)
+            ("arbitre", "Arbitre", _referee_letters(desk) if desk.referee else "", desk.unread.get("arbitre", 0)),
+            ("conversations", "Conversations" + count(rooms), talks, sum(desk.unread.get(room.id, 0) for room in rooms)),
+            ("fiches", "Fiches reçues" + count(desk.sheets), received_list(desk), desk.unread.get("fiches", 0)),
+            ("anonymes", "Messages anonymes" + count(desk.anonymous), anonymous, desk.unread.get("anonymes", 0))), opened) + "</div>", code)
     return render
 
 

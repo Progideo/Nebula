@@ -20,6 +20,7 @@ from .turns import _utc
 _FORMAT = 1
 MAX_CELL = 99  # Plus grande case, en valeur absolue, où un joueur place un monde.
 MAX_TEXT, MAX_FILES, MAX_NOTES, MAX_ANONYMOUS = 2000, 12, 2000, 10
+MAX_REPLIES = 20  # Réponses d'un joueur à l'arbitre en 24 heures.
 MAX_SHEETS, SHOWN_SHEETS = 30, 100  # Fiches de mondes : envoyées en 24 heures, relues par le destinataire.
 # Du plus sûr au plus dangereux. « inconnu » tant que le joueur n'a rien noté.
 TRUST = {"allie": "Allié sûr", "fiable": "Plutôt fiable", "inconnu": "Inconnu", "mefiance": "Méfiance", "hostile": "Hostile"}
@@ -82,6 +83,17 @@ class AnonymousMessage:
 
 
 @dataclass(frozen=True)
+class RefereeMessage:
+    """Un message entre l'arbitre et un seul joueur (NBL-D500)."""
+
+    player: str
+    from_player: bool
+    at: datetime
+    text: str
+    read: bool  # Lu par son destinataire.
+
+
+@dataclass(frozen=True)
 class SheetRow:
     id: int
     sender: str  # Compte de l'expéditeur : jamais affiché.
@@ -120,6 +132,8 @@ class Annexes:
                 db.execute("CREATE TABLE IF NOT EXISTS sheet (id INTEGER PRIMARY KEY, game TEXT NOT NULL, sender TEXT NOT NULL, "
                            "recipient TEXT NOT NULL, world TEXT NOT NULL, turn INTEGER NOT NULL, at TEXT NOT NULL, "
                            "kept INTEGER NOT NULL DEFAULT 0, UNIQUE (game, sender, recipient, world, turn))")
+                db.execute("CREATE TABLE IF NOT EXISTS referee (id INTEGER PRIMARY KEY, game TEXT NOT NULL, player TEXT NOT NULL, "
+                           "from_player INTEGER NOT NULL, at TEXT NOT NULL, body TEXT NOT NULL, read INTEGER NOT NULL DEFAULT 0)")
         with store._transaction():
             pass
         return store
@@ -238,7 +252,7 @@ class Annexes:
 
     def send_anonymous(self, account: str, game: str, recipient: str, text: str) -> None:
         """L'appelant a déjà vérifié la rencontre. Le compte auteur reste interne : aucune lecture ne le rend."""
-        text = text.strip() if type(text) is str else ""
+        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
         if not text or len(text) > MAX_TEXT:
             raise ValueError("message_invalide")
         now = _utc(self._clock())
@@ -254,6 +268,37 @@ class Annexes:
             rows = db.execute("SELECT at, body FROM anonymous WHERE game = ? AND recipient = ? ORDER BY id DESC",
                               (game, player)).fetchall()
         return tuple(AnonymousMessage(datetime.fromisoformat(at), body) for at, body in rows)
+
+    # ------------------------------------------------------------------------------------- messages de l'arbitre
+
+    def write_referee(self, game: str, player: str, text: str, *, from_player: bool = False) -> None:
+        """L'arbitre écrit à qui il veut ; un joueur ne peut que lui répondre. L'appelant a vérifié qui écrit."""
+        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
+        if not text or len(text) > MAX_TEXT:
+            raise ValueError("message_invalide")
+        now = _utc(self._clock())
+        with self._transaction(write=True) as db:
+            if from_player:
+                past = db.execute("SELECT from_player, at FROM referee WHERE game = ? AND player = ?", (game, player)).fetchall()
+                if all(mine for mine, _ in past):
+                    raise ValueError("message_invalide")
+                if sum(bool(mine) and (now - datetime.fromisoformat(at)).total_seconds() < 86400 for mine, at in past) >= MAX_REPLIES:
+                    raise ValueError("trop_de_reponses")
+            db.execute("INSERT INTO referee (game, player, from_player, at, body) VALUES (?, ?, ?, ?, ?)",
+                       (game, player, int(from_player), now.isoformat(), text))
+
+    def referee_messages(self, game: str, player: Optional[str] = None) -> tuple[RefereeMessage, ...]:
+        """Du plus ancien au plus récent. Sans joueur : ceux de toute la partie, pour l'arbitre."""
+        with self._transaction() as db:
+            rows = db.execute("SELECT player, from_player, at, body, read FROM referee WHERE game = ? AND (? IS NULL OR player = ?) "
+                              "ORDER BY id", (game, player, player)).fetchall()
+        return tuple(RefereeMessage(name, bool(mine), datetime.fromisoformat(at), body, bool(read)) for name, mine, at, body, read in rows)
+
+    def read_referee(self, game: str, player: str, *, by_player: bool) -> None:
+        """Marque comme lus les messages reçus par l'un ou par l'autre."""
+        with self._transaction(write=True) as db:
+            db.execute("UPDATE referee SET read = 1 WHERE game = ? AND player = ? AND from_player = ? AND read = 0",
+                       (game, player, int(not by_player)))
 
     # ------------------------------------------------------------------------------------- fiches de mondes
 

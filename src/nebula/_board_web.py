@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlencode
 
 from . import _board_html as html, _board_pages as pages
 from ._board_map import RINGS, Scene, layout, propose
-from ._board_paths import best_path, dangers, distances
+from ._board_paths import best_path, dangers, distances, world_order
 from ._deposit_web import _closed, read_context
 from ._diplomacy_web import diplomacy_page
 from ._draft_route import decode_path, graph_of
@@ -31,6 +31,7 @@ from ._team import team_page
 from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
 from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
+from .diplomacy import ConversationStorageError
 from .durable import DurabilityError
 from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
@@ -46,10 +47,10 @@ from .turn_account import TurnAccount
 from .turns import PlayerTurn, TurnFlowError
 
 PATHS = frozenset(("/", "/bilan", "/rapport", "/ordres", "/depot", "/diplomatie", "/archive", "/classement", "/revoir", "/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer",
-                   "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche",
+                   "/envoi", "/joueurs", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche", "/messages/arbitre",
                    "/aide", "/simulation", "/equipe", "/equipe/partager", "/simulateur", "/fichiers", "/fichiers/voir", "/fichiers/retirer"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer", "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages",
-                    "/messages/anonyme", "/messages/fiche", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
+                    "/messages/anonyme", "/messages/fiche", "/messages/arbitre", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
 _LOG = logging.getLogger("nebula")
 _RETURNS = {"envoi": "/envoi", "joueurs": "/joueurs", "equipe": "/equipe"}
 
@@ -90,6 +91,26 @@ class Desk:
     _sheets: Callable[[], tuple] = field(default=tuple, repr=False)
     _grants: Callable[[], dict[str, str]] = field(default=dict, repr=False)
     _active: Callable[[], "Desk"] = field(default=None, repr=False)
+    referee: tuple = ()  # Messages échangés avec l'arbitre (NBL-D500).
+    _unread: Callable[[], dict[str, int]] = field(default=dict, repr=False)
+
+    @cached_property
+    def unread(self) -> dict[str, int]:
+        """Messages reçus et pas encore lus, par onglet : `arbitre`, `fiches`, `anonymes`, et chaque conversation par son numéro (NBL-D496)."""
+        return self._unread()
+
+    @cached_property
+    def waiting(self) -> tuple[str, ...]:
+        """Mondes où un rappel attend encore un ordre, dans l'ordre des numéros (NBL-D497). Une flotte vide n'attend rien."""
+        if not self.open:
+            return ()
+        return tuple(sorted({r.world for r in self.reminders if not r.empty}, key=world_order))
+
+    def next_world(self, world: Optional[str]) -> Optional[str]:
+        """Le monde suivant à traiter après celui-ci, en revenant au premier ; rien s'il n'en reste pas d'autre."""
+        rest = [ident for ident in self.waiting if ident != world]
+        after = [ident for ident in rest if world is not None and world_order(ident) > world_order(world)]
+        return (after or rest or [None])[0]
 
     @cached_property
     def active(self) -> "Desk":
@@ -334,10 +355,12 @@ class Board:
                 sent = "a-jour" if mark == str(draft.revision) else "modifie"
         dismissed = frozenset(self._annexes.marks(account, view.game, f"ecarte:{view.turn}")) if current else frozenset()
         cruel = self._cruel(account)
+        may_talk = self._talks is not None and archive is None and not cruel
         return Desk(base, account, report, current, context, is_open, draft if current or context is None else None, archive,
                     self._first(account, view.turn), self._annexes.notes(account, view.game, "joueur"),
                     self._annexes.notes(account, view.game, "monde"), dismissed, sent,
-                    self._talks is not None and archive is None and not cruel, cruel=cruel,
+                    may_talk, cruel=cruel, referee=self._annexes.referee_messages(view.game, view.player),
+                    _unread=lambda: self._unread(account, view, may_talk),
                     _interim=lambda number: self._source.interim_standing(account, number) if cruel else None,
                     _read=lambda number: self._report(account, number),
                     _ticket=lambda operation: self._token(account, view.game, operation), home=self._home,
@@ -349,6 +372,39 @@ class Board:
                         _sheets=lambda: self._received(view),
                         shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),
                         sharers=self._annexes.holders(view.game, "partage", view.player))))
+
+    def _unread(self, account: str, view: Knowledge, may_talk: bool) -> dict[str, int]:
+        found = {"arbitre": sum(not m.from_player and not m.read for m in self._annexes.referee_messages(view.game, view.player))}
+        if may_talk:
+            seen = {key: int(value) for key, value in self._annexes.marks(account, view.game, "lu").items()}
+            found["anonymes"] = len(self._annexes.anonymous_for(view.game, view.player)) - seen.get("anonymes", 0)
+            found["fiches"] = sum(row.id > seen.get("fiches", 0) and not row.kept for row in self._annexes.sheets_for(view.game, view.player))
+            try:
+                rooms = self._talks.list(account)
+            except ConversationStorageError:  # Une pastille ne coupe pas le jeu.
+                _LOG.warning("messages non lus non comptés", exc_info=True)
+                rooms = ()
+            for room in rooms:
+                # Qui a répondu avait lu ce qui précède : une conversation d'avant cette version ne revient pas tout entière.
+                own = max((rank for rank, m in enumerate(room.messages, 1) if m.author == view.player), default=0)
+                found[room.id] = sum(m.author != view.player for m in room.messages[max(own, seen.get(room.id, 0)):])
+        return {key: count for key, count in found.items() if count > 0}
+
+    def _mark_read(self, desk: Desk, tab: str, room: Optional[str] = None) -> None:
+        """Ce que la page montre est lu. Le reste garde sa pastille. Une marque perdue ne coupe pas la lecture."""
+        view, key = desk.view, room or tab
+        if desk.unread.pop(key, None) is None:
+            return
+        try:
+            if tab == "arbitre":
+                self._annexes.read_referee(view.game, view.player, by_player=True)
+                return
+            value = (len(desk.anonymous) if tab == "anonymes" else
+                     max(row.id for row in self._annexes.sheets_for(view.game, view.player)) if tab == "fiches" else
+                     len(self._talks.read(desk.account, room).messages))
+            self._annexes.mark(desk.account, view.game, "lu", key, str(value))
+        except (AnnexError, ValueError):
+            _LOG.warning("message lu non marqué", exc_info=True)
 
     def _received(self, view: Knowledge) -> tuple:
         """Chaque fiche se relit dans le compte rendu de son expéditeur."""
@@ -397,15 +453,13 @@ class Board:
             if path == "/classement":
                 return self._go(f"{base}/carte")
         if path == "/revoir":
-            asked = parse_qs(query[:256])
-            if asked.keys() - {"tour"}:
-                raise PlayerAccessDenied()
             read = getattr(self._source, "replay", None)
             last = self._source.own_archive(account)
             if not callable(read) or last is None:  # Partie en cours : rien de l'univers entier ne se lit.
                 return self._go(f"{base}/carte")
-            frame = read(account, _number(asked["tour"][0]) if asked else last.turn)
-            return "200 OK", pages.replay_page(self.desk(base, account), frame), None
+            from ._replay_web import replay_screen  # Ce module se sert de `Desk`.
+            title, body = replay_screen(self._source, lambda turn: read(account, turn), base, query, last.turn)
+            return "200 OK", pages.replay_page(self.desk(base, account), title, body), None
         if path in ("/", "/rapport", "/ordres", "/archive"):  # Adresses de l'ancienne interface, gardées pour les signets.
             old = parse_qs(query[:4096])
             kept = {key: old[key][0] for key in ("tour", "monde") if key in old}
@@ -623,7 +677,7 @@ class Board:
                 return self._send(desk, form)
             code, place = getattr(self, "_do" + path.replace("/", "_"))(desk, form)
             if path == "/carte/ecarter" or path == "/equipe/partager" and back == "joueurs":
-                return self._go(target, **extra, avis=code)
+                return self._go(target, **extra, **place, avis=code)
             return self._go(f"{base}/{path.split('/')[1]}", **place, avis=code)
         except Stale:
             return self._go(target, **extra, avis="perime")
@@ -633,7 +687,7 @@ class Board:
             return self._go(target, **extra, avis="indisponible")
         except (ValueError, KeyError) as error:
             full = error.args and error.args[0] in ("carnet_plein", "trop_de_fichiers")
-            code = "plein" if full else {"trop_de_messages": "trop", "trop_de_fiches": "trop_fiches"}.get(error.args[0] if error.args else None, "saisie")
+            code = "plein" if full else {"trop_de_messages": "trop", "trop_de_fiches": "trop_fiches", "trop_de_reponses": "trop_reponses"}.get(error.args[0] if error.args else None, "saisie")
             if path == "/carte/placer":  # Le mode et le monde choisi restent, pour corriger la saisie.
                 code = error.args[0] if error.args and error.args[0] in ("case_prise", "case_invalide", "perime") else code
                 extra = {"placer": form.get("monde") or "oui"}
@@ -735,7 +789,14 @@ class Board:
 
     def _do_carte_ecarter(self, desk: Desk, form):
         self._check(desk, form, "ecarter")
-        kind, key = f"ecarte:{desk.view.turn}", form["cle"]
+        kind = f"ecarte:{desk.view.turn}"
+        if "lieu" in form:  # « Rien à faire ici » : tous les rappels de ce monde, puis le suivant (NBL-D497).
+            if not desk.open or form.get("tour") != str(desk.view.turn):  # Page d'un tour passé : le nouveau tour garde ses rappels.
+                return "perime", {}
+            for mark in [r.key for r in desk.reminders if r.world == form["lieu"]]:
+                self._annexes.mark(desk.account, desk.view.game, kind, mark, "1")
+            return "ecarte", {"monde": desk.next_world(form["lieu"]) or form["lieu"]}
+        key = form["cle"]
         for mark in ([key] if key else desk.dismissed):
             self._annexes.mark(desk.account, desk.view.game, kind, mark, "1" if key else None)
         return ("ecarte" if key else None), {}
@@ -810,12 +871,26 @@ class Board:
     # ------------------------------------------------------------------------------------------------ messages
 
     def _messages(self, environ, desk: Desk, code: Optional[str], values: dict[str, str]):
-        if not desk.may_talk:
-            return self._go(f"{desk.base}/carte")
+        reading = environ["REQUEST_METHOD"] == "GET"
+        if not desk.may_talk:  # Mode CRUEL ou partie terminée : l'arbitre seul a pu écrire.
+            if not desk.referee or environ["REQUEST_METHOD"] == "POST" or values:
+                return self._go(f"{desk.base}/carte")
+            if reading:
+                self._mark_read(desk, "arbitre")
+            return "200 OK", pages.referee_page(desk, code), None
         environ = {**environ, "QUERY_STRING": urlencode(values)}
         desk.anonymous = self._annexes.anonymous_for(desk.view.game, desk.view.player)
+        tab = pages.messages_tab(desk, code, "fil" in values)
+        if reading and (tab != "conversations" or values.get("fil") in desk.unread):
+            self._mark_read(desk, tab, values.get("fil"))
         return diplomacy_page(environ, self._source, self._talks, desk.account, f"{desk.base}/messages", self._secret,
-                              pages.messages_page(desk, code))
+                              pages.messages_page(desk, code, tab))
+
+    def _do_messages_arbitre(self, desk: Desk, form):
+        """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation (NBL-D500)."""
+        self._check(desk, form, "arbitre")
+        self._annexes.write_referee(desk.view.game, desk.view.player, form["message"], from_player=True)
+        return "reponse", {}
 
     def _do_messages_anonyme(self, desk: Desk, form):
         self._check(desk, form, "anonyme")

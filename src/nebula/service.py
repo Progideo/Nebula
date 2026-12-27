@@ -147,6 +147,18 @@ class GameSource:
     def replay(self, account, turn):
         return self._current().replay(account, turn)
 
+    def observe(self, turn):
+        return self._current().observe(turn)
+
+    def published(self):
+        return self._current().published()
+
+    def open_deadline(self):
+        return self._current().open_deadline()
+
+    def member(self, player):
+        return self._current().member(player)
+
     def is_cruel(self, account):
         return self._current().is_cruel(account)
 
@@ -242,13 +254,19 @@ def advance(folder: Path, *, clock: Callable[[], datetime] = _now, access: Optio
         return queue_notices(game, ledger, access, settings.base_url, title=title, early=early)
 
 
-def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Optional[str] = None):
+def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Optional[str] = None, source: Optional[GameSource] = None):
     """Les écrans d'une partie, sans la connexion : l'appelant fournit un `REMOTE_USER` vérifié."""
-    source = GameSource(folder / _GAME, clock)
+    source = GameSource(folder / _GAME, clock) if source is None else source
     return create_app(source, drafts=DurableDraftStore.reopen(folder / _DRAFTS), clock=clock, enable_submissions=True,
                       enable_diplomacy=True, enable_archive=True,
                       conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock),
                       annexes=Annexes.open(folder / _ANNEXES, clock=clock), home=home)
+
+
+def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, *, clock: Callable[[], datetime] = _now):
+    """Les écrans de l'arbitre. L'appelant a vérifié que `REMOTE_USER` arbitre cette partie (NBL-D499)."""
+    from ._arbiter_web import ArbiterPages
+    return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage)
 
 
 def with_health(app):

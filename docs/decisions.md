@@ -9796,6 +9796,51 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Téléphone** : chaque utilisateur se lit en fiche, ses actions toujours à l'écran.
 - **Tests** : `tests/test_lobby.py` (`test_debloquer_et_changer_de_role_depuis_la_liste`).
 
+## NBL-D496 — Messages non lus (acceptée le 27 décembre 2026)
+
+- **Origine** : idée proposée à Jean-Baptiste, acceptée : « OK pour les 2 premiers. »
+- **Écran** : le menu « Messages » porte le nombre de messages non lus ; chaque onglet et chaque conversation portent le leur. Un point le rappelle sur le bouton du menu replié. « Messages » s'ouvre sur l'onglet qui a du nouveau.
+- **Lu** : l'onglet ou la conversation sur lequel la page s'ouvre, et rien d'autre. Un courrier reçu avant cette version et resté sans réponse compte une fois comme non lu. Répondre à une conversation vaut lecture de ce qui précède : les échanges d'avant cette version ne reviennent pas tous comme non lus.
+- **Gardé** : dans les notes privées du joueur. Aucun accusé de lecture n'est montré à l'auteur d'un message.
+- **Tests** : `tests/test_arbitre_et_historique.py`.
+
+## NBL-D497 — Monde suivant à traiter (acceptée le 27 décembre 2026)
+
+- **Origine** : seconde idée acceptée avec NBL-D496.
+- **Écran** : en tête de la fiche, un bouton mène au monde suivant qui porte encore un rappel (NBL-D370), dans l'ordre des numéros, puis revient au premier. Une flotte sans vaisseau n'attend rien.
+- **Rien à faire ici** : écarte les rappels de ce monde pour ce tour et passe au suivant. Ils se rétablissent comme avant dans « Ordres ».
+- **Tests** : `tests/test_arbitre_et_historique.py`.
+
+## NBL-D498 — Historique détaillé (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « Quand on visualise un historique, il faut pouvoir visualiser le détail de chaque monde et le compte rendu de chaque joueur, tour par tour. » Complète NBL-D421 et NBL-D426.
+- **Monde** : chaque monde de la carte s'ouvre : propriétaire, populations, industries, réserves, mines, défenses, flottes et cargaisons, trésors, événements du tour, ordres donnés ici, évolution depuis le départ.
+- **Joueur** : son compte rendu tel qu'il l'a reçu ce tour-là. « Vous » le désigne donc, et l'écran le dit.
+- **Jamais montrés** : messages, notes, cartes partagées et brouillons.
+- **Droit** : inchangé pour les joueurs, après la fin de la partie seulement.
+- **Tests** : `tests/test_arbitre_et_historique.py`, `tests/test_simulation_et_relecture.py`.
+
+## NBL-D499 — Un arbitre par partie (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « Chaque partie doit avoir un arbitre (un administrateur). L'arbitre peut visualiser une partie en cours (c'est le seul, même vue que pour l'historique). » Puis : « L'arbitre doit être défini avant le lancement
+  de la partie. Sinon, l'arbitre est un des administrateur qui n'est pas inscrit à la partie. »
+- **Choix** : dans la page d'administration de la partie, jusqu'au départ, parmi les administrateurs qui n'y sont pas inscrits. Qui crée une partie privée en est l'arbitre. Sans choix, un administrateur non inscrit est désigné d'office,
+  celui qui en arbitre le moins ; les parties déjà en cours en reçoivent un de la même façon.
+- **Après le départ** : il ne change plus, pour que personne ne se nomme arbitre afin de voir une partie en cours. Seule exception : il n'est plus administrateur, est bloqué ou supprime son compte ; un autre est alors désigné d'office,
+  et tous les administrateurs en sont prévenus par courriel, l'ancien arbitre aussi. Qui vient de retirer le rôle d'administrateur à l'arbitre ne prend sa place que s'il est le seul possible.
+- **Jouer et arbitrer** s'excluent : un arbitre qui s'inscrit cède sa place. Si tous les administrateurs sont inscrits, la partie se joue sans arbitre et l'administration le signale.
+- **Ce qu'il voit** : les tours joués, comme dans NBL-D498. Jamais les ordres du tour ouvert, ni les messages entre joueurs, ni les notes, ni les brouillons. Les joueurs en sont prévenus à l'inscription et dans « Mon compte ».
+- **Technique** : pages à part (`/arbitre/N/`), droit vérifié à chaque demande ; table `referee` à part, sans effet sur une version antérieure.
+- **Tests** : `tests/test_arbitre_et_historique.py`.
+
+## NBL-D500 — Messages de l'arbitre (acceptée le 27 décembre 2026)
+
+- **Origine** : Jean-Baptiste : « L'arbitre doit aussi pouvoir envoyer un message à un joueur. »
+- **Écran** : l'arbitre choisit un joueur et lui écrit. Le joueur le lit dans « Messages », onglet « Arbitre », même en mode CRUEL et une fois la partie finie. Le message est signé « Arbitre », sans nom ni adresse.
+- **Réponse** : le joueur peut répondre, sans pouvoir ouvrir la conversation lui-même ; 20 réponses en 24 heures au plus.
+- **Courriel** : aucun, la pastille de NBL-D496 le signale.
+- **Tests** : `tests/test_arbitre_et_historique.py`.
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

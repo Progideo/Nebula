@@ -44,7 +44,7 @@ class Site:
         self.base_url = json.loads((self.folder / _SITE).read_text("utf-8"))["base_url"].rstrip("/")
         self.access = AccessStore.reopen(self.folder / service._ACCESS, clock=clock)
         self.lobby = Lobby(self.access, self.base_url)
-        self._apps, self._lock = {}, Lock()
+        self._sources, self._apps, self._arbiters, self._lock = {}, {}, {}, Lock()
         self._files = Lock()  # Une copie en cours et l'effacement d'une partie s'attendent.
         self._retry = {}  # Départ manqué : heure du prochain essai.
         self._wake = {}  # Partie en cours : prochaine heure où elle a quelque chose à faire.
@@ -95,7 +95,8 @@ class Site:
     def _forget(self, number: int) -> None:
         """Libère la mémoire d'une partie rangée ou supprimée. Une partie archivée se recharge si un joueur la relit."""
         with self._lock:
-            self._apps.pop(number, None)
+            for kept in (self._sources, self._apps, self._arbiters):
+                kept.pop(number, None)
 
     def _sweep(self) -> None:
         """Efface les fichiers des parties supprimées (NBL-D428). Un échec est repris au passage suivant."""
@@ -187,24 +188,38 @@ class Site:
 
     # ---------------------------------------------------------------------------------------------- site
 
+    def _source(self, number: int) -> service.GameSource:
+        """À appeler sous verrou. Une seule lecture de la partie pour ses joueurs et son arbitre : elle pèse lourd en mémoire."""
+        if number not in self._sources:
+            self._sources[number] = service.GameSource(self.game_folder(number) / service._GAME, self._clock)
+        return self._sources[number]
+
     def _game_app(self, number: int, home: str):
         with self._lock:
             if number not in self._apps:
-                self._apps[number] = service.game_app(self.game_folder(number), clock=self._clock, home=home)
+                self._apps[number] = service.game_app(self.game_folder(number), clock=self._clock, home=home, source=self._source(number))
             return self._apps[number]
+
+    def _arbiter_app(self, number: int, home: str):
+        with self._lock:
+            if number not in self._arbiters:
+                label = next(game.label for game in self.lobby.games() if game.id == number)
+                self._arbiters[number] = service.arbiter_app(self._source(number), self.game_folder(number), label, home,
+                                                             f"{home}/admin/partie?id={number}", clock=self._clock)
+            return self._arbiters[number]
 
     def app(self, *, mail: bool = True):
         home = urlsplit(self.base_url).path
         pages = LobbyPages(self.lobby, home, submissions=self.submissions, forget=self._forget)
 
         def answer(environ, start_response):
-            _, _, rest = environ.get("PATH_INFO", "").partition("/partie/")
-            number, slash, path = rest.partition("/")
-            account = environ["REMOTE_USER"]
-            if (environ["PATH_INFO"].startswith("/partie/") and slash and number.isascii() and number.isdecimal()
-                    and len(number) < 10 and str(int(number)) == number and self.lobby.plays(account, int(number))):
-                inside = {**environ, "SCRIPT_NAME": f"{home}/partie/{number}", "PATH_INFO": f"/{path}"}
-                return self._game_app(int(number), home)(inside, start_response)
+            # /partie/N/… pour ses joueurs, /arbitre/N/… pour son seul arbitre ; le droit se vérifie à chaque demande.
+            _, kind, number, *path = (*environ.get("PATH_INFO", "").split("/", 3), "", "")[:4]
+            allowed, screens = {"partie": (self.lobby.plays, self._game_app), "arbitre": (self.lobby.arbitrates, self._arbiter_app)}.get(kind, (None, None))
+            if (allowed is not None and environ["PATH_INFO"].count("/") >= 3 and number.isascii() and number.isdecimal()
+                    and len(number) < 10 and str(int(number)) == number and allowed(environ["REMOTE_USER"], int(number))):
+                inside = {**environ, "SCRIPT_NAME": f"{home}/{kind}/{number}", "PATH_INFO": f"/{path[0]}"}
+                return screens(int(number), home)(inside, start_response)
             return pages(environ, start_response)
 
         return service.with_health(with_access(

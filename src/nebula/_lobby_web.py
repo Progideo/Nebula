@@ -43,6 +43,7 @@ _NOTICES = {
     "readmis": "Ce joueur peut de nouveau s’inscrire.",
     "lancee": "La partie démarre. L’univers est créé dans la minute.",
     "cloture": "La clôture du tour est demandée. Le tour suivant s’ouvre dans quelques minutes au plus.",
+    "arbitre_choisi": "L’arbitre est désigné.",
     "chose": "Votre choix pour La Chose est enregistré.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
     "archivee": "La partie est archivée. Elle reste lisible dans « Historique ».",
@@ -98,6 +99,7 @@ _ERRORS = {
     "aucun_inscrit": "Il faut au moins un inscrit pour forcer le départ.",
     "classement_absent": "Le classement final de cette partie n’est pas encore enregistré. Réessayez dans quelques minutes.",
     "nom_different": "Le nom saisi n’est pas celui de la partie. Rien n’a été supprimé.",
+    "arbitre_inscrit": "Cette personne ne peut pas arbitrer la partie : il faut un administrateur qui n’y est pas inscrit.",
     "pas_assez": "Le nombre d’inscrits ne permet pas de lancer cette partie.",
 }
 
@@ -222,7 +224,7 @@ class LobbyPages:
                 raise PlayerAccessDenied()
             return "200 OK", self._users_page(account, None, sought=fields["cherche"], shown=fields["montrer"]), None
         action = {"/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete, "/admin/reglages": self._configure,
-                  "/admin/creer": self._create, "/admin/chose": self._thing, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
+                  "/admin/creer": self._create, "/admin/chose": self._thing, "/admin/arbitre": self._referee, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
                   "/admin/readmettre": self._readmit, "/admin/lancer": self._launch,
                   "/admin/annuler": self._cancel, "/admin/clore": self._close, "/admin/archiver": self._archive, "/admin/supprimer": self._erase, "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss,
                   "/admin/bloquer": self._block, "/admin/debloquer": self._unblock}.get(path)
@@ -283,16 +285,22 @@ class LobbyPages:
                                     self._count(fields, "minimum", "joueurs"), self._count(fields, "maximum", "joueurs")))
         return "/admin?avis=reglages"
 
-    def _create(self, _, fields):
+    def _create(self, account, fields):
         number = self._lobby.create_private(
             fields["nom"], self._count(fields, "jours", "duree_du_tour"), self._count(fields, "minimum", "joueurs"),
-            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"), thing=fields.get("chose") == "oui")
+            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"), thing=fields.get("chose") == "oui", creator=account)
         return f"/admin/partie?id={number}&avis=creee"
 
     def _thing(self, _, fields):
         number = _number(fields["partie"])
         self._lobby.choose_thing(number, fields["chose"] == "oui")
         return f"/admin/partie?id={number}&avis=chose"
+
+    def _referee(self, account, fields):
+        number = _number(fields["partie"])
+        self._lobby.choose_referee(account, number, fields["compte"])
+        _LOG.info("partie %s : %s en est l’arbitre, par %s", number, fields["compte"], account)
+        return f"/admin/partie?id={number}&avis=arbitre_choisi"
 
     def _invite(self, _, fields):
         number = _number(fields["partie"])
@@ -394,8 +402,8 @@ class LobbyPages:
             '<li>Vos résultats : à la fin d’une partie, son classement (pseudonymes, classes, points) est lisible de ses joueurs ; '
             'celui d’une partie publique l’est de tous les comptes, dans « Historique », avec les statistiques qui en sont tirées.</li>'
             '<li>Ce que vous jouez : vos ordres, vos messages aux autres joueurs, vos notes et les fichiers que vous chargez '
-            'dans une partie. Une fois la partie terminée, ses joueurs peuvent relire les ordres de tous. Vos messages et vos notes '
-            'restent privés.</li>'
+            'dans une partie. L’arbitre de la partie, un administrateur qui n’y joue pas, voit pendant la partie les tours joués, avec les ordres et les comptes rendus de '
+            'tous. Une fois la partie terminée, ses joueurs les relisent aussi. Vos messages aux autres joueurs et vos notes restent privés.</li>'
             '<li>Votre connexion : un témoin (cookie) de session, nécessaire au fonctionnement, effacé à la déconnexion. '
             'Le site ne pose aucun autre témoin et ne mesure pas votre navigation.</li></ul>'
             '<p>Rien n’est transmis à un tiers, sauf les courriels, qui passent par le service d’envoi du site.</p></section>'
@@ -421,6 +429,13 @@ class LobbyPages:
         if open_games:
             body += ('<section><h2>Invitations et inscriptions</h2><div class="lignes-parties">'
                      + "".join(self._open_game(account, *row, unfolded=alone or row[3] is not None) for row in open_games) + "</div></section>")
+        followed = self._lobby.arbitrated(account)
+        if followed:
+            body += "<section><h2>Parties que j’arbitre</h2><div class=\"lignes-parties\">" + "".join(
+                f'<div class="ligne-partie"><p><strong>{escape(game.label)}</strong><small>Partie {_kind(game)} · {plural(game.count, "joueur")}</small></p><p>Arbitre</p>'
+                f'<p>Tour {game.turn}<small>Ordres jusqu’au <span class="echeance">{_time(game.deadline)}</span></small></p>'
+                f'<p><a class="bouton" href="{self._home}/arbitre/{game.id}/" aria-label="Suivre {escape(game.label, quote=True)}">Suivre</a></p></div>'
+                for game in followed) + "</div></section>"
         body += f"<section><h2>Mes parties terminées</h2>{rows(ended)}</section>" if ended else ""
         if not self._lobby.has_password(account):  # Compte d'avant NBL-D424, encore connecté par un ancien lien.
             body = ('<section><h2>Choisissez un mot de passe</h2><p>Nebula se connecte maintenant avec votre adresse et un mot de passe, '
@@ -455,6 +470,8 @@ class LobbyPages:
                  f'<span>{game.count} / {game.maximum}<span class="cache"> inscrits</span></span><span class="facultatif muted">{_pace(game.turn_days).capitalize()}</span>'
                  f'<span>{said} {icon("chevron")}</span></summary><section class="enrollment"><p>{plural(game.count, "inscrit")} sur {game.maximum} '
                  f'places · {_pace(game.turn_days)}{"" if game.thing else " · sans La Chose"}</p><p>{start}</p>')
+        if self._lobby.referee(game.id) is not None:
+            intro += '<p class="muted">Un administrateur qui ne joue pas l’arbitre : il peut suivre toute la partie et écrire aux joueurs.</p>'
         if removed:
             return f"{intro}<p>L’administrateur vous a retiré de cette partie.</p></section></details>"
         if entry is None and game.count >= game.maximum:
@@ -654,6 +671,28 @@ class LobbyPages:
                     f'<strong>{escape(game.label)}</strong> <input type="text" name="nom" maxlength="{LABEL_LIMIT}" autocomplete="off" required></label>'),
                     "Supprimer définitivement", style="discret") + "</section>")
 
+    def _referee_part(self, account: str, game: Game) -> str:
+        """L'arbitre de la partie, à choisir jusqu'au départ (NBL-D499)."""
+        if game.state is State.CANCELLED or game.shelved == ERASED:
+            return ""
+        referee, waiting = self._lobby.referee(game.id), game.state is State.OPEN
+        if referee is None:
+            said = "" if game.state is State.ENDED else ('<p class="avis blocking">Aucun arbitre : tous les administrateurs sont inscrits à cette partie. '
+                    'Nommez un autre administrateur dans « Utilisateurs » : il sera désigné aussitôt.</p>')
+        else:
+            said = f"<p><strong>{escape(referee[1])}</strong>{' (vous)' if referee[0] == account else ''}</p>"
+            if self._lobby.arbitrates(account, game.id):
+                said += f'<p><a class="bouton principal" href="{self._home}/arbitre/{game.id}/">Suivre la partie et écrire aux joueurs</a></p>'
+        choices = self._lobby.able_referees(game.id) if waiting else []
+        if len(choices) > 1:
+            options = "".join(f'<option value="{who}"{" selected" if referee is not None and who == referee[0] else ""}>{escape(address)}</option>' for who, address in choices)
+            said += self._form(account, "/admin/arbitre", f'{_hidden(partie=game.id)}<label>Arbitre <select name="compte">{options}</select></label>', "Choisir cet arbitre")
+        if not said:
+            return ""
+        return (f'<section><h2>Arbitre</h2>{said}<p class="muted">Lui seul voit la partie pendant qu’elle se joue, et il peut écrire à un joueur. '
+                + ("Il se choisit avant le départ, parmi les administrateurs qui ne sont pas inscrits. Sans choix, l’un d’eux est désigné d’office."
+                   if waiting else "Il ne change plus une fois la partie commencée, sauf s’il n’est plus administrateur.") + "</p></section>")
+
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         game, entries, invited, removed = self._lobby.roster(number)
         waiting = game.state is State.OPEN
@@ -672,7 +711,7 @@ class LobbyPages:
                 f'{game.maximum} joueurs{f" et {plural(game.absent, "absent")}" if game.absent else ""}, {game.minimum} au minimum · {_pace(game.turn_days)}'
                 + (f" · départ possible dès le {_time(game.due)}" if game.due is not None else "")
                 + (f" · tour {game.turn}, clôture le {_time(game.deadline)}" if game.state is State.RUNNING else "") + "</p>"
-                + ranking + '<section><h2>Inscrits</h2>' + (
+                + ranking + self._referee_part(account, game) + '<section><h2>Inscrits</h2>' + (
                     '<div class="tableau"><table><thead><tr><th>Adresse</th><th>Pseudonyme</th><th>Classes</th>'
                     f'<th>{"" if game.private or game.cruel else "Minimum"}</th><th></th></tr></thead><tbody>{rows}</tbody></table></div>'
                     if entries else "<p>Aucun inscrit pour l’instant.</p>") + "</section>")
