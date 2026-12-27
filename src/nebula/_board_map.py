@@ -13,6 +13,7 @@ from .knowledge import BlackHoleIntel, Knowledge, MevaWorldDetails, NamedWorldIn
 
 TILE, PITCH, MARGIN = 72, 108, 60
 _HALF = TILE // 2
+_FRAME = 7  # Écart entre un monde de départ et son second cadre.
 RINGS = 8
 MODES = {"general": "Général", "eco": "Économique", "mil": "Militaire", "explo": "Exploration", "tresors": "Trésors"}
 OWNERS = {"moi": ("●", "À moi"), "allie": ("◆", "Joueur de confiance"), "autre": ("■", "Autre joueur"),
@@ -27,7 +28,7 @@ class Scene:
     foreign_fleets: tuple = ()
     players: Mapping[str, PlayerNote] = field(default_factory=dict)
     notes: Mapping[str, WorldNote] = field(default_factory=dict)
-    homes: frozenset[str] = frozenset()
+    homes: frozenset[str] = frozenset()  # Mondes de départ sûrs : le mien, et ceux qu'un joueur m'a révélés (NBL-D493).
     risks: Mapping[str, Danger] = field(default_factory=dict)
     selected: Optional[str] = None
     rings: Mapping[str, int] = field(default_factory=dict)
@@ -306,6 +307,12 @@ def _classes(scene: Scene, world) -> str:
     return " ".join(found)
 
 
+def starts(scene: Scene, ident: str) -> str:
+    """« sur » pour un monde de départ connu, « suppose » s'il ne l'est que d'après une note du joueur, sinon rien."""
+    note = scene.notes.get(ident)
+    return "sur" if ident in scene.homes else "suppose" if note is not None and note.home else ""
+
+
 def _description(scene: Scene, world, own: Counter, others: Counter) -> str:
     details = world.details
     parts = [f"Monde {world.id}", world_status(world, scene.view.turn)[1]]
@@ -317,6 +324,8 @@ def _description(scene: Scene, world, own: Counter, others: Counter) -> str:
                   f"{details.mp} MP", f"{details.vi} VI", f"{details.vp} VP"]
     if world.id in scene.received:
         parts.insert(1, scene.received[world.id])
+    if starts(scene, world.id):
+        parts.insert(1, "monde de départ" if starts(scene, world.id) == "sur" else "monde de départ, d’après ma note")
     if own[world.id]:
         parts.append(f"{own[world.id]} de mes flottes")
     if others[world.id]:
@@ -407,17 +416,18 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
                 f'<text class="info" x="{x}" y="{y + dy}">{escape(line)}</text>'
                 for dy, line in ((8, one), (24, two)) if line) + "</g>"
             for mode, (one, two) in _lines(scene, world, own, others).items() if one or two)
-        note = scene.notes.get(world.id)
-        home = world.id in scene.homes or note is not None and note.home
-        signs = ("⌂" if home else "") + ("✉\ufe0e" if world.id in scene.received else "")
-        badges = f'<text class="depart" x="{x + 20}" y="{y - 17}">{signs}</text>' if signs else ""
+        home = starts(scene, world.id)
+        frame = f'<rect class="cadre {home}" x="{x - _HALF - _FRAME}" y="{y - _HALF - _FRAME}" width="{TILE + 2 * _FRAME}" height="{TILE + 2 * _FRAME}" rx="13"/>' if home else ""
+        if home and current:  # Le choix se lit autour des deux cadres, qui restent visibles.
+            frame = f'<rect class="choix" x="{x - _HALF - _FRAME - 6}" y="{y - _HALF - _FRAME - 6}" width="{TILE + 2 * _FRAME + 12}" height="{TILE + 2 * _FRAME + 12}" rx="18"/>' + frame
+        badges = f'<text class="lettre" x="{x + 22}" y="{y - 17}">✉\ufe0e</text>' if world.id in scene.received else ""
         if scene.prepared.get(world.id):
             badges += (f'<circle class="pastille" cx="{x + _HALF - 2}" cy="{y - _HALF + 2}" r="10"/>'
                        f'<text class="compte" x="{x + _HALF - 2}" y="{y - _HALF + 2}">{scene.prepared[world.id]}</text>')
-        inside = (f'<title>{text}</title><rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/>'
+        inside = (f'<title>{text}</title>{frame}<rect x="{x - _HALF}" y="{y - _HALF}" width="{TILE}" height="{TILE}" rx="8"/>'
                   f'<text class="signe" x="{x - 24}" y="{y - 17}">{mark}</text>'
                   f'<text class="numero" x="{x}" y="{y - 16}">{label}</text>{badges}{lines}')
-        style = _classes(scene, world) + (" mobile" if world.id in movable else "")
+        style = _classes(scene, world) + (" depart" if home else "") + (" mobile" if world.id in movable else "")
         if scene.placing is not None and world.id not in movable or scene.reachable is not None and world.id not in scene.reachable:
             drawn.append(f'<g class="monde {style}" data-monde="{label}">{inside}</g>')
         else:
@@ -443,14 +453,14 @@ def _shifted(places, one, other, gap: int = 6):
             (round(x2 - dx * cut + ox), round(y2 - dy * cut + oy)))
 
 
-def legend(view: Knowledge, *, received: bool = False) -> str:
+def legend(view: Knowledge, *, received: bool = False, homes: bool = False, supposed: bool = False) -> str:
     """Une légende par mode : forme et mots, jamais la couleur seule."""
     def group(mode, rows):
         return f'<ul class="legend mode m-{mode}">' + "".join(
             f'<li><span class="mark {style}" aria-hidden="true">{sign}</span>{escape(text)}</li>' for style, sign, text in rows) + "</ul>"
     return "".join((
         group("general", [(f"o-{kind}", sign, text) for kind, (sign, text) in OWNERS.items()]
-              + [("vide", "▲", "Mes flottes"), ("vide", "▼", "Autres flottes"), ("vide", "⌂", "Départ")] + ([("vide", "✉\ufe0e", "Reçu d’un joueur")] if received else [])),
+              + [("vide", "▲", "Mes flottes"), ("vide", "▼", "Autres flottes")] + ([("cadre", "", "Monde de départ")] if homes else []) + ([("cadre suppose", "", "Départ supposé, d’après ma note")] if supposed else []) + ([("vide", "✉\ufe0e", "Reçu d’un joueur")] if received else [])),
         group("eco", [("e0", "", "Aucune production"), ("e1", "", "Moins de 10 UP"), ("e2", "", "10 à 29 UP"),
                       ("e3", "", "30 UP et plus"), ("vide", "P", "Population / plafond"), ("vide", "I", "Industries")]),
         group("mil", [("r0", "", "Sûr"), ("r1", "", "À surveiller"), ("r2", "", "Risqué"), ("r3", "", "Dangereux"),

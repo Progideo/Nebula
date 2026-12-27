@@ -1162,6 +1162,39 @@ class WebTests(SiteCase):
         self.lobby.delete_account(j1.account)  # Un compte supprimé n'est plus dans la liste.
         self.assertEqual([user.address for user in self.lobby.users()], [ADMIN, "j0@exemple.test"])
 
+    def test_debloquer_et_changer_de_role_depuis_la_liste(self):
+        admin, player = self.login(ADMIN), self.login("j0@exemple.test")
+        who = self.account("j0")
+        listed = lambda: self.call("/admin/utilisateurs", cookie=admin)["body"]
+        line = lambda: next(row for row in re.findall("<tr>.*?</tr>", listed()) if ">j0@exemple.test</a>" in row)
+
+        def act(route, cookie=admin, **values):
+            return self.post(cookie, route, page="/admin/utilisateurs" if cookie == admin else "/", retour="liste", **values)
+
+        self.assertIn(f'/admin/utilisateur?compte={who}#blocage">Bloquer', line())  # Les conséquences se lisent d'abord sur la fiche.
+        self.assertNotIn("/admin/bloquer", line())
+        done = act("/admin/nommer", adresse="j0@exemple.test")
+        self.assertTrue(done["headers"]["Location"].split("&")[0].split("?")[0].endswith("/admin/utilisateurs"))
+        self.assertIn("Administrateur</td>", line())
+        self.assertIn("Repasser joueur</button>", line())
+        done = act("/admin/destituer", compte=who)
+        self.assertIn("/admin/utilisateurs?", done["headers"]["Location"])
+        self.assertIn("Joueur</td>", line())
+
+        self.lobby.block("j0@exemple.test")
+        self.assertIn("Bloqué", line())
+        self.assertNotIn("Rendre administrateur", line())
+        done = act("/admin/debloquer", adresse="j0@exemple.test")
+        self.assertIn("/admin/utilisateurs?", done["headers"]["Location"])
+        self.assertNotIn("Débloquer</button>", line())
+
+        own = next(row for row in re.findall("<tr>.*?</tr>", listed()) if "(vous)" in row)
+        self.assertIn("Votre compte", own)
+        self.assertNotIn("<form", own)
+        player = self.login("j0@exemple.test")
+        self.assertEqual(act("/admin/nommer", cookie=player, adresse="j0@exemple.test")["status"], 404)
+        self.assertEqual(act("/admin/debloquer", cookie=player, adresse="j1@exemple.test")["status"], 404)
+
     def test_un_administrateur_bloque_par_son_lien_se_debloque(self):
         admin = self.login(ADMIN)
         self.lobby.invite(self.lobby.create_private("Privée", 1, 7, 7), ("j0@exemple.test",))
@@ -1200,7 +1233,7 @@ class WebTests(SiteCase):
         self.assertEqual(self.call("/partie/3/", cookie=player)["headers"]["Location"], "/partie/3/carte")
         board = self.call("/partie/3/carte", cookie=player)
         self.assertEqual(board["status"], 200)
-        self.assertIn('<a href="/">Mes parties</a>', board["body"])
+        self.assertRegex(board["body"], '<a class="retour" href="/">.*?Mes parties</a>')
         self.assertIn('action="/deconnexion"', board["body"])
         self.assertIn("Joueur 3", board["body"])
         self.assertNotIn("Joueur 4", board["body"])

@@ -731,6 +731,7 @@ class BoardTests(unittest.TestCase):
             self.assertIn("Ariane</strong> vous montre sa carte, et ne voit pas la vôtre", seen)
             self.assertIn("<li>Ariane : vu au tour 00</li>", seen)
             self.assertIn("d’après Ariane", seen)
+            self.assertRegex(seen, rf'data-monde="{hers}"[^>]*><title>[^<]*monde de départ[^<]*</title><rect class="choix"[^>]*><rect class="cadre sur"')  # NBL-D493.
             self.assertIn("Votre propre rapport ne connaît pas ce monde", seen)
             self.assertIn(">Équipe</a>", self.call("/carte", name="Bellatrix")["body"])
             self.assertNotIn(next(p["classe"] for p in PLAYERS if p["pseudonyme"] == "Ariane").capitalize(), seen.partition("<main")[2])
@@ -784,10 +785,16 @@ class BoardTests(unittest.TestCase):
             for account in self.accounts():
                 self.assertNotIn(account, box)
             self.assertNotIn(f'data-monde="{hers}"', self.call("/carte", name="Bellatrix")["body"])
+            self.assertIn("Monde de départ de Ariane.", box)  # La fiche révèle le départ (NBL-D493), et l'expéditrice en est prévenue.
+            self.assertIn("La fiche lui dira aussi que c’est votre monde de départ.", page)
+            framed = lambda body: re.findall(r'data-monde="([^"]+)"[^>]*><title>[^<]*</title>(?:<rect class="choix"[^>]*>)?<rect class="cadre sur"', body)
+            theirs = self.home("Bellatrix").knowledge.own_fleets[0].world
+            self.assertEqual(framed(self.call("/carte", name="Bellatrix")["body"]), [theirs])
             add = next(fields for route, fields in self.forms(self.call("/messages", name="Bellatrix")["body"]) if route == "/messages/fiche")
             self.assertIn("ajoutée à votre carte", self.call("/messages/fiche", add, name="Bellatrix")["body"])
             board = self.call(f"/carte?monde={hers}", name="Bellatrix")["body"]
             self.assertIn(f'data-monde="{hers}"', board)
+            self.assertEqual(sorted(framed(board)), sorted([hers, theirs]))
             self.assertIn("reçu de Ariane, tour 00", board)
             self.assertIn("vous ne pouvez pas encore le viser", board)
             self.assertNotIn('action="/carte/envoyer"', board.partition("fiche-recue")[2])  # Une fiche reçue ne se renvoie pas.
@@ -835,14 +842,14 @@ class BoardTests(unittest.TestCase):
             self.assertIn('href="/joueurs?joueur=Bellatrix"', self.call("/joueurs")["body"])
             page = self.call("/joueurs?joueur=Bellatrix")["body"]
             self.assertIn("rencontré au tour 00", page)
-            note = self.form(page, joueur="Bellatrix", fiche="oui")
+            note = self.form(page, joueur="Bellatrix", confiance="inconnu")
             saved = self.call("/joueurs/note", note | {"classe": "pirate", "att": "5", "accord_mp": "oui", "accord_pille": "oui"})
             self.assertTrue(saved["url"].startswith("/joueurs?joueur=Bellatrix"))
             self.assertIn("5 (votre estimation) · 73 % des VC touchent", saved["body"])
             self.assertIn("Pirate, d’après vos notes", saved["body"])
             self.assertEqual(re.findall(r'name="accord_(\w+)" value="oui" checked', saved["body"]), ["mp", "pille"])
-            # Depuis la liste, la note garde ce qui avait été coché.
-            self.call("/joueurs/note", self.form(self.call("/joueurs")["body"], joueur="Bellatrix", confiance="inconnu"))
+            # Enregistrer de nouveau garde ce qui avait été coché.
+            self.call("/joueurs/note", self.form(saved["body"], joueur="Bellatrix", confiance="inconnu") | {"accord_mp": "oui"})
             self.assertIn('name="accord_mp" value="oui" checked', self.call("/joueurs?joueur=Bellatrix")["body"])
             self.assertEqual(self.call("/joueurs?joueur=Cassiopée".replace("é", "%C3%A9"), follow=False)["headers"]["Location"], "/joueurs")
 
@@ -879,7 +886,9 @@ class BoardTests(unittest.TestCase):
         self.now = FIRST
         advance(self.folder, clock=self.clock)
         def header(path):
-            return re.search(r'<p class="etat">.*?</p>(?:<a class="envoyer.*?</a>)?', self.call(path)["body"], re.S)[0]
+            body = self.call(path)["body"]
+            send, state = re.search(r'<a class="envoyer.*?</a>', body, re.S), re.search(r'<p class="etat">.*?</p>', body, re.S)[0]
+            return (send[0] if send else "") + re.sub(r"</?span[^>]*>", "", state)
         old = ("/carte?tour=0", "/bilan?tour=0")
         live = header("/carte")
         self.assertIn("Ordres du tour 02 · jusqu’au", live)
@@ -920,7 +929,12 @@ class BoardTests(unittest.TestCase):
         note = self.form(page, monde=here) | {"texte": "<i>réserve</i>", "depart": "oui"}
         saved = self.call("/carte/note", note)["body"]
         self.assertIn("&lt;i&gt;réserve", saved)
-        self.assertIn("⌂", saved)
+        self.assertIn('class="cadre sur"', saved)  # Son propre départ se marque tout seul (NBL-D493).
+        self.assertNotIn('class="cadre suppose"', saved)
+        near = next(w.id for w in view.worlds if w.id != here)
+        guess = self.call("/carte/note", self.form(self.call(f"/carte?monde={near}")["body"], monde=near) | {"texte": "", "depart": "oui"})["body"]
+        self.assertIn('class="cadre suppose"', guess)
+        self.assertIn("Départ supposé, d’après ma note", guess)
         self.assertNotIn("réserve", self.call("/carte", name="Bellatrix")["body"])
         self.assertIn("périmée", self.call("/carte/note", note | {"jeton": "faux"})["body"])
         self.assertIn("n’est pas possible", self.call("/carte/note", note | {"monde": "999"})["body"])
@@ -999,7 +1013,7 @@ class BoardTests(unittest.TestCase):
                 raise PlayerAccessDenied()
         with patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize):
             page = self.call("/joueurs")["body"]
-            self.assertIn(">Bellatrix</a></h2>", page)
+            self.assertIn("<h2>Bellatrix</h2>", page)
             self.assertNotIn("Cassiopée", page)
             note = self.form(page, joueur="Bellatrix", confiance="inconnu")
             saved = self.call("/joueurs/note", note | {"confiance": "hostile", "att": "4", "texte": "à surveiller"})["body"]

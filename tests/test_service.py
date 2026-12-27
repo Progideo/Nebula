@@ -221,7 +221,7 @@ class ServiceTests(unittest.TestCase):
         app = build_site(self.folder, clock=self.clock)
         cookie = self.login(app, entry_link(self.folder, "Joueur 1", clock=self.clock).partition("jeton=")[2])
         page = self.call(app, "/envoi", cookie=cookie)["body"]
-        send = page[page.index('action="/envoi"'):]
+        send = page[page.index('action="/envoi"'):].partition("</form>")[0]
         form = {**dict(re.findall(r'name="(rapport|tour|revision|jeton)" value="([^"]*)"', send)), "confirmer_vide": "oui"}
         with patch.object(service.GameSource, "submit", side_effect=DurabilityError("ecriture_impossible")):
             busy = self.call(app, "/envoi", form, cookie=cookie)

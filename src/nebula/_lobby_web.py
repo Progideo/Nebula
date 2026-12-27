@@ -8,11 +8,13 @@ from typing import Optional
 
 from ._board_html import plural
 from ._board_pages import standings_table
+from ._board_icons import icon
 from ._board_style import POLICY, page
 from ._deposit_html import _time
 from ._draft_web import _body, _number, _params
 from ._help import class_list, help_body
 from ._history import game_body, history_body
+from ._page_frame import sign_out, tabs, top_bar
 from .access import INVITE, PER_SITE, AccessStorageError
 from .durable import DurabilityError
 from .launch import (
@@ -119,8 +121,8 @@ def _role(user: User) -> str:
 
 
 def _standing(user: User) -> str:
-    return ('<strong class="blocking">Bloqué</strong>' if user.blocked else "Actif" if user.password else
-            '<span class="muted">Sans mot de passe</span>')
+    return ('<strong class="etiquette arret">Bloqué</strong>' if user.blocked else '<span class="etiquette ok">Actif</span>' if user.password else
+            '<span class="etiquette attention">Sans mot de passe</span>')
 
 
 def _number_field(name: str, label: str, value, low: int, high: int) -> str:
@@ -346,41 +348,39 @@ class LobbyPages:
         _LOG.info("partie %s supprimée par un administrateur", number)
         return "/admin?avis=supprimee"
 
-    def _person(self, actor: str, done: str, target: Optional[str], notice: str) -> str:
-        """Trace l'intervention, par numéros de compte et sans adresse, puis revient à la fiche, ou à la liste sans compte."""
+    def _person(self, actor: str, done: str, target: Optional[str], notice: str, back: Optional[str] = None) -> str:
+        """Trace l'intervention, par numéros de compte et sans adresse, puis revient à la fiche ; à la liste si l'action en vient, ou sans compte."""
         _LOG.info("%s : %s, par %s", target or "adresse sans compte", done, actor)
-        return f"/admin/utilisateurs?avis={notice}" if target is None else f"/admin/utilisateur?compte={target}&avis={notice}"
+        return f"/admin/utilisateurs?avis={notice}" if target is None or back == "liste" else f"/admin/utilisateur?compte={target}&avis={notice}"
 
     def _appoint(self, account, fields):
         self._lobby.add_administrator(fields["adresse"])
-        return self._person(account, "nommé administrateur", self._lobby.account_at(fields["adresse"]), "admin_ajoute")
+        return self._person(account, "nommé administrateur", self._lobby.account_at(fields["adresse"]), "admin_ajoute", fields.get("retour"))
 
     def _dismiss(self, account, fields):
         self._lobby.remove_administrator(account, fields["compte"])
-        return self._person(account, "n’est plus administrateur", fields["compte"], "admin_retire")
+        return self._person(account, "n’est plus administrateur", fields["compte"], "admin_retire", fields.get("retour"))
 
     def _block(self, account, fields):
         self._lobby.block(fields["adresse"])
-        return self._person(account, "bloqué", self._lobby.account_at(fields["adresse"]), "bloquee")
+        return self._person(account, "bloqué", self._lobby.account_at(fields["adresse"]), "bloquee", fields.get("retour"))
 
     def _unblock(self, account, fields):
         self._lobby.unblock(fields["adresse"])
-        return self._person(account, "débloqué", self._lobby.account_at(fields["adresse"]), "debloquee")
+        return self._person(account, "débloqué", self._lobby.account_at(fields["adresse"]), "debloquee", fields.get("retour"))
 
     # --------------------------------------------------------------------------------------------- écrans
 
     def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "") -> str:
-        links = ([("/", "Parties")] + ([("/admin", "Administration"), ("/admin/utilisateurs", "Utilisateurs")] if self._lobby.is_administrator(account) else [])
-                 + [("/historique", "Historique"), ("/aide", "Aide"), ("/compte", "Mon compte")])
-        nav = "".join(f'<a href="{self._home}{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
-                      for path, text in links)
+        links = [("/", "Mes parties", "outils"), ("/historique", "Historique", "historique"), ("/aide", "Aide", "aide"), ("/compte", "Mon compte", "compte")]
+        if self._lobby.is_administrator(account):
+            links += [("/admin", "Administration", "bouclier"), ("/admin/utilisateurs", "Utilisateurs", "population")]
+        bar = top_bar(f"{self._home}/", [(self._home + path, text, picture, path == active) for path, text, picture in links],
+                      right=sign_out(self._home))
         said = (f'<p class="avis ok" role="status">{_NOTICES[code]}</p>' if code in _NOTICES else
                 f'<p class="avis blocking" role="alert">{_ERRORS[code]}</p>' if code in _ERRORS else
                 f'<p class="avis blocking" role="alert">{_DELETION[code]}</p>' if code in _DELETION else "")
-        return page(title, f'<body class="page"><header id="entete"><a class="marque" href="{self._home}/">Nebula</a>'
-                           f'<nav aria-label="Écrans">{nav}</nav><form method="post" action="{self._home}/deconnexion">'
-                           '<button class="discret">Se déconnecter</button></form></header>'
-                           f'<main><h1>{escape(title)}</h1>{said}{body}</main></body>')
+        return page(title, f'<body class="page">{bar}<main><h1>{escape(title)}</h1>{said}{body}</main></body>')
 
     def _account_page(self, account: str, code: Optional[str]) -> str:
         """Ce que le site garde sur la personne, et la suppression de son compte (NBL-D418)."""
@@ -408,31 +408,39 @@ class LobbyPages:
             + '</section>'), code, "/compte")
 
     def _lobby_page(self, account: str, code: Optional[str], typed: Optional[dict] = None) -> str:
-        running, ended, waiting = [], [], []
+        running, ended, open_games = [], [], []
         for game, entry, removed in self._lobby.for_player(account):
             if game.state is State.OPEN:
-                values = typed if typed is not None and typed.get("partie") == str(game.id) else None
-                waiting.append(self._open_game(account, game, entry, removed, values))
+                open_games.append((game, entry, removed, typed if typed is not None and typed.get("partie") == str(game.id) else None))
             else:
-                (ended if game.state is State.ENDED else running).append(self._own_game(game, entry))
-        body = f'<section><h2>Mes parties en cours</h2>{"".join(running)}</section>' if running else ""
-        body += "".join(waiting)
-        body += f'<section><h2>Mes parties terminées</h2>{"".join(ended)}</section>' if ended else ""
+                (ended if game.state is State.ENDED else running).append((game, entry))
+        running.sort(key=lambda row: (row[0].deadline is not None, row[0].deadline))  # L'échéance la plus proche d'abord ; un départ en cours avant tout.
+        rows = lambda games: f'<div class="lignes-parties">{"".join(self._own_game(*row) for row in games)}</div>'
+        body = f"<section><h2>Mes parties en cours</h2>{rows(running)}</section>" if running else ""
+        alone = not running and len(open_games) == 1
+        if open_games:
+            body += ('<section><h2>Invitations et inscriptions</h2><div class="lignes-parties">'
+                     + "".join(self._open_game(account, *row, unfolded=alone or row[3] is not None) for row in open_games) + "</div></section>")
+        body += f"<section><h2>Mes parties terminées</h2>{rows(ended)}</section>" if ended else ""
         if not self._lobby.has_password(account):  # Compte d'avant NBL-D424, encore connecté par un ancien lien.
             body = ('<section><h2>Choisissez un mot de passe</h2><p>Nebula se connecte maintenant avec votre adresse et un mot de passe, '
                     'sans courriel. Choisissez le vôtre avant votre prochaine connexion.</p>'
                     f'<p><a class="bouton" href="{self._home}/mot-de-passe">Choisir un mot de passe</a></p></section>') + body
-        return self._screen(account, "Parties", body, code, "/")
+        return self._screen(account, "Mes parties", body, code, "/")
 
     def _own_game(self, game: Game, entry: Entry) -> str:
         who = f"{escape(entry.pseudonym)}, {entry.role.capitalize()}"
+        name = (f'<div class="ligne-partie"><p><strong>{escape(game.label)}</strong><small>Partie {_kind(game)} · {plural(game.count, "joueur")}'
+                f'{f" et {plural(game.absent, "absent")}" if game.absent else ""}</small></p><p>{who}</p>')
         if game.state is State.LAUNCHING:
-            return f"<p><strong>{escape(game.label)}</strong> · {who} · l’univers est en cours de création.</p>"
-        when = "" if game.state is State.ENDED else f" · tour {game.turn}, ordres jusqu’au {_time(game.deadline)}"
-        return (f'<p><a class="bouton" href="{self._home}/partie/{game.id}/">{escape(game.label)}</a> {who} · '
-                f'{plural(game.count, "joueur")}{f" et {plural(game.absent, "absent")}" if game.absent else ""}{when}</p>')
+            return f"{name}<p>L’univers est en cours de création.</p></div>"
+        over = game.state is State.ENDED
+        when = "" if over else f"Tour {game.turn}<small>Ordres jusqu’au <span class=\"echeance\">{_time(game.deadline)}</span></small>"
+        return (f'{name}<p>{when}</p><p><a class="bouton{"" if over else " principal"}" href="{self._home}/partie/{game.id}/" '
+                f'aria-label="{"Revoir" if over else "Reprendre"} {escape(game.label, quote=True)}">{"Revoir" if over else "Reprendre"}</a></p></div>')
 
-    def _open_game(self, account: str, game: Game, entry: Optional[Entry], removed: bool, typed: Optional[dict]) -> str:
+    def _open_game(self, account: str, game: Game, entry: Optional[Entry], removed: bool, typed: Optional[dict], *,
+                   unfolded: bool = False) -> str:
         if game.cruel:
             start = f"{_CRUEL} Elle commence dès qu’elle réunit {CRUEL_PLAYERS} joueurs."
         elif game.due is None:
@@ -440,12 +448,15 @@ class LobbyPages:
         else:
             start = (f"Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, elle commence "
                      f"dès qu’au moins {game.minimum} inscrits acceptent le nombre de joueurs atteint.")
-        intro = (f'<section class="enrollment"><h2>{escape(game.label)}</h2><p>{plural(game.count, "inscrit")} sur {game.maximum} '
+        tone = "cruel" if game.cruel else "" if game.private else "ok"
+        said = "Retiré" if removed else "Inscrit" if entry is not None else "Complète" if game.count >= game.maximum else "Voir les choix"
+        intro = (f'<details name="inscription"{" open" if unfolded else ""}><summary><strong>{escape(game.label)}</strong>'
+                 f'<span class="facultatif"><span class="etiquette {tone}">{_kind(game)[0].upper()}{_kind(game)[1:]}</span></span>'
+                 f'<span>{game.count} / {game.maximum}<span class="cache"> inscrits</span></span><span class="facultatif muted">{_pace(game.turn_days).capitalize()}</span>'
+                 f'<span>{said} {icon("chevron")}</span></summary><section class="enrollment"><p>{plural(game.count, "inscrit")} sur {game.maximum} '
                  f'places · {_pace(game.turn_days)}{"" if game.thing else " · sans La Chose"}</p><p>{start}</p>')
-        if removed:
-            return f"{intro}<p>L’administrateur vous a retiré de cette partie.</p></section>"
         if entry is None and game.count >= game.maximum:
-            return f'{intro}<p>{_ERRORS["complete"]}</p></section>'
+            return f'{intro}<p>{_ERRORS["complete"]}</p></section></details>'
         if typed is None:
             typed = {"pseudonyme": entry.pseudonym, "tour_final": entry.final_turn, "minimum": entry.minimum,
                      **{f"classe{i}": role for i, role in enumerate(entry.roles, 1)}} if entry is not None else {}
@@ -473,7 +484,7 @@ class LobbyPages:
         leave = "" if entry is None else self._form(account, "/retrait", _hidden(partie=game.id), "Me désinscrire", style="discret")
         state = "" if entry is None else '<p class="avis ok">Vous êtes inscrit.</p>'
         return (f'{intro}{state}{form}{leave}<p class="muted">L’inscription est anonyme : les autres joueurs voient seulement le nombre '
-                'd’inscrits. L’administrateur, lui, voit les inscriptions.</p></section>')
+                'd’inscrits. L’administrateur, lui, voit les inscriptions.</p></section></details>')
 
     def _admin_page(self, account: str, code: Optional[str], typed: Optional[dict] = None, path: str = "") -> str:
         rules = self._lobby.rules()
@@ -504,15 +515,31 @@ class LobbyPages:
             for g in games if g.shelved is None)
         put_away = "".join(f'<li><a href="{self._home}/admin/partie?id={g.id}">{escape(g.label)}</a></li>' for g in games if g.shelved == ARCHIVED)
         put_away = f'<details><summary>Parties archivées</summary><ul>{put_away}</ul></details>' if put_away else ""
-        return self._screen(account, "Administration", (
-            '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
-            f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div>{put_away}</section>'
-            '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
-            'suivantes. Une partie commencée garde les siens. La partie CRUEL n’en suit que la durée d’un tour. Le délai compte depuis l’ouverture des inscriptions.</p>'
-            f'{settings}</section><section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'
-            f'<section class="enrollment"><h2>Utilisateurs</h2><p>Comptes, administrateurs et adresses bloquées.</p><p><a class="bouton" '
-            f'href="{self._home}/admin/utilisateurs">Administrer les utilisateurs</a></p>'
-            '</section>'), code, "/admin")
+        active = {"/admin/reglages": "reglages", "/admin/creer": "creer"}.get(path) or ("reglages" if code == "reglages" else "parties")
+        return self._screen(account, "Administration", tabs("administration", (
+            ("parties", "Parties", '<section><h2>Parties</h2><div class="tableau"><table><thead><tr><th>Nom</th><th>Type</th><th>État</th><th>Joueurs</th>'
+             f'<th>Tour</th></tr></thead><tbody>{rows}</tbody></table></div>{put_away}</section>'),
+            ("creer", "Nouvelle partie privée", f'<section class="enrollment"><h2>Nouvelle partie privée</h2>{create}</section>'),
+            ("reglages", "Réglages généraux", '<section class="enrollment"><h2>Réglages généraux</h2><p class="muted">Ils valent pour la partie publique ouverte et les '
+             'suivantes. Une partie commencée garde les siens. La partie CRUEL n’en suit que la durée d’un tour. Le délai compte depuis l’ouverture des inscriptions.</p>'
+             f'{settings}</section>'),
+            ("utilisateurs", "Utilisateurs", '<section class="enrollment"><h2>Utilisateurs</h2><p>Comptes, administrateurs et adresses bloquées.</p>'
+             f'<p><a class="bouton" href="{self._home}/admin/utilisateurs">Administrer les utilisateurs</a></p></section>')), active), code, "/admin")
+
+    def _person_actions(self, account: str, user: User) -> str:
+        """Dans la liste : débloquer et changer de rôle d'un clic. Bloquer passe par la fiche, qui en dit les conséquences (NBL-D495)."""
+        def act(action, text, **values):
+            return self._form(account, action, _hidden(retour="liste", **values), text, style="action")
+
+        if user.account == account:
+            return '<span class="muted">Votre compte</span>'
+        found = act("/admin/debloquer", "Débloquer", adresse=user.address) if user.blocked else ""
+        if user.administrator:
+            found += act("/admin/destituer", "Repasser joueur", compte=user.account)
+        elif not user.blocked:
+            found += (act("/admin/nommer", "Rendre administrateur", adresse=user.address)
+                      + f'<a class="bouton" href="{self._home}/admin/utilisateur?compte={user.account}#blocage">Bloquer…</a>')
+        return f'<div class="actions-compte">{found}</div>'
 
     def _users_page(self, account: str, code: Optional[str], typed: Optional[dict] = None, path: str = "", *,
                     sought: str = "", shown: str = "tous") -> str:
@@ -522,12 +549,12 @@ class LobbyPages:
         rows = "".join(
             "<tr><td>" + (escape(user.address) if user.account is None else
                           f'<a href="{self._home}/admin/utilisateur?compte={user.account}">{escape(user.address)}</a>')
-            + (" (vous)" if user.account == account else "") + f"</td><td>{_standing(user)}"
-            + (self._form(account, "/admin/debloquer", _hidden(adresse=user.address), "Débloquer", style="discret")
-               if user.account is None else "")
-            + f"</td><td>{_role(user)}</td><td>{user.waiting}</td><td>{user.running}</td><td>{user.ended}</td></tr>" for user in listed)
-        table = (f'<div class="tableau"><table><thead><tr><th>Adresse</th><th>État</th><th>Rôle</th><th>Inscrit</th><th>En cours</th>'
-                 f"<th>Terminées</th></tr></thead><tbody>{rows}</tbody></table></div>" if listed else "<p>Aucun utilisateur ne correspond.</p>")
+            + (" (vous)" if user.account == account else "") + f"</td><td>{_standing(user)}</td><td>{_role(user)}</td>"
+            f'<td data-titre="Inscrit">{user.waiting}</td>'
+            f'<td data-titre="En cours">{user.running}</td><td data-titre="Terminées">{user.ended}</td>'
+            f"<td>{self._person_actions(account, user)}</td></tr>" for user in listed)
+        table = (f'<div class="tableau en-fiches"><table><thead><tr><th>Adresse</th><th>État</th><th>Rôle</th><th>Inscrit</th><th>En cours</th>'
+                 f"<th>Terminées</th><th>Actions</th></tr></thead><tbody>{rows}</tbody></table></div>" if listed else "<p>Aucun utilisateur ne correspond.</p>")
         options = "".join(f'<option value="{name}"{" selected" if name == shown else ""}>{label}</option>' for name, (label, _) in _FILTERS.items())
         search = self._form(account, "/admin/utilisateurs", (
             f'<label>Adresse contenant <input type="search" name="cherche" maxlength="254" autocomplete="off" value="{escape(sought, quote=True)}"></label> '
@@ -540,7 +567,7 @@ class LobbyPages:
 
         return self._screen(account, "Utilisateurs", (
             f'<section><p>{plural(sum(u.account is not None for u in users), "compte")} · {plural(sum(u.administrator for u in users), "administrateur")}'
-            f' · {plural(sum(u.blocked for u in users), "bloqué")}. Ouvrez une adresse pour changer son rôle ou la bloquer.</p>{search}'
+            f' · {plural(sum(u.blocked for u in users), "bloqué")}. Ouvrez une adresse pour voir ses parties.</p>{search}'
             f'<p class="muted" role="status">{len(listed)} sur {len(users)} dans la liste</p>{table}'
             '<p class="muted">« Sans mot de passe » : la personne est invitée ou inscrite, mais n’a pas encore choisi de mot de passe.</p></section>'
             '<section class="enrollment"><h2>Ajouter un administrateur</h2><p class="muted">Les administrateurs ont tous les mêmes droits, y compris '
@@ -558,11 +585,17 @@ class LobbyPages:
             '<div class="tableau"><table><thead><tr><th>Partie</th><th>Pseudonyme</th><th>État</th></tr></thead>'
             f"<tbody>{rows}</tbody></table></div>" if games else "<p>Aucune partie.</p>") + "</section>")
         address = _hidden(adresse=user.address)
+        effects = "".join(f"<li>{escape(game.label)} : {'son inscription est retirée' if game.state is State.OPEN else 'elle garde sa place, sans pouvoir jouer'}.</li>"
+                          for game, _ in games if game.state in (State.OPEN, State.LAUNCHING, State.RUNNING))
+        effects = f"<p>Pour cette personne :</p><ul>{effects}</ul>" if effects else ""
         if who == account:
             body += '<section class="enrollment"><p>C’est votre compte : seul un autre administrateur peut changer votre rôle.</p></section>'
-        elif user.blocked:  # Avant le rôle : « Ne plus m'écrire » peut bloquer un administrateur sans mot de passe.
-            body += ('<section class="enrollment"><h2>Blocage</h2><p>Débloquée, cette personne pourra de nouveau se connecter et s’inscrire. '
+        elif user.blocked:
+            body += ('<section class="enrollment" id="blocage"><h2>Blocage</h2><p>Débloquée, cette personne pourra de nouveau se connecter et s’inscrire. '
                      "Les inscriptions perdues ne reviennent pas.</p>" + self._form(account, "/admin/debloquer", address, "Débloquer") + "</section>")
+            if user.administrator:  # « Ne plus m'écrire » peut bloquer un administrateur sans mot de passe.
+                body += ('<section class="enrollment"><h2>Rôle</h2><p>Cette personne garde le rôle d’administrateur, sans pouvoir se connecter.</p>'
+                         + self._form(account, "/admin/destituer", _hidden(compte=who), "Retirer le rôle d’administrateur") + "</section>")
         elif user.administrator:
             body += ('<section class="enrollment"><h2>Rôle</h2><p>Cette personne a les mêmes droits que vous. Pour la bloquer, retirez-lui '
                      "d’abord ce rôle.</p>" + self._form(account, "/admin/destituer", _hidden(compte=who), "Retirer le rôle d’administrateur")
@@ -570,7 +603,7 @@ class LobbyPages:
         else:
             body += ('<section class="enrollment"><h2>Rôle</h2><p>Un administrateur règle le site, gère les parties et les utilisateurs, et '
                      "voit les adresses. Un courriel prévient la personne.</p>" + self._form(account, "/admin/nommer", address, "Rendre administrateur")
-                     + f'</section><section class="enrollment"><h2>Blocage</h2><p>{_BLOCKING} Aucun courriel ne prévient la personne.</p>'
+                     + f'</section><section class="enrollment" id="blocage"><h2>Blocage</h2><p>{_BLOCKING} Aucun courriel ne prévient la personne.</p>{effects}'
                      + self._form(account, "/admin/bloquer", address, "Bloquer") + "</section>")
         return self._screen(account, user.address, body, code, "/admin/utilisateurs")
 

@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ._draft_web import _body
 from ._help import help_body
+from ._page_frame import LOGO
 from ._report_html import shell
 from ._passwords import MAX_LENGTH, MIN_LENGTH, weakness
 from .access import CONFIRM, RECOVER, SESSION_LIFETIME, AccessStorageError, AccessStore
@@ -24,11 +25,16 @@ from .publication import PlayerAccessDenied
 from .web import _response
 
 _LOG = logging.getLogger("nebula")
-_HEADER = '<header><strong>Nebula</strong><span>Connexion</span></header>'
+_HEADER = f'<header class="entree"><a class="marque" href="{{home}}">{LOGO}<span>Nebula</span></a></header>'
+_SKY = ('<aside class="ciel"><svg viewBox="0 0 400 300" aria-hidden="true"><ellipse class="orbite" cx="200" cy="150" rx="190" ry="120" transform="rotate(-14 200 150)"/>'
+        '<circle class="astre" cx="200" cy="150" r="78"/><path class="stries" d="M128 122q72 30 144-4M123 142q77 32 154-5M123 162q77 32 154-6M130 184q70 28 140-6M146 206q54 18 108-6"/>'
+        '<ellipse class="anneau" cx="200" cy="150" rx="138" ry="34" transform="rotate(-24 200 150)"/><circle class="lune" cx="316" cy="62" r="9"/></svg>'
+        '<h2>Un tour à la fois.</h2><p>Explorez les mondes voisins, négociez et préparez vos ordres en secret. À chaque échéance, tous les ordres sont joués ensemble.</p></aside>')
 
 
-def _page(title, body):
-    return shell(title, f'{_HEADER}<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>')
+def _page(title, body, *, home="/", sky=False):
+    card = f'<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>'
+    return shell(title, _HEADER.format(home=escape(home)) + (f'<div class="accueil">{_SKY}{card}</div>' if sky else card))
 
 
 QUESTION_LIFETIME = 1800  # Secondes pendant lesquelles un formulaire affiché peut être envoyé.
@@ -188,7 +194,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                      f'maxlength="{MAX_LENGTH}" required></label><button type="submit">Entrer</button></form>{other}'
                      f'<p>{_link(prefix, "/mot-de-passe-oublie", asking["/mot-de-passe-oublie"][0])}</p>'
                      '<p class="muted">Vous entriez jusqu’ici par un lien reçu par courriel ? Choisissez votre mot de passe en passant '
-                     f'une fois par « {asking["/mot-de-passe-oublie"][0]} ».</p>')
+                     f'une fois par « {asking["/mot-de-passe-oublie"][0]} ».</p>', sky=True)
 
     def ask_page(path, notice="", address=""):
         title, creation = asking[path]

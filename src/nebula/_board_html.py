@@ -13,6 +13,7 @@ from ._deposit_html import _time
 from ._draft_html import _controls, _hidden, _label, _message, _meva_overflows, \
     meva_warning, weight_one_notice
 from ._draft_route import encode_path
+from ._page_frame import sign_out, top_bar
 from ._report_html import _report, foreign_fleet_text, own_fleet_text
 from ._send_checks import _FLEET_SUBJECTS
 from .annexes import MAX_CELL, MAX_SHEETS
@@ -115,17 +116,23 @@ def sending(desk) -> tuple[str, str]:
     return "vert", "envoyés, encore modifiables"
 
 
+_SCREENS = {  # Adresse : nom et icône de chaque écran.
+    "classement": ("Classement", "trophee"), "revoir": ("Revoir", "historique"), "carte": ("Carte", "carte"), "bilan": ("Compte rendu", "rapport"),
+    "joueurs": ("Joueurs", "population"), "equipe": ("Équipe", "drapeau"), "messages": ("Messages", "messages"),
+    "simulation": ("Simuler le tour", "recherche"), "simulateur": ("Simulateur", "tir"), "fichiers": ("Fichiers", "charger"), "aide": ("Aide", "aide"),
+}
+
+
 def header(desk, active: str) -> str:
-    links = ([("classement", "Classement"), ("revoir", "Revoir")] if desk.archive is not None else []) + [("carte", "Carte"), ("bilan", "Compte rendu"), ("joueurs", "Joueurs")]
+    link = lambda path: (f"{desk.base}/{path}", *_SCREENS[path], path == active)
+    main = (["classement", "revoir"] if desk.archive is not None else []) + ["carte", "bilan", "joueurs"]
     if desk.shared_with or desk.sharers:
-        links.append(("equipe", "Équipe"))
+        main.append("equipe")
     if desk.may_talk:
-        links.append(("messages", "Messages"))
-    links += [("simulateur", "Simulateur"), ("fichiers", "Fichiers"), ("aide", "Aide")]
-    nav = "".join(f'<a href="{desk.base}/{path}"{" aria-current=\"page\"" if path == active else ""}>{text}</a>'
-                  for path, text in links)
-    if desk.home is not None:
-        nav += f'<a href="{desk.home}/">Mes parties</a>'
+        main.append("messages")
+    tools = (["simulation"] if desk.active.open else []) + ["simulateur", "fichiers", "aide"]
+    home = desk.base if desk.home is None else desk.home
+    back = "" if desk.home is None else f'<a class="retour" href="{desk.home}/">{icon("retour")}Mes parties</a>'
     role = f", {escape(desk.role.capitalize())}" if desk.role else ""
     state, send = "", ""
     if desk.archive is not None:
@@ -135,15 +142,18 @@ def header(desk, active: str) -> str:
     elif desk.active.context is not None:
         now = desk.active  # Un tour passé ne dit rien de l'échéance ni de l'envoi du tour en cours (NBL-D491).
         when = f'<span class="echeance">{_time(now.context.deadline)}</span>'
-        state = f"Ordres du tour {now.context.number:02d}{f' sur {CRUEL_TURNS}' if now.cruel else ''} · " + (f"jusqu’au {when}" if now.open else "tour clos, calcul en cours")
+        state = (f'<span class="ordres-du">Ordres du tour {now.context.number:02d}{f" sur {CRUEL_TURNS}" if now.cruel else ""} · </span>'
+                 + (f'<span class="jusque">jusqu’au </span>{when}' if now.open else "tour clos, calcul en cours"))
         if now.open:
             count = len(now.draft.orders)
             colour, status = sending(now)
-            send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">Envoyer mes ordres ({count})'
-                    f'<small>{status}</small></a>')
-    return (f'<header id="entete"><a class="marque" href="{desk.base}/carte">Nebula</a><nav aria-label="Écrans">{nav}</nav>'
-            f'<p class="etat"><strong>{escape(desk.report.knowledge.player)}</strong>{role}<br>{state}</p>{send}'
-            f'<form method="post" action="{desk.base if desk.home is None else desk.home}/deconnexion"><button class="discret">Se déconnecter</button></form></header>')
+            send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">{icon("envoyer")}<span>Envoyer mes ordres ({count})'
+                    f'<small>{status}</small></span></a>')
+    strip = (f'<div class="bandeau">{back}<p class="partie">{escape(desk.view.game)}</p>'
+             f'<p class="qui"><strong>{escape(desk.view.player)}</strong>{role}</p><p class="etat">{icon("historique")}<span>{state}</span></p>'
+             f'{sign_out(home)}</div>')
+    return top_bar(f"{desk.base}/carte", [link(path) for path in main], tools=[link(path) for path in tools], right=send, strip=strip,
+                   leave=sign_out(home, " replie"))
 
 
 # ------------------------------------------------------------------------------------------- ordres préparés
@@ -469,7 +479,7 @@ def search_box(desk, index) -> str:
             f'{_hidden("tour", desk.view.turn) if not desk.current else ""}'
             '<input type="search" name="cherche" list="connus" placeholder="Monde, flotte ou trésor" '
             f'aria-label="Chercher un monde, une flotte ou un trésor" required><datalist id="connus">{options}</datalist>'
-            '<button>Aller</button></form>')
+            f'<button aria-label="Aller" title="Chercher">{icon("loupe")}</button></form>')
 
 
 def map_tools(view, *, past: bool, rings: bool = True) -> str:
@@ -477,18 +487,33 @@ def map_tools(view, *, past: bool, rings: bool = True) -> str:
                     for key, text in MODES.items())
     choice = "".join(f'<option value="{n}">{plural(n, "déplacement")}</option>' for n in range(1, RINGS + 1))
     return (f'<fieldset class="modes"><legend>Carte</legend>{modes}</fieldset>'
-            + (f'<label>À portée du monde choisi <select id="couronnes"><option value="0">ne pas montrer</option>{choice}</select></label>'
+            + (f'<label title="Montrer les mondes à portée du monde choisi">Portée <select id="couronnes"><option value="0">sans</option>{choice}</select></label>'
                if rings else "")
-            + ('<label class="choix-passes"><input type="checkbox" id="voir-passes" checked> Trajets du tour passé</label>' if past else "")
-            + '<span class="zoom avec-script" hidden><button type="button" data-zoom="1.25" aria-label="Agrandir">+</button>'
-              '<button type="button" data-zoom="0.8" aria-label="Réduire">−</button>'
-              '<button type="button" data-recentrer>Recentrer</button><button type="button" data-tout>Tout voir</button></span>')
+            + ('<label class="choix-passes"><input type="checkbox" id="voir-passes" checked> Trajets du tour passé</label>' if past else ""))
+
+
+_ZOOM = '<span class="zoom avec-script" hidden>' + "".join(
+    f'<button type="button" {what} aria-label="{name}" title="{name}">{icon(picture)}</button>' for what, name, picture in (
+        ('data-zoom="1.25"', "Agrandir", "plus"), ('data-zoom="0.8"', "Réduire", "moins"),
+        ("data-recentrer", "Recentrer", "cible"), ("data-tout", "Tout voir", "cadre"))) + "</span>"
 
 
 def map_section(scene: Scene, href, tools: str, spot=None) -> str:
-    return (f'<section id="carte" aria-label="Carte"><div id="reglages">{tools}</div>'
-            f'<div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>'
-            f'<div id="legende">{legend(scene.view, received=bool(scene.received))}</div></section>')
+    """La carte et ses réglages. Sur un téléphone, la légende et les réglages rares se replient derrière deux cases à cocher."""
+    more = "".join(f'<input type="checkbox" class="bascule" id="voir-{key}" aria-label="{text}"><label class="outil" for="voir-{key}" title="{text}">'
+                   f'{icon(picture)}</label>' for key, text, picture in (("reglages", "Réglages de la carte", "reglages"), ("legende", "Légende", "aide")))
+    return (f'<section id="carte" aria-label="Carte"><div class="petits-outils">{more}</div><div id="reglages">{tools}</div>'
+            f'<div class="cadre-carte"><div id="dessin" class="map" role="region" aria-label="Zone de carte" tabindex="0">{render_map(scene, href, spot)}</div>{_ZOOM}</div>'
+            f'<div id="legende">{legend(scene.view, received=bool(scene.received), homes=bool(scene.homes), supposed=any(n.home for n in scene.notes.values()))}</div></section>')
+
+
+# Sous 960 pixels, la fiche est une feuille en bas de l'écran : repliée, à mi-hauteur ou haute. Trois boutons radio, sans script.
+SHEET = ('<input type="radio" name="feuille" class="bascule" id="feuille-basse" aria-label="Fiche repliée">'
+         '<input type="radio" name="feuille" class="bascule" id="feuille-mi" aria-label="Carte et fiche" checked>'
+         '<input type="radio" name="feuille" class="bascule" id="feuille-haute" aria-label="Fiche en grand">'
+         f'<div class="poignee"><label for="feuille-basse" class="vers-basse">{icon("chevron")}Réduire</label>'
+         f'<label for="feuille-mi" class="vers-mi">{icon("outils")}Carte et fiche</label>'
+         f'<label for="feuille-haute" class="vers-haute">{icon("monter")}Agrandir la fiche</label></div>')
 
 
 def unsent_notice(desk) -> str:
@@ -517,7 +542,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
         turns += f' <a href="{desk.base}/carte">Revenir au tour en cours</a>'
     tabs = (("monde", "Monde", world_html), ("ordres", f"Ordres ({len(desk.draft.orders)})" if desk.draft is not None else "Ordres", orders_panel(desk)),
             ("flottes", "Flottes", fleet_list(desk)),
-            ("rapport", "Compte rendu", report_tab(desk)))
+            ("rapport", "Résumé", report_tab(desk)))
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}><label for="ong-{key}">{escape(title)}</label>'
                     for key, title, _ in tabs)
     folds = "".join(f'<div class="volet" id="volet-{key}">{content}</div>' for key, _, content in tabs)
@@ -527,7 +552,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
         move = (f'<a class="bouton principal" href="{desk.link(monde=scene.selected or None)}">Terminer le déplacement</a>' if scene.placing is not None
                 else f'<a class="bouton" href="{desk.link(placer="oui")}">Déplacer les mondes</a>')
     tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past))}<span id="placement">{move}</span>'
-    body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}'
+    body = (f'<body class="jeu">{header(desk, "carte")}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
             f'<aside id="panneau" aria-label="Détails et ordres"><p class="tours">{turns}</p>{unsent_notice(desk)}'
             f'<div class="onglets">{marks}{folds}</div>{notice(code, what)}</aside></main></body>')
     return page(f"Tour {view.turn:02d}", body)

@@ -186,7 +186,7 @@ def replay_body(base: str, frame) -> str:
         return f'<a class="bouton" href="{base}/revoir?tour={turn}">{text}</a>'
 
     events = turn_events(frame)
-    steps = " ".join(f'<strong aria-current="true">{turn}</strong>' if turn == frame.turn else f'<a href="{base}/revoir?tour={turn}">{turn}</a>'
+    steps = "".join(f'<strong aria-current="true">{turn}</strong>' if turn == frame.turn else f'<a href="{base}/revoir?tour={turn}">{turn}</a>'
                      for turn in range(0, frame.last + 1))
     moves = told = ""
     if frame.turn > 0:
@@ -196,7 +196,7 @@ def replay_body(base: str, frame) -> str:
     moment = "Départ de la partie" if frame.turn == 0 else f"Fin du tour {frame.turn}" + (" : fin de la partie" if frame.turn == frame.last else "")
     return (f'<section><h2>{moment}</h2><p class="tours">{link(frame.turn - 1, "← Tour précédent") if frame.turn > 0 else ""} '
             f'{link(frame.turn + 1, "Tour suivant →") if frame.turn < frame.last else ""}</p>'
-            f'<nav class="tours" aria-label="Tours">Tour : {steps}</nav>'
+            f'<nav class="bande-tours" aria-label="Tours">{steps}</nav>'
             f'{universe_svg(frame, events)}<p class="muted">Chaque case est un monde : son numéro, la lettre de son propriétaire et les vaisseaux '
             'présents (VI, VP et VC des flottes). Les points de couleur signalent les flottes d’autres joueurs. Un monde sombre est neutre. '
             f'Survolez une case pour le détail, ou ouvrez le tableau.{moves}</p>{worlds_table(frame)}</section>{told}'

@@ -167,7 +167,7 @@ def _head(desk, world, others: str, count: int) -> str:
     if details is not None:
         kind = "neutre" if details.owner is None else "moi" if details.owner == view.player else "autre"
         owner = {"neutre": "Neutre", "moi": "À moi"}.get(kind) or f"À {details.owner}"
-    status = " · ".join(filter(None, (owner, world_status(world, view.turn)[1])))
+    status = " · ".join(filter(None, (owner, "Mon monde de départ" if world.id == desk.start else "", world_status(world, view.turn)[1])))
     neighbours = sorted({b if a == world.id else a for a, b in connections(view.worlds) if world.id in (a, b)}, key=world_order)
     links = ('<p class="voisins">Voisins : ' + " ".join(f'<a href="{desk.link(monde=n)}">{escape(n)}</a>' for n in neighbours) + "</p>"
              if neighbours else "")
