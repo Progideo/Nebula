@@ -9750,6 +9750,15 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Traces** : chaque changement de rôle ou blocage est écrit dans le journal du service, par numéros de compte. La recherche part en POST pour que l'adresse cherchée n'entre pas dans les journaux d'accès.
 - **Tests** : `tests/test_lobby.py` (`test_liste_et_fiche_des_utilisateurs`, `test_administrateurs_et_blocage_par_les_ecrans`).
 
+## NBL-D491 — En-tête d'un tour passé (acceptée le 27 décembre 2026)
+
+- **Origine** : défaut relevé pendant la revue des maquettes de refonte ; correction demandée par Jean-Baptiste le même jour.
+- **Défaut** : la carte et le compte rendu d'un tour passé annonçaient « tour clos, calcul en cours » et retiraient le bouton d'envoi, alors que
+  le tour en cours était ouvert.
+- **Écran** : l'en-tête parle toujours du tour en cours : son numéro, son échéance, les ordres préparés et la couleur du bouton (NBL-D415). Le
+  rapport passé reste en lecture seule : aucun ordre ne s'y prépare.
+- **Tests** : `tests/test_board_web.py` (`test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.

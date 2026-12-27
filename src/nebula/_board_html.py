@@ -132,12 +132,13 @@ def header(desk, active: str) -> str:
         rank = "ex æquo" if desk.archive.tied else ""
         state = (f'<a href="{desk.base}/classement">Partie terminée · vous êtes {desk.archive.position}'
                  f'{"er" if desk.archive.position == 1 else "e"} {rank} avec {desk.archive.total} points</a>')
-    elif desk.context is not None:
-        when = f'<span class="echeance">{_time(desk.context.deadline)}</span>'
-        state = f"Ordres du tour {desk.context.number:02d}{f' sur {CRUEL_TURNS}' if desk.cruel else ''} · " + (f"jusqu’au {when}" if desk.open else "tour clos, calcul en cours")
-        if desk.open:
-            count = len(desk.draft.orders)
-            colour, status = sending(desk)
+    elif desk.active.context is not None:
+        now = desk.active  # Un tour passé ne dit rien de l'échéance ni de l'envoi du tour en cours (NBL-D491).
+        when = f'<span class="echeance">{_time(now.context.deadline)}</span>'
+        state = f"Ordres du tour {now.context.number:02d}{f' sur {CRUEL_TURNS}' if now.cruel else ''} · " + (f"jusqu’au {when}" if now.open else "tour clos, calcul en cours")
+        if now.open:
+            count = len(now.draft.orders)
+            colour, status = sending(now)
             send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">Envoyer mes ordres ({count})'
                     f'<small>{status}</small></a>')
     return (f'<header id="entete"><a class="marque" href="{desk.base}/carte">Nebula</a><nav aria-label="Écrans">{nav}</nav>'

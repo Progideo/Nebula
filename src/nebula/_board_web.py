@@ -89,6 +89,12 @@ class Desk:
     sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
     _sheets: Callable[[], tuple] = field(default=tuple, repr=False)
     _grants: Callable[[], dict[str, str]] = field(default=dict, repr=False)
+    _active: Callable[[], "Desk"] = field(default=None, repr=False)
+
+    @cached_property
+    def active(self) -> "Desk":
+        """Le tour en cours, même quand la page montre un tour passé (NBL-D491)."""
+        return self if self.current else self._active()
 
     @cached_property
     def sheets(self) -> tuple:
@@ -322,6 +328,7 @@ class Board:
                     _peek=lambda before: self._drafts.peek(account, before),
                     _account=lambda number: self._source.turn_account(account, number), latest=latest.knowledge.turn,
                     _grants=lambda: self._annexes.marks(account, view.game, "accord"),
+                    _active=lambda: self.desk(base, account),
                     **({} if archive is not None or cruel else dict(
                         _sheets=lambda: self._received(view),
                         shared_with=frozenset(self._annexes.marks(account, view.game, "partage")),

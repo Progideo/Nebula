@@ -874,6 +874,32 @@ class BoardTests(unittest.TestCase):
         self.assertIn("Revenir au tour en cours", old)
         self.assertNotIn('value="ajouter"', old)
 
+    def test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours(self):
+        """NBL-D491 : l'en-tête d'un ancien rapport parle du tour en cours, jamais du tour lu."""
+        self.now = FIRST
+        advance(self.folder, clock=self.clock)
+        def header(path):
+            return re.search(r'<p class="etat">.*?</p>(?:<a class="envoyer.*?</a>)?', self.call(path)["body"], re.S)[0]
+        old = ("/carte?tour=0", "/bilan?tour=0")
+        live = header("/carte")
+        self.assertIn("Ordres du tour 02 · jusqu’au", live)
+        self.assertIn('class="envoyer rouge"', live)
+        self.assertEqual([header(path) for path in old], [live, live])
+
+        self.call("/carte", self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"})
+        self.call("/envoi", self.form(self.call("/envoi")["body"], tour="2"))
+        live = header("/carte")
+        self.assertIn("Envoyer mes ordres (1)", live)
+        self.assertNotIn("rouge", live)
+        self.assertEqual([header(path) for path in old], [live, live])
+        self.assertNotIn('value="ajouter"', self.call("/carte?tour=0")["body"])  # Le rapport passé reste en lecture seule.
+
+        self.now += timedelta(days=4)  # Échéance passée, tour pas encore calculé.
+        live = header("/carte")
+        self.assertIn("Ordres du tour 02 · tour clos, calcul en cours", live)
+        self.assertNotIn("envoyer", live)
+        self.assertEqual([header(path) for path in old], [live, live])
+
     def test_commandes_refusees_avec_un_message(self):
         good = self.form(self.call("/carte")["body"], action=Action.BUILD_VP.value) | {"quantite": "1"}
         for change, text in (({"revision": "9"}, "Le brouillon a changé"), ({"jeton": "x"}, "n’est pas possible"),
