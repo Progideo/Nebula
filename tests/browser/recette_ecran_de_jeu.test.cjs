@@ -69,9 +69,10 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   // Aux flèches, le menu reste ouvert d'un mode à l'autre ; à la souris, il se referme sur le choix.
   await page.locator(".menu-carte.modes summary").click();
   await page.locator("#mode-general").focus();
-  for (const step of [1, 2]) await page.keyboard.press("ArrowDown");
+  for (const key of ["ArrowDown", "ArrowDown", "ArrowUp"]) await page.keyboard.press(key);
   assert.equal(await page.locator(".menu-carte.modes").evaluate(menu => menu.open), true);
   await page.locator("label", { hasText: "Militaire" }).click();
+  assert.equal(await page.locator(".menu-carte.modes").evaluate(menu => menu.open), false);
 
   // Au tour 0 les flottes sont vides : l'écran le dit, et des VC s'y construisent avant le départ.
   // Une tuile ouvre son détail à la place des autres, un ordre sa saisie ; la flèche y revient (NBL-D414, D502).

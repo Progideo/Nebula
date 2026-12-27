@@ -754,9 +754,12 @@ SCRIPT = r"""
     else { ecrit = true; aller(action, { method: "POST", body: champs }).finally(() => { ecrit = false; }); }
   });
   addEventListener("popstate", () => aller(location.href, undefined, false));
+  let clavier = false;  // Le dernier geste : ":focus-visible" ne le dit pas de la même façon dans Safari.
+  addEventListener("keydown", () => { clavier = true; }, true);
+  addEventListener("pointerdown", () => { clavier = false; }, true);
   document.addEventListener("change", e => {
     // Choisi à la souris ou au doigt, le mode se lit aussitôt sur la carte ; au clavier, les flèches passent par chacun.
-    if (e.target.name === "mode" && !e.target.matches(":focus-visible")) e.target.closest("details").open = false;
+    if (e.target.name === "mode" && !clavier) e.target.closest("details").open = false;
     if (!e.target.matches(".bascule")) return;
     if (e.target.name === "feuille") requestAnimationFrame(recentrer);  // La place laissée à la carte vient de changer.
     if (e.target.name === "piece") tous(".choix:checked").forEach(c => { c.checked = false; });
