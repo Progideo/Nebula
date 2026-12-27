@@ -394,6 +394,7 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
   .ouvrir-menu { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid #3f5a76; border-radius: .5rem; cursor: pointer; order: 3; }
   #entete nav { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; padding: .5rem .8rem 1rem; background: var(--panel); border-bottom: 1px solid var(--border);
     box-shadow: 0 1rem 2rem #000a; }
+  #entete nav { max-height: calc(100vh - 3.6rem); max-height: calc(100dvh - 3.6rem); overflow-y: auto; } #entete nav > * { flex: none; }
   #menu:checked ~ nav { display: flex !important; } #menu:checked + .ouvrir-menu { background: var(--active); color: var(--accent); }
   #menu:focus-visible + .ouvrir-menu { outline: 3px solid #ffc478; }
   #entete nav a, .menu-outils > summary { min-height: 2.9rem; border: 0; } #entete nav a .icone, .menu-outils > summary > .icone { display: block !important; }
