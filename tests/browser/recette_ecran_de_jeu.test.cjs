@@ -289,10 +289,13 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await page.locator(".poignee .vers-haute").tap();
   assert.equal(await page.locator("#dessin").isVisible(), false);
   await page.locator(".poignee .vers-mi").tap();
+  // Le nom de la partie reste à l'écran, le joueur est en tête du menu.
+  assert.ok(await page.locator(".bandeau .partie").isVisible());
   // Le menu replié mène aux autres écrans, sans dépasser.
   await page.locator(".ouvrir-menu").tap();
   assert.ok(await page.getByRole("link", { name: "Joueurs" }).isVisible());
   assert.ok(await fits());
+  assert.ok(await page.locator("nav .qui").isVisible());
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("link", { name: "Joueurs" }).isVisible(), false);
   await page.locator("#entete .envoyer").tap();

@@ -742,7 +742,9 @@ class BoardTests(unittest.TestCase):
             self.assertNotIn(f"monde={hers}\"", self.call("/carte", name="Bellatrix")["body"])
             stop = self.form(self.call("/equipe")["body"], joueur="Bellatrix", operation="arreter")
             self.assertIn("ne voit plus votre carte", self.call("/equipe/partager", stop)["body"])
-            self.assertNotIn(f"monde={hers}\"", self.call("/equipe", name="Bellatrix")["body"])
+            after = self.call("/equipe", name="Bellatrix")["body"]
+            self.assertNotIn(f"monde={hers}\"", after)
+            self.assertEqual(after.count('<rect class="cadre '), 1)  # Le départ d'Ariane disparaît avec sa carte.
 
     def met(self, *names):
         """Ces joueurs se sont rencontrés ; les autres, personne."""

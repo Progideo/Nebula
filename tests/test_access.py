@@ -486,6 +486,7 @@ class AccessWebTests(AccessCase):
                 with_access(self.inner, self.store, wrong)
         app = with_access(self.inner, self.store, "http://127.0.0.1:8765/jeu/", secure=False)
         self.assertEqual(self.call("/rapport", app=app)[1]["Location"], "/jeu/connexion")
+        self.assertIn('class="marque" href="/jeu/"', self.call("/connexion", app=app)[2])
         self.ask("alix@exemple.test", app=app)
         self.assertIn("http://127.0.0.1:8765/jeu/entrer?jeton=", self.store.reserve_mail().body)
 

@@ -1162,11 +1162,19 @@ class WebTests(SiteCase):
         self.lobby.delete_account(j1.account)  # Un compte supprimé n'est plus dans la liste.
         self.assertEqual([user.address for user in self.lobby.users()], [ADMIN, "j0@exemple.test"])
 
+    def test_un_joueur_retire_le_lit_sans_formulaire(self):
+        player = self.login("j0@exemple.test")
+        self.enroll(1)
+        self.lobby.remove(1, self.account("j0"))
+        shown = self.call("/", cookie=player)["body"].partition("<strong>Partie n° 1</strong>")[2].partition("</details>")[0]
+        self.assertIn("L’administrateur vous a retiré de cette partie.", shown)
+        self.assertNotIn("<form", shown)
+
     def test_debloquer_et_changer_de_role_depuis_la_liste(self):
         admin, player = self.login(ADMIN), self.login("j0@exemple.test")
         who = self.account("j0")
         listed = lambda: self.call("/admin/utilisateurs", cookie=admin)["body"]
-        line = lambda: next(row for row in re.findall("<tr>.*?</tr>", listed()) if ">j0@exemple.test</a>" in row)
+        line = lambda: next(row for row in re.findall("<tr role.*?</tr>", listed()) if ">j0@exemple.test</a>" in row)
 
         def act(route, cookie=admin, **values):
             return self.post(cookie, route, page="/admin/utilisateurs" if cookie == admin else "/", retour="liste", **values)
@@ -1188,7 +1196,10 @@ class WebTests(SiteCase):
         self.assertIn("/admin/utilisateurs?", done["headers"]["Location"])
         self.assertNotIn("Débloquer</button>", line())
 
-        own = next(row for row in re.findall("<tr>.*?</tr>", listed()) if "(vous)" in row)
+        away = self.post(admin, "/admin/nommer", page="/admin/utilisateurs", retour="//exemple.test", adresse="j0@exemple.test")
+        self.assertIn(f"/admin/utilisateur?compte={who}&", away["headers"]["Location"])  # Seul « liste » est connu.
+        act("/admin/destituer", compte=who)
+        own = next(row for row in re.findall("<tr role.*?</tr>", listed()) if "(vous)" in row)
         self.assertIn("Votre compte", own)
         self.assertNotIn("<form", own)
         player = self.login("j0@exemple.test")
@@ -1233,7 +1244,7 @@ class WebTests(SiteCase):
         self.assertEqual(self.call("/partie/3/", cookie=player)["headers"]["Location"], "/partie/3/carte")
         board = self.call("/partie/3/carte", cookie=player)
         self.assertEqual(board["status"], 200)
-        self.assertRegex(board["body"], '<a class="retour" href="/">.*?Mes parties</a>')
+        self.assertRegex(board["body"], '<a class="retour" href="/">.*?Mes parties</span></a>')
         self.assertIn('action="/deconnexion"', board["body"])
         self.assertIn("Joueur 3", board["body"])
         self.assertNotIn("Joueur 4", board["body"])

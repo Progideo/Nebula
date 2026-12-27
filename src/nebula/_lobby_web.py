@@ -455,6 +455,8 @@ class LobbyPages:
                  f'<span>{game.count} / {game.maximum}<span class="cache"> inscrits</span></span><span class="facultatif muted">{_pace(game.turn_days).capitalize()}</span>'
                  f'<span>{said} {icon("chevron")}</span></summary><section class="enrollment"><p>{plural(game.count, "inscrit")} sur {game.maximum} '
                  f'places · {_pace(game.turn_days)}{"" if game.thing else " · sans La Chose"}</p><p>{start}</p>')
+        if removed:
+            return f"{intro}<p>L’administrateur vous a retiré de cette partie.</p></section></details>"
         if entry is None and game.count >= game.maximum:
             return f'{intro}<p>{_ERRORS["complete"]}</p></section></details>'
         if typed is None:
@@ -547,13 +549,13 @@ class LobbyPages:
         users, wanted = self._lobby.users(), sought.strip().lower()
         listed = [user for user in users if wanted in user.address and _FILTERS[shown][1](user)]
         rows = "".join(
-            "<tr><td>" + (escape(user.address) if user.account is None else
+            '<tr role="row"><td role="cell">' + (escape(user.address) if user.account is None else
                           f'<a href="{self._home}/admin/utilisateur?compte={user.account}">{escape(user.address)}</a>')
-            + (" (vous)" if user.account == account else "") + f"</td><td>{_standing(user)}</td><td>{_role(user)}</td>"
-            f'<td data-titre="Inscrit">{user.waiting}</td>'
-            f'<td data-titre="En cours">{user.running}</td><td data-titre="Terminées">{user.ended}</td>'
-            f"<td>{self._person_actions(account, user)}</td></tr>" for user in listed)
-        table = (f'<div class="tableau en-fiches"><table><thead><tr><th>Adresse</th><th>État</th><th>Rôle</th><th>Inscrit</th><th>En cours</th>'
+            + (" (vous)" if user.account == account else "") + f'</td><td role="cell" data-titre="État">{_standing(user)}</td><td role="cell" data-titre="Rôle">{_role(user)}</td>'
+            f'<td role="cell" data-titre="Inscrit">{user.waiting}</td>'
+            f'<td role="cell" data-titre="En cours">{user.running}</td><td role="cell" data-titre="Terminées">{user.ended}</td>'
+            f'<td role="cell">{self._person_actions(account, user)}</td></tr>' for user in listed)
+        table = (f'<div class="tableau en-fiches"><table role="table"><thead><tr><th>Adresse</th><th>État</th><th>Rôle</th><th>Inscrit</th><th>En cours</th>'
                  f"<th>Terminées</th><th>Actions</th></tr></thead><tbody>{rows}</tbody></table></div>" if listed else "<p>Aucun utilisateur ne correspond.</p>")
         options = "".join(f'<option value="{name}"{" selected" if name == shown else ""}>{label}</option>' for name, (label, _) in _FILTERS.items())
         search = self._form(account, "/admin/utilisateurs", (

@@ -132,7 +132,7 @@ def header(desk, active: str) -> str:
         main.append("messages")
     tools = (["simulation"] if desk.active.open else []) + ["simulateur", "fichiers", "aide"]
     home = desk.base if desk.home is None else desk.home
-    back = "" if desk.home is None else f'<a class="retour" href="{desk.home}/">{icon("retour")}Mes parties</a>'
+    back = "" if desk.home is None else f'<a class="retour" href="{desk.home}/">{icon("retour")}<span>Mes parties</span></a>'
     role = f", {escape(desk.role.capitalize())}" if desk.role else ""
     state, send = "", ""
     if desk.archive is not None:
@@ -153,7 +153,7 @@ def header(desk, active: str) -> str:
              f'<p class="qui"><strong>{escape(desk.view.player)}</strong>{role}</p><p class="etat">{icon("historique")}<span>{state}</span></p>'
              f'{sign_out(home)}</div>')
     return top_bar(f"{desk.base}/carte", [link(path) for path in main], tools=[link(path) for path in tools], right=send, strip=strip,
-                   leave=sign_out(home, " replie"))
+                   leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>{role} · {escape(desk.view.game)}</p>{sign_out(home, " replie")}')
 
 
 # ------------------------------------------------------------------------------------------- ordres préparés

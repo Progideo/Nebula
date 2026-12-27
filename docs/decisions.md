@@ -9778,6 +9778,7 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Écran** : deux traits fins autour du monde de départ, de la couleur de son propriétaire, d'épaisseur constante quel que soit le zoom. Choisi, un trait blanc entoure le tout.
 - **Départ d'un autre joueur** : révélé seulement par le partage existant, fiche d'un monde (NBL-D476) ou carte d'équipe, et par les fichiers importés. Avant l'envoi d'une fiche ou le partage de la carte, l'écran prévient le joueur qu'il le révèle.
   Le serveur ne transmet rien d'autre de plus.
+- **Partages déjà faits** : le départ se lit du rapport du tour 0, pas de la fiche. Une fiche ou une carte partagée avant cette version le révèle donc aussi. Accepté : le partage lui-même était voulu ; signalé à Jean-Baptiste.
 - **Supposé** : un départ noté par le joueur lui-même a un cadre extérieur en tirets.
 - **Tests** : `tests/test_board_web.py`.
 

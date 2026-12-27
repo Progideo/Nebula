@@ -6,6 +6,7 @@ Un courriel ne part que pour créer un compte ou remplacer un mot de passe oubli
 """
 
 from collections import deque
+from functools import partial
 from hmac import compare_digest, digest
 from html import escape
 from ipaddress import ip_address, ip_network
@@ -32,7 +33,7 @@ _SKY = ('<aside class="ciel"><svg viewBox="0 0 400 300" aria-hidden="true"><elli
         '<h2>Un tour à la fois.</h2><p>Explorez les mondes voisins, négociez et préparez vos ordres en secret. À chaque échéance, tous les ordres sont joués ensemble.</p></aside>')
 
 
-def _page(title, body, *, home="/", sky=False):
+def _page(title, body, *, home, sky=False):
     card = f'<main class="enrollment"><section><h1>{title}</h1>{body}</section></main>'
     return shell(title, _HEADER.format(home=escape(home)) + (f'<div class="accueil">{_SKY}{card}</div>' if sky else card))
 
@@ -174,6 +175,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         raise ValueError("adresse_publique_invalide")
     root = base_url.rstrip("/")
     prefix = base.path.rstrip("/")
+    page = partial(_page, home=f"{prefix}/")
     # Le préfixe `__Host-` interdit à un autre sous-domaine de poser ce cookie ; il exige HTTPS.
     cookie = "__Host-nebula" if secure else "nebula"
 
@@ -187,7 +189,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
     def login_page(notice="", address=""):
         other = (f'<p>Nouveau joueur ? Vous pouvez {_link(prefix, "/creer-un-compte", "créer un compte")}, '
                  f'ou d’abord lire {_link(prefix, "/aide", "comment jouer")}.</p>' if signup else "")
-        return _page("Se connecter", f'{intro()}{notice}<form method="post" class="order-form" action="{escape(prefix)}/connexion">'
+        return page("Se connecter", f'{intro()}{notice}<form method="post" class="order-form" action="{escape(prefix)}/connexion">'
                      '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="username" '
                      f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
                      '<label>Mot de passe <input type="password" name="motdepasse" autocomplete="current-password" '
@@ -200,10 +202,10 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         title, creation = asking[path]
         back = f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'
         if not mail:
-            return _page(title, '<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être demandé ici. Demandez votre lien '
+            return page(title, '<p>L’envoi des courriels est coupé sur ce site : aucun lien ne peut être demandé ici. Demandez votre lien '
                          f'à l’organisateur de la partie.</p>{back}')
         question, token = gate.question()
-        return _page(title, f'{notice}<form method="post" class="order-form" action="{escape(prefix)}{path}">'
+        return page(title, f'{notice}<form method="post" class="order-form" action="{escape(prefix)}{path}">'
                      '<label>Votre adresse de courriel <input type="email" name="adresse" autocomplete="email" '
                      f'maxlength="254" value="{escape(address, quote=True)}" required></label>'
                      f'<label>{escape(question)} Répondez en chiffres. <input type="text" name="reponse" inputmode="numeric" '
@@ -215,14 +217,14 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                      f'votre mot de passe.{" Les autres joueurs ne voient jamais votre adresse. Une fois connecté, l’écran « Mon compte » dit ce que le site garde et permet de supprimer le compte." if creation else ""}</p>{back}')
 
     def choose_page(token, address, notice=""):
-        return _page("Choisissez votre mot de passe", f'{notice}<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
+        return page("Choisissez votre mot de passe", f'{notice}<form method="post" class="order-form" action="{escape(prefix)}/entrer">'
                      f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">{_new_password(address)}'
                      '<button type="submit">Enregistrer et entrer</button></form>')
 
     def change_page(address, known, notice=""):
         current = ('<label>Mot de passe actuel <input type="password" name="actuel" autocomplete="current-password" '
                    f'maxlength="{MAX_LENGTH}" required></label>' if known else '<input type="hidden" name="actuel" value="">')
-        return _page("Changer de mot de passe" if known else "Choisir un mot de passe",
+        return page("Changer de mot de passe" if known else "Choisir un mot de passe",
                      f'{notice}<form method="post" class="order-form" action="{escape(prefix)}/mot-de-passe">{current}'
                      f'{_new_password(address)}<button type="submit">Enregistrer</button></form><p class="muted">Vos autres appareils '
                      f'seront déconnectés.</p><p>{_link(prefix, "/", "Revenir au jeu")}</p>')
@@ -263,7 +265,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         if path == "/aide" and signup and method in ("GET", "HEAD"):  # Lisible avant de créer un compte.
             session = session_of(environ)
             if session is None or store.account(session) is None:
-                return reply(_page("Comment jouer", help_body() + f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'))
+                return reply(page("Comment jouer", help_body() + f'<p>{_link(prefix, "/connexion", "Revenir à la connexion")}</p>'))
         if not public:
             session = session_of(environ)
             account = store.account(session) if session is not None else None
@@ -273,7 +275,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
                 environ["REMOTE_USER"] = account
                 return app(environ, start_response)
         if method not in ("GET", "HEAD", "POST") or path == "/deconnexion" and method != "POST":
-            return reply(_page("Méthode non autorisée", ""), "405 Method Not Allowed")
+            return reply(page("Méthode non autorisée", ""), "405 Method Not Allowed")
         posted = method == "POST"
         # Un autre site, même voisin, ne connecte ni ne déconnecte personne. Un navigateur ancien n'envoie pas cet en-tête.
         if posted and environ.get("HTTP_SEC_FETCH_SITE", "same-origin") not in ("same-origin", "none"):
@@ -304,12 +306,12 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             fields, (_, creation) = fields_of("adresse", "jeton", "reponse", "site"), asking[path]
             if not requests.allowed(visitor(environ)):
                 _LOG.warning("demandes de lien suspendues pour un visiteur : trop de demandes")
-                return reply(_page("Trop de demandes", "<p>Trop de liens ont été demandés depuis votre accès. Réessayez plus tard.</p>"),
+                return reply(page("Trop de demandes", "<p>Trop de liens ont été demandés depuis votre accès. Réessayez plus tard.</p>"),
                              "429 Too Many Requests")
 
             def sent(notice=""):
                 # Même réponse pour toutes les adresses : ne pas révéler qui a un compte.
-                return reply(_page("Consultez vos courriels", (
+                return reply(page("Consultez vos courriels", (
                     f"<p>Si cette adresse {'est valable' if creation else 'a un compte'}, un lien pour choisir votre mot de passe lui est "
                     "envoyé. Il fonctionne une seule fois.</p><p>Rien reçu ? Regardez dans les indésirables. Le site écrit très peu à une "
                     "même adresse : un lien déjà reçu et pas encore utilisé reste bon, un jour pour un nouveau compte, une heure après un "
@@ -334,15 +336,15 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
         token = parse_qs(environ.get("QUERY_STRING", "")[:4096]).get("jeton", [""])[0]
         if path == "/ne-plus-ecrire":
             if not posted:  # Ouvrir le lien ne fait rien : certaines messageries le visitent.
-                return reply(_page("Ne plus recevoir de courriel", "<p>Quelqu’un a saisi ou invité votre adresse sur Nebula, un jeu en ligne. "
+                return reply(page("Ne plus recevoir de courriel", "<p>Quelqu’un a saisi ou invité votre adresse sur Nebula, un jeu en ligne. "
                                    "Confirmez, et ce site ne vous écrira plus.</p>"
                                    f'<form method="post" class="order-form" action="{escape(prefix)}/ne-plus-ecrire">'
                                    f'<input type="hidden" name="jeton" value="{escape(token, quote=True)}">'
                                    '<button type="submit">Ne plus m’écrire</button></form>'))
             if store.stop(fields_of("jeton")["jeton"]):
-                return reply(_page("C’est noté", "<p>Ce site n’écrira plus à votre adresse. Elle ne peut plus servir à créer un compte ; "
+                return reply(page("C’est noté", "<p>Ce site n’écrira plus à votre adresse. Elle ne peut plus servir à créer un compte ; "
                                    "un administrateur peut lever ce blocage.</p>"))
-            return reply(_page("Lien sans effet", "<p>Ce lien a déjà servi, est trop ancien, ou l’adresse a maintenant un compte. Dans ce "
+            return reply(page("Lien sans effet", "<p>Ce lien a déjà servi, est trop ancien, ou l’adresse a maintenant un compte. Dans ce "
                                "dernier cas, connectez-vous : « Mon compte » permet de le supprimer.</p>"), "403 Forbidden")
         if path == "/mot-de-passe":
             address, known = store.address(account) or "", store.has_password(account)
@@ -358,7 +360,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             if wrong is not None:
                 return reply(change_page(address, known, _alert(wrong)), status)
             tries_on.forget(address)
-            return reply(_page("Mot de passe enregistré", "<p>Il servira à votre prochaine connexion. Vos autres appareils sont "
+            return reply(page("Mot de passe enregistré", "<p>Il servira à votre prochaine connexion. Vos autres appareils sont "
                                f'déconnectés.</p><p>{_link(prefix, "/", "Revenir au jeu")}</p>'))
         # Le lien reçu. L'ouvrir ne l'utilise pas : certaines messageries le visitent avant le joueur.
         fields = fields_of("jeton", "motdepasse", "encore") if posted else {"jeton": token}
@@ -373,7 +375,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             if session is not None:
                 tries_on.forget(address)
                 return enter(session)
-        return reply(_page("Lien périmé", "<p>Ce lien a déjà servi ou n’est plus valable.</p>"
+        return reply(page("Lien périmé", "<p>Ce lien a déjà servi ou n’est plus valable.</p>"
                            f'<p>{_link(prefix, "/connexion", "Se connecter")}</p>'
                            + "".join(f"<p>{_link(prefix, target, text)}</p>" for target, (text, _) in asking.items())), "403 Forbidden")
 
@@ -384,7 +386,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             status, title = "400 Bad Request", "Demande invalide"
         except AccessStorageError:
             status, title = "503 Service Unavailable", "Connexion indisponible"
-        return _response(start_response, status, _page(title, "<p>Réessayez dans un instant.</p>"),
+        return _response(start_response, status, page(title, "<p>Réessayez dans un instant.</p>"),
                          method=environ["REQUEST_METHOD"], forms=True)
 
     return guarded

@@ -42,7 +42,7 @@ body.page section { margin-bottom: .8rem; }
   box-shadow: 0 .8rem 2rem #0009; }
 .menu-outils > div a { min-height: 2.75rem; padding: 0 .7rem; border: 0; border-radius: .4rem; }
 .menu-outils > div a:hover, .menu-outils > div a[aria-current] { background: var(--active); color: var(--accent); }
-.ouvrir-menu, .sortir.replie { display: none; }
+.ouvrir-menu, .replie { display: none; }
 .bandeau > * { white-space: nowrap; }
 .bandeau .etat { white-space: normal; }
 .bandeau .retour { display: inline-flex; align-items: center; gap: .4rem; color: #c5d3e1; text-decoration: none; }
@@ -387,6 +387,7 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
   .bandeau { gap: .2rem .9rem; font-size: .88rem; } .retour + .partie { padding-left: .9rem; }
   .onglets > label { padding: 0 .55rem; } .recherche input { width: 9rem; } .modes label { padding: 0 .55rem; }
 }
+@media (min-width: 60.01rem) { #menu, .plateau > .bascule { display: none; } }  /* Sans effet ici : le clavier ne s'y arrête pas. */
 @media (max-width: 60rem) {
   /* Téléphone et petite tablette : le menu se replie ; la fiche devient une feuille sous la carte. */
   .barre { min-height: 3.6rem; gap: .6rem; } .marque { margin-right: auto; }
@@ -397,7 +398,8 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
   #menu:focus-visible + .ouvrir-menu { outline: 3px solid #ffc478; }
   #entete nav a, .menu-outils > summary { min-height: 2.9rem; border: 0; } #entete nav a .icone, .menu-outils > summary > .icone { display: block !important; }
   .menu-outils { display: block; } .menu-outils > div { position: static; border: 0; box-shadow: none; background: none; padding: 0 0 0 1.4rem; }
-  .bandeau { min-height: 2.4rem; font-size: .87rem; gap: .2rem .9rem; } .bandeau .partie, .qui, .ordres-du { display: none; }
+  .bandeau { min-height: 2.4rem; font-size: .87rem; gap: .2rem .9rem; } .bandeau .qui, .ordres-du { display: none; } nav .qui.replie { display: block; order: -1; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .bandeau .partie { overflow: hidden; text-overflow: ellipsis; } .bandeau > .retour, .bandeau > .etat { flex: none; } .page .bandeau > .etat { flex: 0 1 auto; }
   .page .bandeau { flex-wrap: wrap; }
   body.jeu { min-height: 0; }
   .plateau { display: flex; flex-direction: column; gap: 0; padding: 0; }
@@ -431,10 +433,11 @@ body.page :is(main, .volet) > .enrollment { margin-inline: 0; }
 @media (max-width: 60rem) and (max-height: 30rem) and (orientation: landscape) {
   /* Téléphone couché : la carte et la fiche côte à côte. */
   .bandeau { display: none; } .plateau { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 45%); }
-  .poignee { display: none; } #panneau, .plateau #panneau { display: block !important; height: auto; border-width: 0 0 0 1px; } .plateau #carte { display: flex !important; }
+  .poignee, .plateau > .bascule { display: none; } #panneau, .plateau #panneau { display: block !important; height: auto; border-width: 0 0 0 1px; } .plateau #carte { display: flex !important; }
 }
 @media (max-width: 30rem) {
-  .marque span { display: none; } .envoyer { padding: .3rem .7rem; font-size: .95rem; } .envoyer .icone { display: none; }
+  .marque span { display: none; } .retour span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .retour { min-width: 1.6rem; min-height: 2.4rem; } .bandeau { gap: .3rem; } .etat { gap: .3rem; } .bandeau > .partie { border: 0; padding: 0; } .envoyer { padding: .3rem .7rem; font-size: .95rem; } .envoyer .icone { display: none; }
   .bandeau .sortir { display: none; } .sortir.replie { display: block; padding-top: .4rem; } .bandeau { justify-content: space-between; } .jusque { display: none; }
   .monde-tete { gap: .4rem; } .monde-tete h2 { font-size: 1.2rem; } .planete { width: 2.6rem; height: 2.6rem; }
   .monde-tete .outil { width: 2.6rem; height: 2.6rem; }
