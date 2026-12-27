@@ -560,13 +560,13 @@ class LobbyPages:
         address = _hidden(adresse=user.address)
         if who == account:
             body += '<section class="enrollment"><p>C’est votre compte : seul un autre administrateur peut changer votre rôle.</p></section>'
+        elif user.blocked:  # Avant le rôle : « Ne plus m'écrire » peut bloquer un administrateur sans mot de passe.
+            body += ('<section class="enrollment"><h2>Blocage</h2><p>Débloquée, cette personne pourra de nouveau se connecter et s’inscrire. '
+                     "Les inscriptions perdues ne reviennent pas.</p>" + self._form(account, "/admin/debloquer", address, "Débloquer") + "</section>")
         elif user.administrator:
             body += ('<section class="enrollment"><h2>Rôle</h2><p>Cette personne a les mêmes droits que vous. Pour la bloquer, retirez-lui '
                      "d’abord ce rôle.</p>" + self._form(account, "/admin/destituer", _hidden(compte=who), "Retirer le rôle d’administrateur")
                      + "</section>")
-        elif user.blocked:
-            body += ('<section class="enrollment"><h2>Blocage</h2><p>Débloquée, cette personne pourra de nouveau se connecter et s’inscrire. '
-                     "Les inscriptions perdues ne reviennent pas.</p>" + self._form(account, "/admin/debloquer", address, "Débloquer") + "</section>")
         else:
             body += ('<section class="enrollment"><h2>Rôle</h2><p>Un administrateur règle le site, gère les parties et les utilisateurs, et '
                      "voit les adresses. Un courriel prévient la personne.</p>" + self._form(account, "/admin/nommer", address, "Rendre administrateur")

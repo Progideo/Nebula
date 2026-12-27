@@ -1162,6 +1162,17 @@ class WebTests(SiteCase):
         self.lobby.delete_account(j1.account)  # Un compte supprimé n'est plus dans la liste.
         self.assertEqual([user.address for user in self.lobby.users()], [ADMIN, "j0@exemple.test"])
 
+    def test_un_administrateur_bloque_par_son_lien_se_debloque(self):
+        admin = self.login(ADMIN)
+        self.lobby.invite(self.lobby.create_private("Privée", 1, 7, 7), ("j0@exemple.test",))
+        stop = re.search(r"ne-plus-ecrire\?jeton=(\S+)", self.mails()[-1].body).group(1)
+        self.lobby.add_administrator("j0@exemple.test")
+        self.assertTrue(self.site.access.stop(stop))
+        query = f"compte={self.account('j0')}"
+        self.assertIn("Débloquer</button>", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
+        self.post(admin, "/admin/debloquer", page="/admin/utilisateur", query=query, adresse="j0@exemple.test")
+        self.assertIn("Retirer le rôle", self.call("/admin/utilisateur", cookie=admin, query=query)["body"])
+
     def test_parcours_d_une_partie_privee(self):
         admin = self.login(ADMIN)
         made = self.post(admin, "/admin/creer", page="/admin", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
