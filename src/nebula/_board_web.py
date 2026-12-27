@@ -31,6 +31,7 @@ from ._team import team_page
 from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
 from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
+from .diplomacy import ConversationStorageError
 from .durable import DurabilityError
 from .drafts import (
     GENERAL_ORDERS, TREASURE_ORDERS, Draft, DraftRevisionConflict, DraftStorage, DraftUnavailable, OrderChoice, choices,
@@ -378,7 +379,12 @@ class Board:
             seen = {key: int(value) for key, value in self._annexes.marks(account, view.game, "lu").items()}
             found["anonymes"] = len(self._annexes.anonymous_for(view.game, view.player)) - seen.get("anonymes", 0)
             found["fiches"] = sum(row.id > seen.get("fiches", 0) and not row.kept for row in self._annexes.sheets_for(view.game, view.player))
-            for room in self._talks.list(account):
+            try:
+                rooms = self._talks.list(account)
+            except ConversationStorageError:  # Une pastille ne coupe pas le jeu.
+                _LOG.warning("messages non lus non comptés", exc_info=True)
+                rooms = ()
+            for room in rooms:
                 # Qui a répondu avait lu ce qui précède : une conversation d'avant cette version ne revient pas tout entière.
                 own = max((rank for rank, m in enumerate(room.messages, 1) if m.author == view.player), default=0)
                 found[room.id] = sum(m.author != view.player for m in room.messages[max(own, seen.get(room.id, 0)):])
@@ -785,8 +791,9 @@ class Board:
         self._check(desk, form, "ecarter")
         kind = f"ecarte:{desk.view.turn}"
         if "lieu" in form:  # « Rien à faire ici » : tous les rappels de ce monde, puis le suivant (NBL-D497).
-            here = [r.key for r in desk.reminders if r.world == form["lieu"]] if desk.open else []
-            for mark in here:
+            if not desk.open or form.get("tour") != str(desk.view.turn):  # Page d'un tour passé : le nouveau tour garde ses rappels.
+                return "perime", {}
+            for mark in [r.key for r in desk.reminders if r.world == form["lieu"]]:
                 self._annexes.mark(desk.account, desk.view.game, kind, mark, "1")
             return "ecarte", {"monde": desk.next_world(form["lieu"]) or form["lieu"]}
         key = form["cle"]

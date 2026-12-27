@@ -72,7 +72,7 @@ class ArbiterPages:
             code = asked.pop("avis", None)
             if asked.keys() - {"joueur"}:
                 raise PlayerAccessDenied()
-            return "200 OK", self._messages(base, account, game, latest, asked.get("joueur"), code), None
+            return "200 OK", self._messages(base, account, game, latest, asked.get("joueur"), code, method == "GET"), None
         raise PlayerAccessDenied()
 
     # ------------------------------------------------------------------------------------------------ messages
@@ -96,11 +96,11 @@ class ArbiterPages:
             code = "saisie"
         return "303 See Other", "", f"{base}/messages?{urlencode({'joueur': form['joueur'], 'avis': code})}"
 
-    def _messages(self, base: str, account: str, game: str, latest: int, chosen, code) -> str:
+    def _messages(self, base: str, account: str, game: str, latest: int, chosen, code, reading: bool) -> str:
         players, letters = self._players(latest), self._annexes.referee_messages(game)
         if chosen is not None and chosen not in players:
             raise PlayerAccessDenied()
-        if chosen is not None:
+        if chosen is not None and reading:
             self._annexes.read_referee(game, chosen, by_player=False)
         fresh = {name: sum(m.player == name and m.from_player and not m.read for m in letters) for name in players if name != chosen}
         count = {name: sum(m.player == name for m in letters) for name in players}

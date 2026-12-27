@@ -252,7 +252,7 @@ class Annexes:
 
     def send_anonymous(self, account: str, game: str, recipient: str, text: str) -> None:
         """L'appelant a déjà vérifié la rencontre. Le compte auteur reste interne : aucune lecture ne le rend."""
-        text = text.strip() if type(text) is str else ""
+        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
         if not text or len(text) > MAX_TEXT:
             raise ValueError("message_invalide")
         now = _utc(self._clock())
@@ -273,7 +273,7 @@ class Annexes:
 
     def write_referee(self, game: str, player: str, text: str, *, from_player: bool = False) -> None:
         """L'arbitre écrit à qui il veut ; un joueur ne peut que lui répondre. L'appelant a vérifié qui écrit."""
-        text = text.strip() if type(text) is str else ""
+        text = text.replace("\r\n", "\n").strip() if type(text) is str else ""
         if not text or len(text) > MAX_TEXT:
             raise ValueError("message_invalide")
         now = _utc(self._clock())

@@ -211,8 +211,9 @@ def _evolution(frame, ident: str, base: str) -> str:
         if world is None:
             continue
         ships = world.vi + world.vp + sum(f.vc for f in fleets if f.world == ident)
-        owner = f"<strong>{escape(world.owner or 'Neutre')}</strong>" if last is not None and last != (world.owner,) else escape(world.owner or "Neutre")
-        last = (world.owner,)
+        owner = "Trou noir" if world.kind == "trou_noir" else escape(world.owner or "Neutre")
+        changed, last = last is not None and last != owner, owner
+        owner = f"<strong>{owner}</strong>" if changed else owner
         rows.append(f'<tr><th scope="row"><a href="{replay_link(base, turn, monde=ident)}#ici">{turn}</a></th><td>{owner}</td>'
                     + "".join(f'<td class="nombre">{value}</td>' for value in (world.population, world.industries, world.mp, ships)) + "</tr>")
     head = '<th scope="col">Tour</th><th scope="col">Propriétaire</th>' + "".join(

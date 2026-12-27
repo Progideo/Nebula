@@ -546,7 +546,7 @@ def next_world(desk, scene: Scene) -> str:
         return '<p class="suite fait-ok">Aucun monde n’attend d’ordre.</p>'
     go = "" if following is None else f'<a class="bouton" href="{desk.link(monde=following)}">Monde suivant à traiter ({count - here})</a>'
     skip = "" if not here else (f'<form method="post" action="{desk.base}/carte/ecarter">{_hidden("jeton", desk.ticket("ecarter"))}'
-                                f'{_hidden("lieu", scene.selected)}<button class="discret" title="Ne plus me rappeler ce monde pendant ce tour">Rien à faire ici</button></form>')
+                                f'{_hidden("lieu", scene.selected)}{_hidden("tour", desk.view.turn)}<button class="discret" title="Ne plus me rappeler ce monde pendant ce tour">Rien à faire ici</button></form>')
     return f'<div class="suite">{go or "<span>Dernier monde à traiter.</span>"}{skip}</div>'
 
 

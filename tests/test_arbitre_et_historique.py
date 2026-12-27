@@ -11,6 +11,8 @@ from urllib.parse import quote
 from nebula import service
 from nebula._send_checks import Reminder
 from nebula.annexes import MAX_REPLIES, Annexes
+from nebula.diplomacy import ConversationStorageError
+from nebula.durable_conversations import DurableConversations
 from nebula.lobby import LobbyError, Rules, State
 from nebula.site import Site
 
@@ -100,6 +102,16 @@ class ChoiceTests(RefereeCase):
         self.lobby.remove_administrator(self.admin, second)
         self.assertFalse(self.lobby.arbitrates(second, 1))
         self.assertTrue(self.lobby.arbitrates(self.admin, 1))
+
+    def test_personne_ne_se_fait_arbitre_en_silence(self):
+        second = self.second()
+        self.start()
+        self.mails()
+        self.lobby.add_administrator("tiers@exemple.test")
+        self.lobby.remove_administrator(second, self.admin)
+        self.assertEqual(self.lobby.referee(1)[1], "tiers@exemple.test")  # Pas celui qui vient d'écarter l'arbitre.
+        told = [m.address for m in self.mails() if "l'arbitre de « Partie n° 1 »" in m.subject]
+        self.assertEqual(sorted(told), sorted([ADMIN, SECOND, "tiers@exemple.test"]))
 
     def test_partie_privee_et_base_anterieure(self):
         second = self.second()
@@ -248,6 +260,10 @@ class LetterTests(RefereeCase):
         self.assertNotIn('class="non-lus"', self.get(player, "/partie/1/classement")["body"])
         self.assertEqual(self.get(self.login("j1@exemple.test"), "/partie/1/messages")["status"], 303)  # Rien à lui montrer.
 
+    def test_retours_a_la_ligne_du_navigateur(self):
+        referee = self.start()
+        self.assertIn("avis=remis", self.write(referee, "Joueur 0", "\r\n".join(["12345"] * 333))["headers"]["Location"])
+
     def test_reponses_limitees(self):
         annexes = Annexes.open(self.site.folder / "essai.sqlite3", clock=lambda: self.now)
         with self.assertRaises(ValueError):
@@ -278,6 +294,9 @@ class BoardCase(_bare(test_board_web.BoardTests)):
             self.assertNotIn("Rien à faire ici", shown(ids[3]))
             skip = next(f for r, f in self.forms(shown(ids[1])) if r == "/carte/ecarter" and "lieu" in f)
             self.assertIn("périmée", self.call("/carte/ecarter", skip | {"jeton": "faux"})["body"])
+            late = self.call("/carte/ecarter", skip | {"tour": "7"})  # Une page restée ouverte n'agit pas sur un autre tour.
+            self.assertIn("périmée", late["body"])
+            self.assertEqual(go(shown(ids[1]))[2], "2")
             done = self.call("/carte/ecarter", skip)
             self.assertIn(f"monde={ids[2]}", done["url"])  # Les deux rappels du monde sont écartés, et on passe au suivant.
             self.assertEqual((go(done["body"])[1], go(done["body"])[2]), (ids[0], "1"))
@@ -302,6 +321,12 @@ class BoardCase(_bare(test_board_web.BoardTests)):
             self.call("/messages?onglet=anonymes", name="Bellatrix")
             left = count("Bellatrix")
             self.assertLess(left[0] if left else 0, 3)
+
+    def test_une_panne_des_messages_ne_coupe_pas_le_jeu(self):
+        def broken(*_):
+            raise ConversationStorageError("stockage")
+        with patch.object(DurableConversations, "list", broken), self.assertLogs("nebula", "WARNING"):
+            self.assertEqual(self.call("/carte")["status"], 200)
 
 
 if __name__ == "__main__":

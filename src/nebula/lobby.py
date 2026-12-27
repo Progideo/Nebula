@@ -383,18 +383,28 @@ class Lobby:
             games = self._games(db, "WHERE g.state = 'en_cours' AND g.id IN (SELECT game FROM referee WHERE account = ?) ORDER BY g.deadline", (account,))
             return [game for game in games if (self._referee(db, game.id) or ("",))[0] == account]
 
-    def _name_referees(self, db) -> None:
+    def _name_referees(self, db, actor: str = "") -> None:
         """Donne un arbitre à chaque partie ouverte ou en cours qui n'en a pas : un administrateur qui n'y est pas inscrit, celui qui en
-        arbitre le moins. S'il n'y en a aucun, la partie se joue sans arbitre jusqu'à ce qu'un administrateur puisse l'être."""
-        for number, in db.execute("SELECT id FROM game WHERE state IN ('inscription', 'lancement', 'en_cours') ORDER BY id").fetchall():
+        arbitre le moins. S'il n'y en a aucun, la partie se joue sans arbitre jusqu'à ce qu'un administrateur puisse l'être.
+        `actor` : qui vient d'écarter l'ancien arbitre ne prend sa place que s'il est le seul possible. En cours de partie, tous les
+        administrateurs sont prévenus : personne ne se fait arbitre en silence."""
+        for number, running in db.execute("SELECT id, state = 'en_cours' FROM game WHERE state IN ('inscription', 'lancement', 'en_cours') ORDER BY id").fetchall():
             if self._referee(db, number) is not None:
                 continue
-            able = db.execute(self._ABLE + "ORDER BY (SELECT count(*) FROM referee r JOIN game g ON g.id = r.game WHERE r.account = a.account "
-                              "AND g.state IN ('inscription', 'lancement', 'en_cours')), a.rowid LIMIT 1", (number,)).fetchone()
+            able = db.execute(self._ABLE + "ORDER BY a.account = ?, (SELECT count(*) FROM referee r JOIN game g ON g.id = r.game WHERE r.account = a.account "
+                              "AND g.state IN ('inscription', 'lancement', 'en_cours')), a.rowid LIMIT 1", (number, actor)).fetchone()
+            former = db.execute("SELECT account FROM referee WHERE game = ?", (number,)).fetchone()
             if able is None:
                 db.execute("DELETE FROM referee WHERE game = ?", (number,))
-            else:
-                db.execute("INSERT OR REPLACE INTO referee VALUES (?, ?)", (number, able[0]))
+                continue
+            db.execute("INSERT OR REPLACE INTO referee VALUES (?, ?)", (number, able[0]))
+            if running:
+                label = self._game(db, number).label
+                told = {account for account, in db.execute("SELECT account FROM administrator").fetchall()} | ({former[0]} if former else set())
+                for account in sorted(told):
+                    self._mail(db, account, f"Nebula : l'arbitre de « {label} » est désigné",
+                               f"La partie « {label} », déjà commencée, n'avait plus d'arbitre. {able[1]} est maintenant son arbitre, désigné d'office : "
+                               f"cet administrateur peut suivre toute la partie et écrire à ses joueurs.\n\n{self._root}/")
 
     def choose_referee(self, actor: str, number: int, account: str) -> None:
         """Un administrateur désigne l'arbitre avant le départ. Ensuite, il ne change plus, sauf s'il ne peut plus l'être : personne ne
@@ -681,7 +691,7 @@ class Lobby:
                 raise LobbyError("soi_meme")
             if not db.execute("DELETE FROM administrator WHERE account = ?", (account,)).rowcount:
                 raise PlayerAccessDenied()
-            self._name_referees(db)
+            self._name_referees(db, actor)
 
     def block(self, address: str) -> None:
         """Bloque une adresse, connue ou non, et la retire des parties non commencées. Une partie commencée la garde."""

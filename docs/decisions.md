@@ -9800,7 +9800,7 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 
 - **Origine** : idée proposée à Jean-Baptiste, acceptée : « OK pour les 2 premiers. »
 - **Écran** : le menu « Messages » porte le nombre de messages non lus ; chaque onglet et chaque conversation portent le leur. Un point le rappelle sur le bouton du menu replié. « Messages » s'ouvre sur l'onglet qui a du nouveau.
-- **Lu** : ce que la page montre, et rien d'autre. Répondre à une conversation vaut lecture de ce qui précède : les échanges d'avant cette version ne reviennent pas tous comme non lus.
+- **Lu** : l'onglet ou la conversation sur lequel la page s'ouvre, et rien d'autre. Un courrier reçu avant cette version et resté sans réponse compte une fois comme non lu. Répondre à une conversation vaut lecture de ce qui précède : les échanges d'avant cette version ne reviennent pas tous comme non lus.
 - **Gardé** : dans les notes privées du joueur. Aucun accusé de lecture n'est montré à l'auteur d'un message.
 - **Tests** : `tests/test_arbitre_et_historique.py`.
 
@@ -9826,7 +9826,8 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
   de la partie. Sinon, l'arbitre est un des administrateur qui n'est pas inscrit à la partie. »
 - **Choix** : dans la page d'administration de la partie, jusqu'au départ, parmi les administrateurs qui n'y sont pas inscrits. Qui crée une partie privée en est l'arbitre. Sans choix, un administrateur non inscrit est désigné d'office,
   celui qui en arbitre le moins ; les parties déjà en cours en reçoivent un de la même façon.
-- **Après le départ** : il ne change plus, pour que personne ne se nomme arbitre afin de voir une partie en cours. Seule exception : il n'est plus administrateur, est bloqué ou supprime son compte ; un autre est alors désigné d'office.
+- **Après le départ** : il ne change plus, pour que personne ne se nomme arbitre afin de voir une partie en cours. Seule exception : il n'est plus administrateur, est bloqué ou supprime son compte ; un autre est alors désigné d'office,
+  et tous les administrateurs en sont prévenus par courriel, l'ancien arbitre aussi. Qui vient de retirer le rôle d'administrateur à l'arbitre ne prend sa place que s'il est le seul possible.
 - **Jouer et arbitrer** s'excluent : un arbitre qui s'inscrit cède sa place. Si tous les administrateurs sont inscrits, la partie se joue sans arbitre et l'administration le signale.
 - **Ce qu'il voit** : les tours joués, comme dans NBL-D498. Jamais les ordres du tour ouvert, ni les messages entre joueurs, ni les notes, ni les brouillons. Les joueurs en sont prévenus à l'inscription et dans « Mon compte ».
 - **Technique** : pages à part (`/arbitre/N/`), droit vérifié à chaque demande ; table `referee` à part, sans effet sur une version antérieure.
