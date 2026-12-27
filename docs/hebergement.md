@@ -82,7 +82,9 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 - **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,
-  le retrait d'un inscrit, les autres administrateurs et les adresses bloquées (NBL-D407).
+  et le retrait d'un inscrit.
+- **Utilisateurs** (NBL-D490) : la page `/admin/utilisateurs` liste les comptes, avec recherche et filtre ; la fiche de chacun permet de le
+  nommer administrateur, de lui retirer ce rôle, de le bloquer ou de le débloquer. Le journal du service garde chaque action, par numéros de compte.
 - **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des absents tiennent les places vides,
   et un bouton y clôt chaque tour sans attendre (NBL-D408).
   La page montre d'abord qui a rendu ses ordres (NBL-D412).
@@ -95,7 +97,7 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   passe oublié ou à répondre à une invitation. Un compte d'avant les mots de passe passe une fois par « Mot de passe oublié ».
 - **Plafonds de courriels** (NBL-D424), sur 24 heures : 60 créations de compte, 60 oublis, 100 invitations ; par adresse, une création par
   jour et deux par mois, un oubli par heure et trois par jour, une invitation par partie. Au plafond du site, les administrateurs
-  reçoivent un courriel. Un joueur bloqué par un plafond entre avec `lien`. « Ne plus m'écrire » bloque l'adresse : la débloquer dans `/admin`.
+  reçoivent un courriel. Un joueur bloqué par un plafond entre avec `lien`. « Ne plus m'écrire » bloque l'adresse : la débloquer dans `/admin/utilisateurs`.
 - **Visiteurs** (NBL-D418) : 8 demandes de lien par 10 minutes et 30 par jour, 30 essais de mot de passe par 10 minutes. Le visiteur est
   reconnu par la dernière adresse de l'en-tête `X-Forwarded-For`, celle que le serveur frontal a vue : le service ne doit donc jamais être
   joignable sans lui. Ces comptes sont en mémoire, un redémarrage les remet à zéro ; les plafonds de courriels, eux, sont gardés.

@@ -9739,6 +9739,17 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Laissé de côté** : la cargaison d'une flotte prise par un Pirate puis offerte dans le tour perd son excédent à chaque étape, l'original seulement à la fin ; plusieurs chargements de MP d'une même flotte dans le tour, cadeau et tir de la même flotte, nombre impair de robots à transformer : le dépôt les refuse avec un motif, l'original les corrige en silence.
 - **Tests** : `tests/test_regles_code_source.py` (`SameTurnTests`).
 
+## NBL-D490 — Page des utilisateurs (acceptée le 27 décembre 2026)
+
+- **Origine** : demande de Jean-Baptiste : « Il faudrait qu'un administrateur puisse administrer les utilisateurs (liste, rôles, blocage). Une page dédiée. »
+- **Liste** : `/admin/utilisateurs`, réservée aux administrateurs, montre chaque compte qui a une adresse et les adresses bloquées sans compte : rôle, état, nombre
+  d'inscriptions, de parties en cours et terminées. Recherche par morceau d'adresse et filtre. Les comptes supprimés et les joueurs des parties importées, sans adresse, n'y sont pas.
+- **Fiche** : les parties de la personne avec son pseudonyme, comme les pages de partie les montrent déjà aux administrateurs, jamais sa classe ni ses ordres. Les actions y sont, avec leurs effets.
+- **Rôles** : lecture retenue, les deux rôles existants, joueur et administrateur. Aucun rôle nouveau. Les règles de NBL-D407 ne changent pas.
+- **Déplacé** : les sections « Administrateurs » et « Adresses bloquées » quittent `/admin` pour cette page.
+- **Traces** : chaque changement de rôle ou blocage est écrit dans le journal du service, par numéros de compte. La recherche part en POST pour que l'adresse cherchée n'entre pas dans les journaux d'accès.
+- **Tests** : `tests/test_lobby.py` (`test_liste_et_fiche_des_utilisateurs`, `test_administrateurs_et_blocage_par_les_ecrans`).
+
 ## Hors périmètre de la référence documentaire
 
 Aucun code, aucun test exécutable, aucune ouverture de partie et aucun déploiement. La parité des formats historiques, les politiques d'archivage et les détails de comportement de la Chose restent hors de ce lot.
