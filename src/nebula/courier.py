@@ -2,7 +2,7 @@
 
 Pendant la partie, un courriel ne dit jamais que « le rapport du tour N est là » ou « vos ordres sont attendus » : aucun
 contenu de partie, aucun nom de joueur. Seul le courriel de fin porte le classement : pseudonymes, classes et points
-(NBL-D419). Un envoi dont l'issue est inconnue n'est pas refait.
+(NBL-D419). Un message de l'arbitre part en entier (NBL-D501). Un envoi dont l'issue est inconnue n'est pas refait.
 """
 
 from dataclasses import dataclass, field

@@ -9847,7 +9847,7 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **Courriel** : un par message et par joueur, avec le texte entier et un lien vers la partie. Il ne montre ni l'adresse de l'arbitre, ni les autres destinataires. La réponse se fait sur le site ; elle n'envoie pas de courriel à l'arbitre.
 - **Tous les joueurs** : première ligne de la liste. Chacun reçoit le message dans sa propre conversation et peut y répondre ; tous le reçoivent, ou aucun.
 - **Second clic** : un message identique, déjà le dernier envoyé à ce joueur depuis moins de dix minutes, ne repart pas.
-- **Panne de l'envoi** : le message reste remis sur le site, et l'arbitre en est averti.
+- **Panne de l'envoi** : le message reste remis sur le site, et l'arbitre en est averti. Il l'est aussi quand le joueur n'a plus de compte où écrire.
 - **Tests** : `tests/test_arbitre_et_historique.py`.
 
 ## Hors périmètre de la référence documentaire

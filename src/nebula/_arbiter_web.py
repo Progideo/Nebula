@@ -30,6 +30,7 @@ _LOG = logging.getLogger("nebula")
 _ALL = "Tous les joueurs"
 _NOTES = {
     "remis": ("ok", "Message remis sur le site. Le courriel part dans la minute."),
+    "sans_adresse": ("ok", "Message remis sur le site. Aucun courriel : ce joueur n’a plus de compte ou d’adresse où écrire."),
     "deja": ("ok", "Ce message venait d’être remis : il n’est pas parti une seconde fois."),
     "sans_courriel": ("blocking", "Message remis sur le site, mais le courriel n’a pas pu partir. N’envoyez pas le même message une seconde fois."),
     "saisie": NOTICES["saisie"],
@@ -38,7 +39,7 @@ _NOTES = {
 
 class ArbiterPages:
     def __init__(self, source, annexes: Annexes, label: str, home: str, manage: str, tell):
-        """`manage` : la page d'administration de la partie. `tell(comptes, texte)` : envoie un courriel à chacun."""
+        """`manage` : la page d'administration de la partie. `tell(comptes, texte)` : envoie un courriel à chacun et en rend le nombre."""
         self._tell = tell
         self._source, self._annexes, self._label, self._home, self._manage = source, annexes, label, home, manage
         self._secret = token_bytes(32)
@@ -101,14 +102,17 @@ class ArbiterPages:
                 or "joueur" in form and form["joueur"] not in players or form.get("tous", "oui") != "oui"
                 or not compare_digest(form["jeton"].encode("utf-8"), self._token(account, game).encode("ascii"))):
             raise PlayerAccessDenied()
+        # Les comptes se lisent avant d'écrire : une panne ensuite ferait passer un nouvel essai pour un second clic, sans courriel.
+        members = {name: self._source.member(name) for name in ([form["joueur"]] if "joueur" in form else players)}
         try:
-            told = self._annexes.write_players(game, [form["joueur"]] if "joueur" in form else players, form["message"])
+            told = self._annexes.write_players(game, members, form["message"])
             code = "remis" if told else "deja"
         except ValueError:  # Vide, ou plus long que le champ ne le permet.
             told, code = (), "saisie"
         if told:
             try:
-                self._tell([self._source.member(name) for name in told], form["message"].replace("\r\n", "\n").strip())
+                queued = self._tell([members[name] for name in told], form["message"].replace("\r\n", "\n").strip())
+                code = "remis" if queued else "sans_adresse"
             except AccessStorageError:  # Le message est gardé : le joueur le lira en ouvrant la partie.
                 _LOG.warning("courriel de l’arbitre non envoyé", exc_info=True)
                 code = "sans_courriel"

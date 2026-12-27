@@ -14,6 +14,7 @@ from nebula.access import AccessStorageError
 from nebula.annexes import MAX_REPLIES, Annexes
 from nebula.diplomacy import ConversationStorageError
 from nebula.durable_conversations import DurableConversations
+from nebula.durable import DurabilityError
 from nebula.lobby import Lobby, LobbyError, Rules, State
 from nebula.site import Site
 
@@ -298,6 +299,30 @@ class LetterTests(RefereeCase):
             self.assertEqual(self.call("/arbitre/1/messages", {"jeton": token, "message": "x", **form}, referee)["status"], 404, form)
         self.assertEqual(self.get(referee, "/arbitre/1/messages", "tous=oui&joueur=Joueur+0")["status"], 404)
 
+    def test_partie_illisible_rien_n_est_remis_a_moitie(self):
+        referee = self.start()
+        self.mails()
+        token = re.search(r'name="jeton" value="([^"]+)"', self.get(referee, "/arbitre/1/messages", "joueur=Joueur+0")["body"])[1]
+        real, calls = service.GameSource.member, []
+
+        def member(source, name):
+            calls.append(name)
+            if len(calls) > 7:  # La liste des joueurs se lit, puis la partie tombe en panne.
+                raise DurabilityError("panne")
+            return real(source, name)
+        with patch.object(service.GameSource, "member", member):
+            self.assertEqual(self.call("/arbitre/1/messages", {"jeton": token, "joueur": "Joueur 0", "message": "Bonsoir"}, referee)["status"], 503)
+        self.assertEqual(len(calls), 8)
+        self.assertIn("avis=remis", self.write(referee, "Joueur 0", "Bonsoir")["headers"]["Location"])  # Le nouvel essai part vraiment.
+        self.assertEqual(len(self.mails()), 1)
+
+    def test_joueur_sans_adresse(self):
+        referee = self.start(turns=10)
+        self.lobby.delete_account(self.account("j0"))
+        self.mails()
+        self.assertIn("avis=sans_adresse", self.write(referee, "Joueur 0", "Bonsoir")["headers"]["Location"])
+        self.assertEqual(self.mails(), [])
+
     def test_courriel_en_panne(self):
         referee, player = self.start(), self.login("j0@exemple.test")
         with patch.object(Lobby, "_mail", side_effect=AccessStorageError("panne")), self.assertLogs("nebula", "WARNING"):
@@ -312,13 +337,14 @@ class LetterTests(RefereeCase):
         annexes = Annexes.open(self.site.folder / "essai.sqlite3", clock=lambda: self.now)
         with self.assertRaises(ValueError):
             annexes.answer_referee("p", "A", "seul")
-        annexes.write_players("p", ["A"], "ouvre")
+        self.assertEqual(annexes.write_players("p", ["A"], "ouvre"), ("A",))
         for _ in range(MAX_REPLIES):
             annexes.answer_referee("p", "A", "réponse")
         with self.assertRaisesRegex(ValueError, "trop_de_reponses"):
             annexes.answer_referee("p", "A", "de trop")
         with self.assertRaises(ValueError):
             annexes.answer_referee("p", "B", "pas ouverte")
+        self.assertEqual(annexes.write_players("p", ["A", "B"], "ouvre"), ("B",))  # Une réponse entre-temps n'y change rien.
         self.now += timedelta(days=1)
         annexes.answer_referee("p", "A", "le lendemain")
 

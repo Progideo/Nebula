@@ -283,8 +283,8 @@ class Annexes:
         text, now, told = _letter(text), _utc(self._clock()), []
         with self._transaction(write=True) as db:
             for player in players:
-                last = db.execute("SELECT from_player, at, body FROM referee WHERE game = ? AND player = ? ORDER BY id DESC LIMIT 1", (game, player)).fetchone()
-                if last is None or last[0] or last[2] != text or (now - datetime.fromisoformat(last[1])).total_seconds() >= SAME_LETTER:
+                last = db.execute("SELECT at, body FROM referee WHERE game = ? AND player = ? AND from_player = 0 ORDER BY id DESC LIMIT 1", (game, player)).fetchone()
+                if last is None or last[1] != text or (now - datetime.fromisoformat(last[0])).total_seconds() >= SAME_LETTER:
                     db.execute("INSERT INTO referee (game, player, from_player, at, body) VALUES (?, ?, 0, ?, ?)", (game, player, now.isoformat(), text))
                     told.append(player)
         return tuple(told)
