@@ -196,7 +196,8 @@ class Annexes:
 
     def marks(self, account: str, game: str, kind: str) -> dict[str, str]:
         """Petites marques du joueur : `ecarte:TOUR` (rappels et suggestions), `envoi` (révision envoyée par tour) et
-        `partage` (joueurs à qui il montre sa carte), `accord` (ce qu'un joueur lui a accordé)."""
+        `partage` (joueurs à qui il montre sa carte), `accord` (ce qu'un joueur lui a accordé), `saisie` (son mode de
+        saisie des ordres)."""
         with self._transaction() as db:
             return dict(db.execute("SELECT key, value FROM note WHERE account = ? AND game = ? AND kind = ?",
                                    (account, game, f"marque:{kind}")))
@@ -229,6 +230,22 @@ class Annexes:
                 raise ValueError("carnet_plein")
             db.execute("INSERT INTO note VALUES (?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET value = excluded.value",
                        (account, game, kind, key, value))
+
+    # ------------------------------------------------------------------------------------- texte des ordres
+
+    def order_text(self, account: str, game: str, turn: int) -> Optional[str]:
+        """Les ordres du tour tels que le joueur les a écrits en mode Legacy, commentaires compris (NBL-D505)."""
+        with self._transaction() as db:
+            row = db.execute("SELECT value FROM note WHERE account = ? AND game = ? AND kind = 'texte-ordres' "
+                             "AND key = ?", (account, game, str(turn))).fetchone()
+        return None if row is None else row[0]
+
+    def save_order_text(self, account: str, game: str, turn: int, text: str) -> None:
+        """Seul le texte du tour en cours est gardé. Un texte vide l'efface : le pré-remplissage revient."""
+        with self._transaction(write=True) as db:
+            db.execute("DELETE FROM note WHERE account = ? AND game = ? AND kind = 'texte-ordres'", (account, game))
+            if text.strip():
+                db.execute("INSERT INTO note VALUES (?, ?, 'texte-ordres', ?, ?)", (account, game, str(turn), text))
 
     # ---------------------------------------------------------------------------------------------- fichiers
 

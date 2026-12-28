@@ -99,6 +99,27 @@
     }
   };
 
+  // Mode Legacy : le texte des ordres reste celui du joueur tant qu'il ne l'enregistre pas, quel que soit le monde qu'il regarde.
+  const zone = () => $("#texte");
+  // `refuse` : le serveur a remontré ce texte sans l'enregistrer.
+  const change = t => !!t && ("refuse" in t.dataset || !t.readOnly && t.value !== t.defaultValue);
+  const signaler = () => {
+    const mot = $("#texte-modifie");
+    if (mot) { mot.textContent = change(zone()) ? "Modifié, pas encore enregistré" : "Enregistré"; mot.classList.toggle("condition", change(zone())); }
+  };
+  const allerEn = (t, place) => {
+    t.setSelectionRange(place, place);
+    const ligne = t.value.slice(0, place).split("\n").length - 1;
+    t.scrollTop = ligne * parseFloat(getComputedStyle(t).lineHeight); t.scrollLeft = 0;
+  };
+  const allerAuMonde = monde => {
+    const t = zone(), place = t && monde ? t.value.indexOf(`(@M_${monde}@)`) : -1;
+    if (place >= 0) allerEn(t, t.value.lastIndexOf("\n", place) + 1);
+  };
+  let sortie = false;  // Un enregistrement ou un téléchargement quitte la page sans rien perdre.
+  addEventListener("beforeunload", e => { if (!sortie && change(zone())) e.preventDefault(); });
+  document.addEventListener("input", e => { if (e.target === zone()) signaler(); });
+
   let demande = 0, ecrit = false, depose = null;
   const poser = (texte, adresse, empiler) => {
     const page = new DOMParser().parseFromString(texte, "text/html");
@@ -107,6 +128,8 @@
     // Après un ordre préparé sur le même monde, l'œil reste où il était, et l'icône ouverte le reste.
     const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde(), ouverte = $(".bascule[name=piece]:checked")?.id;
     const volets = [$("#panneau"), document.scrollingElement], hauts = volets.map(v => v.scrollTop);
+    const lu = zone(), garde = change(lu) && !texteEcrit && [lu.value, lu.selectionStart, lu.scrollTop, "refuse" in lu.dataset, tous("input[type=hidden]", lu.form).map(c => [c.name, c.value])];
+    const surOrdres = lu && $("#ong-ordres")?.checked;
     const repere = tous(".monde", carte).find(m => m.dataset.monde !== depose), avant = repere?.getBoundingClientRect();
     depose = null;
     for (const id of ["entete", "recherche", "dessin", "legende", "placement", "fin-placement", "panneau"]) {
@@ -120,6 +143,18 @@
     const apres = repere && $(`.monde[data-monde="${CSS.escape(repere.dataset.monde)}"]`, carte)?.getBoundingClientRect();
     if (apres) { carte.scrollLeft += apres.left - avant.left; carte.scrollTop += apres.top - avant.top; }
     if (!visible()) recentrer();
+    if (zone()) {
+      if (garde) {
+        zone().value = garde[0]; zone().setSelectionRange(garde[1], garde[1]); zone().scrollTop = garde[2];
+        if (garde[3]) zone().dataset.refuse = "";
+        // Le texte reste lié au brouillon d'où il vient : si un autre onglet l'a changé, le serveur le verra et préviendra.
+        for (const [nom, valeur] of garde[4]) zone().form.elements[nom].value = valeur;
+      }
+      if (surOrdres && ici !== monde()) $("#ong-ordres").checked = true;  // Choisir un monde sur la carte y mène dans le texte.
+      if (ici !== monde() || !lu || !surOrdres) allerAuMonde(zone().dataset.monde);
+      else if (!garde && texteEcrit) zone().scrollTop = lu.scrollTop;
+      signaler();
+    }
     const reste = ecrit && ici && ici === monde();
     const rouvrir = reste && ouverte && document.getElementById(ouverte);
     if (rouvrir) rouvrir.checked = true;
@@ -128,6 +163,15 @@
     if (vise && !reste) vise.scrollIntoView({ block: "nearest" });
     heures(); devoiler(); quantites(); montrer();
   };
+  let texteEcrit = false;  // Le texte part au serveur : sa réponse fera foi.
+  // Panne, réseau coupé, ou renvoi vers la connexion : quitter la page effacerait le texte du joueur.
+  const texteRecu = reponse => reponse.ok && (!reponse.redirected || /\/(carte|envoi|simulation)$/.test(new URL(reponse.url).pathname));
+  const garderLeTexte = () => {
+    const mot = $("#texte-modifie");
+    sortie = false; zone().readOnly = false;
+    mot.textContent = "Non enregistré : le site ne répond pas, ou vous êtes déconnecté. Votre texte est toujours là : réessayez dans un instant.";
+    mot.classList.add("condition"); mot.scrollIntoView({ block: "nearest" });
+  };
   const aller = async (adresse, options, empiler = true) => {
     const numero = ++demande;
     $("#panneau").setAttribute("aria-busy", "true");
@@ -135,9 +179,12 @@
       const reponse = await fetch(adresse, options);
       const texte = await reponse.text();
       if (numero !== demande) return;
+      if (texteEcrit && !texteRecu(reponse)) { garderLeTexte(); return; }
       if (!reponse.ok) { location.assign(options ? location.href : adresse); return; }
-      poser(texte, reponse.url, empiler);
-    } catch { location.assign(options ? location.href : adresse); }
+      // Un texte refusé revient sans redirection : l'adresse de l'envoi ne se visite pas, on garde celle de la carte.
+      poser(texte, options && !reponse.redirected ? location.href : reponse.url, empiler);
+      sortie = false;
+    } catch { if (texteEcrit) garderLeTexte(); else location.assign(options ? location.href : adresse); }
     finally { if (numero === demande) $("#panneau").removeAttribute("aria-busy"); }
   };
   const interne = a => new URL(a, location.href).pathname === location.pathname;
@@ -185,6 +232,13 @@
       if (choisie.name === "piece") $("#p-aucune").checked = true; else choisie.checked = false;
       montrer(); return;
     }
+    const ligne = e.target.closest("[data-ligne]");
+    if (ligne && zone()) {
+      e.preventDefault();
+      allerEn(zone(), zone().value.split("\n").slice(0, ligne.dataset.ligne - 1).join("\n").length + (ligne.dataset.ligne > 1));
+      zone().focus({ preventScroll: true }); zone().scrollIntoView({ block: "nearest" });
+      return;
+    }
     const lien = e.target.closest("a");
     if (!lien || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const adresse = lien.getAttribute("href"), monde = lien.dataset.monde, choix = cible();
@@ -195,19 +249,30 @@
       return;
     }
     if (!adresse || adresse.startsWith("#") || !interne(adresse)) return;
-    e.preventDefault(); aller(adresse);
+    e.preventDefault();
+    if (texteEcrit) return;  // Changer de monde maintenant ferait oublier la réponse à l'enregistrement.
+    aller(adresse);
     if (monde && $("#feuille-basse")?.checked) $("#feuille-mi").checked = true;  // Sur un téléphone, choisir un monde rouvre sa fiche.
   });
   document.addEventListener("submit", e => {
-    const f = e.target, action = f.getAttribute("action");
+    const f = e.target, bouton = e.submitter, action = bouton?.getAttribute("formaction") || f.getAttribute("action");
+    if (action.endsWith("/exporter") || f.enctype === "multipart/form-data") {  // Fichier remis ou reçu : le navigateur s'en charge.
+      sortie = action.endsWith("/exporter"); setTimeout(() => { sortie = false; }, 1000);
+      return;
+    }
     if (f.closest("#entete") || !new URL(action, location.href).pathname.startsWith(location.pathname)) return;
     e.preventDefault();
     if (ecrit) return;  // Un double clic ne prépare pas deux fois le même ordre.
     const champs = new URLSearchParams(new FormData(f));
+    if (bouton?.name) champs.append(bouton.name, bouton.value);
     if (f.method === "get") aller(action + "?" + champs);
-    else { ecrit = true; aller(action, { method: "POST", body: champs }).finally(() => { ecrit = false; }); }
+    else {
+      ecrit = true; texteEcrit = f.id === "texte-des-ordres"; sortie = texteEcrit;
+      if (texteEcrit) zone().readOnly = true;  // Ce qui serait tapé avant la réponse disparaîtrait avec elle.
+      aller(action, { method: "POST", body: champs }).finally(() => { ecrit = texteEcrit = false; setTimeout(() => { sortie = false; }, 1000); });
+    }
   });
-  addEventListener("popstate", () => aller(location.href, undefined, false));
+  addEventListener("popstate", () => { if (!texteEcrit) aller(location.href, undefined, false); });
   let clavier = false;  // Le dernier geste : ":focus-visible" ne le dit pas de la même façon dans Safari.
   addEventListener("keydown", () => { clavier = true; }, true);
   addEventListener("pointerdown", () => { clavier = false; }, true);
@@ -298,4 +363,6 @@
     return Math.min((carte.clientWidth - 6) / l, (carte.clientHeight - 6) / h);
   };
   echelle = Math.min(1.2, Math.max(.75, ajuster())); appliquer(); recentrer(); quantites(); montrer();
+  if (new URLSearchParams(location.search).has("monde")) allerAuMonde(zone()?.dataset.monde);
+  signaler();
 })();

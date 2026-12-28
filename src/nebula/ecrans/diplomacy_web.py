@@ -3,12 +3,12 @@
 from hmac import compare_digest, digest
 from json import dumps
 from re import fullmatch
-from typing import Optional
-from urllib.parse import parse_qs, urlencode
+from urllib.parse import parse_qs
 
 from nebula.partie.diplomacy import Conversations, DiplomacySource
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.publication import PlayerAccessDenied, PublishedReport, PublishedTreasureReport
+from .answers import Answer, go, ok
 from .draft_web import _params
 
 
@@ -63,7 +63,7 @@ def _thread(value: str) -> str:
 def diplomacy_page(
     environ, source: DiplomacySource, conversations: Conversations,
     account: str, route: str, secret: bytes, render,
-) -> tuple[str, str, Optional[str]]:
+) -> Answer:
     view = _read(source, account)
     query = _params(environ.get("QUERY_STRING", ""), 4096)
     if environ["REQUEST_METHOD"] != "POST":
@@ -76,7 +76,7 @@ def diplomacy_page(
         reply = _token(secret, account, view.game, "repondre", selected.id) if selected is not None else ""
         page = render(route, view.player, contacts, rooms, selected,
                       create_ticket=create, reply_ticket=reply)
-        return "200 OK", page, None
+        return ok(page)
 
     form = _form(environ)
     base = {"operation", "jeton", "message"}
@@ -97,4 +97,4 @@ def diplomacy_page(
         result = conversations.start(account, tuple(form["destinataire"]), form["message"][0])
     else:
         result = conversations.reply(account, ident, form["message"][0])
-    return "303 See Other", "", f"{route}?{urlencode({'fil': result.id})}"
+    return go(route, fil=result.id)

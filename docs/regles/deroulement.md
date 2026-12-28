@@ -20,7 +20,7 @@ Fichiers : `creation/launch.py`, `creation/archive_galaxy.py`, `site/departures.
 
 Un tour est le même calcul pour tous, quel que soit l’ordre des envois. Le hasard est tiré une seule fois et gardé : un tour rejoué donne le même résultat.
 
-L’envoi refuse ce que le joueur pouvait savoir impossible, comme un budget dépassé. Pour le reste, un ordre qui demande trop est réduit à ce qui est possible (NBL-D443). Un ordre devenu impossible est sans effet, avec son motif. Une situation que le
+L’envoi refuse ce que le joueur pouvait savoir impossible, comme un budget dépassé, ou contraire, comme deux tirs d’une même flotte. En saisie Legacy, l’ordre des lignes départage deux ordres contraires : la première compte, sauf pour une posture ou une déclaration, où c’est la dernière (NBL-D505). Pour le reste, un ordre qui demande trop est réduit à ce qui est possible (NBL-D443). Un ordre devenu impossible est sans effet, avec son motif. Une situation que le
 moteur ne sait pas jouer rend sans effet l’ordre en cause ; le tour se termine quand même (NBL-D339).
 
 ## Les phases du tour

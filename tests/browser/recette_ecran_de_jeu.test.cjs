@@ -1,4 +1,4 @@
-// Écran de jeu (NBL-D370) : carte, déplacement tracé, ordre visé d'un clic et envoi, avec puis sans script.
+// Écran de jeu (NBL-D370) : carte, déplacement tracé, ordre visé d'un clic, texte des ordres et envoi, avec puis sans script.
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
@@ -329,4 +329,128 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await page.getByText("Ordres envoyés.").waitFor();
   assert.ok(await fits());
   assert.deepEqual(problems, []);
+});
+
+test("écrire ses ordres dans le texte du mode Legacy, l'exporter et l'importer, avec puis sans script", async t => {
+  const links = await start(t);
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const problems = [];
+  const page = await enter(browser, links[0], { viewport: { width: 1440, height: 900 } }, problems);
+  page.on("dialog", dialog => { problems.push(dialog.type()); dialog.accept(); });
+  const text = page.locator("#texte");
+  await page.locator("label", { hasText: "Ordres (0)" }).click();
+  await page.getByRole("button", { name: "Legacy (texte)" }).click();
+  await text.waitFor();
+  const proposed = await text.inputValue();
+  const [, world] = proposed.match(/\(@M_(\d+)@\)/);
+  // Un texte pas encore enregistré survit au clic sur un autre monde.
+  await text.fill(`${proposed}\nM_${world} C 3 VI\nincompris`);
+  await page.locator('#dessin a.monde:not([aria-current="true"])').first().click();
+  await page.waitForURL("**monde=**");
+  assert.ok((await text.inputValue()).endsWith("incompris"));
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exporter" }).click()]);
+  assert.match(file.suggestedFilename(), /^ordres-.*-T01\.txt$/);
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("1 ligne n’est pas dans vos ordres").waitFor();
+  await page.locator("[data-ligne]").first().click();
+  assert.equal(await text.evaluate(area => area.value.slice(area.selectionStart)), "incompris");
+  await page.locator("summary", { hasText: "Importer" }).click();
+  await page.locator("input[type=file]").setInputFiles(
+    { name: "ordres.txt", mimeType: "text/plain", buffer: Buffer.from(`; \xe9t\xe9\r\nm${world}c4vi\r\n`, "latin1") });
+  await page.getByRole("button", { name: "Importer ce fichier" }).click();
+  await page.getByText("Fichier importé").waitFor();
+  assert.equal(await text.inputValue(), `; été\nm${world}c4vi\n`);
+  await page.getByRole("button", { name: "Enregistrer et relire pour envoyer" }).click();
+  await page.getByRole("button", { name: "Envoyer 1 ordre" }).click();
+  await page.getByText("Ordres envoyés.").waitFor();
+  assert.deepEqual(problems, []);
+
+  const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);
+  await plain.goto(new URL("/carte?voir=ordres", plain.url()).href);
+  assert.equal(await plain.locator("#texte").inputValue(), `; été\nm${world}c4vi\n`);  // Le même joueur retrouve son mode et son texte.
+  await plain.locator("#texte").fill("incompris");
+  await plain.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await plain.getByText("1 ligne n’est pas dans vos ordres").waitFor();
+  await plain.getByRole("button", { name: "Formulaires" }).click();
+  assert.equal(await plain.locator("#texte").count(), 0);
+  await plain.goto(new URL("/carte?voir=ordres", plain.url()).href);
+  await plain.getByRole("button", { name: "Legacy (texte)" }).click();
+  await plain.locator("#texte").waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test("un texte Legacy refusé ou dépassé par un autre onglet n'est jamais perdu", async t => {
+  const links = await start(t);
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const problems = [];
+  const page = await enter(browser, links[0], { viewport: { width: 1440, height: 900 } }, problems);
+  await page.locator("label", { hasText: "Ordres (0)" }).click();
+  await page.getByRole("button", { name: "Legacy (texte)" }).click();
+  const text = page.locator("#texte");
+  await text.waitFor();
+  const other = await page.context().newPage();
+  const elsewhere = async (content) => {
+    await other.goto(new URL("/carte?voir=ordres", page.url()).href);
+    await other.locator("#texte").fill(content);
+    await other.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await other.getByText("Texte enregistré").waitFor();
+  };
+  const visit = async () => {
+    const world = page.locator('#dessin a.monde:not([aria-current="true"])').first();
+    const ident = await world.getAttribute("data-monde");
+    await world.click();
+    await page.locator(`#dessin a.monde[aria-current="true"][data-monde="${ident}"]`).waitFor();
+  };
+  const save = () => page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await text.fill("; ici");
+  await elsewhere("; ailleurs\nZ");
+  await visit();  // Changer de monde ne fait pas passer ce texte pour la suite de l'autre.
+  await save();
+  await page.getByText("Vos ordres ont changé entre-temps").waitFor();
+  assert.equal(await text.inputValue(), "; ici");
+  assert.equal(await page.locator("#texte-modifie").textContent(), "Modifié, pas encore enregistré");
+  await visit();
+  assert.equal(await text.inputValue(), "; ici");
+  await save();  // Prévenu, le joueur peut remplacer.
+  await page.getByText("Texte enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; ici");
+  assert.deepEqual(problems, []);
+
+  // Une panne ou une session expirée pendant l'enregistrement laisse le texte à l'écran, et le dit.
+  await text.fill("; panne");
+  const failures = [route => route.fulfill({ status: 503, body: "panne" }), route => route.abort()];
+  for (const fail of failures) {
+    await page.route("**/carte/texte", fail);
+    await save();
+    await page.getByText("Non enregistré").waitFor();
+    assert.equal(await text.inputValue(), "; panne");
+    await page.unroute("**/carte/texte");
+    await text.press("End");
+    await text.pressSequentially("!");
+    await text.press("Backspace");
+    await page.getByText("Modifié, pas encore enregistré").waitFor();
+  }
+  // Tant que la réponse n'est pas revenue, ni la frappe ni un clic sur un monde ne font perdre le texte.
+  let answer;
+  const held = new Promise(resolve => { answer = resolve; });
+  await page.route("**/carte/texte", async route => { await held; await route.fulfill({ status: 503, body: "panne" }); });
+  await save();
+  await text.pressSequentially("perdu");
+  await page.locator('#dessin a.monde:not([aria-current="true"])').first().click();
+  answer();
+  await page.getByText("Non enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
+  assert.equal(await text.evaluate(t => t.readOnly), false);
+  await page.unroute("**/carte/texte");
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+  await save();
+  await page.getByText("Non enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
+  await page.context().addCookies(cookies);
+  await save();
+  await page.getByText("Texte enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
 });

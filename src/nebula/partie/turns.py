@@ -10,6 +10,7 @@ from nebula.regles.result import DrawSource
 from nebula.regles.state import Snapshot
 from .deposit_review import review_deposit
 from .own_fiche import OwnFiche, own_fiche, own_research
+from .player_numbers import player_numbers
 from .publication import GamePublication, OwnArchive, PlayerAccessDenied, PublishedReport
 from .turn_account import TurnAccount, fleet_paths, turn_account, whole_facts
 from .turn_closing import close_batch
@@ -266,6 +267,10 @@ class GameTurns:
         with self._lock:
             self._player(account)
             return any(not diplomacy_supported(turn.initial.profile) for turn in self._turns.values())
+
+    def player_numbers(self, account: str) -> dict[str, int]:
+        """Le numéro de tous les joueurs (NBL-D506) : l'appelant ne montre que ceux dont le compte connaît le nom."""
+        return player_numbers(self._publication.report(account).knowledge.game, self._players)
 
     def interim_standing(self, account: str, turn: int) -> Optional[tuple[int, int]]:
         """Aux tours 10 et 15 d'une partie CRUEL : le score du premier, et la place du joueur (NBL-D471)."""

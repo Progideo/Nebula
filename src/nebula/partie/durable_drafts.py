@@ -173,12 +173,12 @@ class DurableDraftStore:
 
     def change(
         self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
-        row: Optional[str] = None, order: Optional[Order] = None,
+        row: Optional[str] = None, order: Optional[Order] = None, orders: tuple[Order, ...] = (),
     ) -> Draft:
         key = _key(account, view)
         with self._transaction(write=True) as db:
             draft = _check_draft(self._read(db, key, view.player), revision, token)
-            result = _change_draft(draft, operation, row, order)
+            result = _change_draft(draft, operation, row, order, orders)
             if result.revision > _MAX_INT or result._next_id > _MAX_INT:
                 raise DraftStorageError(_FAILURE)
             try:

@@ -8,8 +8,9 @@ from nebula.regles.orders import Order
 from .account_html import orders_section
 from .board_header import header
 from .board_map import Scene
-from .draft_list import orders_panel, unsent_notice
+from .draft_list import orders_panel, reminder_list, unsent_notice
 from .fleet_panels import fleet_list
+from .legacy_html import legacy_panel, mode_switch
 from .map_frame import SHEET, map_section, map_tools, search_box
 from .notices import notice
 from .order_labels import order_label
@@ -50,9 +51,17 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
     past = "" if desk.current else banner("archive", f"Archive T{view.turn:02d} · Lecture seule",
                                           f'<a href="{desk.base}/carte">Revenir au tour en cours</a>')
     orders = "Ordres" if desk.draft is None else f"Ordres ({len(desk.draft.orders)})"
+    writing = desk.legacy and desk.draft is not None
+    if writing:
+        written = legacy_panel(desk, scene.selected, reminder_list(desk, "ordres"))
+        if desk.open and scene.selected:
+            world_html = action_link(desk.link(monde=scene.selected, voir="ordres"), "Écrire les ordres de ce monde",
+                                     "crayon", "bouton ecrire-ici") + world_html
+    else:
+        written = orders_panel(desk, opened=code == "ecarte")
     tabs = (("monde", "Monde", world_html),
-            ("ordres", orders, orders_panel(desk, opened=code == "ecarte")),
-            ("flottes", "Flottes", fleet_list(desk)),
+            ("ordres", orders, mode_switch(desk) + written),
+            ("flottes", "Flottes", fleet_list(desk.without_forms)),
             ("rapport", "Résumé", report_tab(desk)))
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}>'
                     f'<label for="ong-{key}">{escape(title)}</label>'

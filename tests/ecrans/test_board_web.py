@@ -645,7 +645,7 @@ class BoardTests(unittest.TestCase):
         self.assertIn("sans ordre.", self.call("/envoi")["body"])
         self.assertEqual(button(self.call("/carte")["body"]), ("vert", "Envoi reçu, encore modifiable"))
 
-        desk = SimpleNamespace(sent="a-jour", draft=SimpleNamespace(orders=(object(),)), review=SimpleNamespace(diagnostics=()),
+        desk = SimpleNamespace(sent="a-jour", legacy=False, draft=SimpleNamespace(orders=(object(),)), review=SimpleNamespace(diagnostics=()),
                                view=None, exposures=(), reminders=(Reminder("flotte", "7", "1", ""),))
         with patch("nebula.ecrans.board_header.meva_overflows", lambda view, orders: {}):
             self.assertEqual(sending(desk), ("orange", "Envoyés, 1 rappel à voir"))

@@ -155,3 +155,15 @@ body.page .ordres-joues { columns: 26rem; column-gap: 1.5rem; }
 body.page .tableau { margin-bottom: .6rem; }
 body.page .tableau table { font-size: .93rem; }
 .tableau .total > * { font-weight: 700; border-top: 2px solid var(--border); }
+/* Mode Legacy : les ordres dans un seul texte (NBL-D505). Sans retour à la ligne automatique, comme dans Nebutil. */
+.modes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; } .modes form { margin: 0; } .modes > span { color: var(--muted); }
+.modes :is(button, strong) { min-height: 2.4rem; padding: .3rem .9rem; border: 1px solid var(--border); border-radius: .6rem; font-size: .95rem; font-weight: 600; display: inline-flex; align-items: center; }
+.modes strong { background: var(--active); border-color: var(--accent); }
+.legacy textarea { min-height: 16rem; height: calc(100vh - 34rem); padding: .7rem .8rem; font: .84rem/1.25rem ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; white-space: pre; overflow: auto; resize: vertical; tab-size: 4; }
+.legacy .commandes { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .7rem; } .legacy .gros-boutons { margin-top: .9rem; }
+.legacy .commandes button { display: inline-flex; align-items: center; gap: .5rem; } .legacy .commandes a { color: #ffc478; }
+@media (min-width: 60.01rem) { .plateau:has(#texte) { grid-template-columns: minmax(0, 1fr) clamp(24rem, 45vw, 46rem); } }  /* Une ligne du rapport tient presque entière. */
+#lignes-a-corriger { margin-top: .9rem; }
+.lignes { list-style: none; padding: 0; margin: .7rem 0; } .lignes > li { padding: .5rem 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .lignes ul { list-style: none; padding: 0; margin: .2rem 0 0; }
+.codes { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem 1rem; margin: .8rem 0; } .codes dd { margin: 0; } .importer summary { list-style: none; cursor: pointer; min-height: 2.5rem; padding: .3rem .75rem; gap: .5rem; } .importer[open] { flex-basis: 100%; order: 1; padding: .8rem; border: 1px solid var(--border); border-radius: .5rem; } .importer > :not(summary) { margin: .8rem 0 0; } .ecrire-ici { width: 100%; margin-bottom: 1rem; }
+@media (max-width: 60rem) { .legacy textarea { height: 45vh; font-size: 1rem; line-height: 1.45rem; } }  /* En dessous de 16 pixels, un iPhone agrandit la page à la saisie. */

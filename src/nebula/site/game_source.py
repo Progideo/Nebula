@@ -93,6 +93,9 @@ class GameSource:
     def is_cruel(self, account):
         return self._current().is_cruel(account)
 
+    def player_numbers(self, account):
+        return self._current().player_numbers(account)
+
     def interim_standing(self, account, turn):
         return self._current().interim_standing(account, turn)
 

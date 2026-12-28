@@ -238,7 +238,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p7-
   5. un robot perdu quand on en transforme un nombre impair ;
   6. une seconde bombe construite sur une flotte qui en porte une ;
   7. un transfert depuis un monde que l'émigration vient de vider ;
-  8. le premier de deux ordres exclusifs gardé : le dépôt les refuse avant l'envoi ;
+  8. le premier de deux ordres exclusifs gardé : le dépôt les refuse avant l'envoi, sauf en mode Legacy, qui suit l'original (NBL-D505) ;
   9. le compteur affiché après une MEVA CM ;
   10. un tir des VP avant celui d'une flotte sur la même population.
 - **Tests** : `tests/regles/test_trous_noirs_et_cargaisons.py`.
