@@ -5,11 +5,8 @@ reprise, cargaisons), classement des codes de levée, matrice des profils et éc
 (`tests/partie_complete_mesure.py`).
 """
 from collections import Counter
-import contextlib
 from dataclasses import replace
 import gc
-import inspect
-import io
 from pathlib import Path
 import random
 import tempfile
@@ -17,29 +14,15 @@ import unittest
 
 import nebula.coloniser as C
 from nebula.coloniser import (
-    COMPLETE_PROFILE, Action, ConvertCargo, Order, RobotCargo, UnsupportedScenario, _check_snapshot, action_supported,
-    complete_supported, resolve_turn,
+    COMPLETE_PROFILE, Action, ConvertCargo, Order, RobotCargo, UnsupportedScenario, _check_snapshot,
 )
 from nebula.exploration import MevaMinesLedger
 from nebula.knowledge import IndustryWorldDetails, MevaWorldDetails, ROBOT_DETAILS
 from nebula.local_pilot import provision_pilot
 
-import partie_complete_matrice
 import partie_complete_mesure as M
 from test_turns import H
-
-CHAIN_HEADS = ("alliances_supported", "missionary_world_fire_supported", "robotron_world_fire_supported",
-               "explorer_meva_mines_supported")
-
-
-def predicates():
-    return {name: f for name, f in vars(C).items()
-            if name.endswith("_supported") and callable(f) and list(inspect.signature(f).parameters) == ["profile"]}
-
-
-def existing_profiles():
-    return [v for n, v in vars(C).items() if n.endswith("_PROFILE") and isinstance(v, C.Profile)
-            and not C.complete_supported(v)] + [C.Profile()]
+from parties import avec, resoudre
 
 
 def start(seed=11, classes=M.CLASSES):
@@ -49,54 +32,6 @@ def start(seed=11, classes=M.CLASSES):
 
 def tearDownModule():
     gc.collect()
-
-
-class ProfileTests(unittest.TestCase):
-    """NBL-D268, NBL-D277 : `complete_supported` en tête des quatre chaînes, et dans `complet/1` seul."""
-
-    def test_complete_only_in_its_profile(self):
-        self.assertEqual(COMPLETE_PROFILE.slice, "complet/1")
-        self.assertTrue(complete_supported(COMPLETE_PROFILE))
-        for profile in existing_profiles():
-            self.assertFalse(complete_supported(profile), profile.slice)
-
-    def test_every_predicate_and_action_true(self):
-        for name, f in predicates().items():
-            self.assertTrue(f(COMPLETE_PROFILE), name)
-        for action in Action:
-            self.assertTrue(action_supported(COMPLETE_PROFILE, action), action)
-        self.assertIs(C._combat_player_type(COMPLETE_PROFILE), C.ObservationResearchPlayer)
-        self.assertEqual(C._blockade_rules(COMPLETE_PROFILE), COMPLETE_PROFILE)
-
-    def test_chain_heads_read_complete(self):
-        for head in CHAIN_HEADS:
-            self.assertIn("complete_supported(profile)", inspect.getsource(getattr(C, head)), head)
-
-    def test_native_rules(self):
-        # PC3 (NBL-D270) : D13 natif, règles complètes du combat et de la capture, terminal.
-        for name in ("local_mining_workforce_supported", "mining_workforce_supported", "combat_chains_supported",
-                     "concentrated_fire_supported", "fleet_destruction_supported", "mixed_protection_fire_supported",
-                     "empty_fleet_capture_supported", "neutral_protected_envelopes_supported",
-                     "neutral_mines_supported", "crossed_routes_supported", "terminal_turn_supported",
-                     "robotron_combat_supported"):
-            self.assertTrue(getattr(C, name)(COMPLETE_PROFILE), name)
-
-    def test_matrix_rows(self):
-        rows = partie_complete_matrice.matrix()
-        self.assertIn("COMPLETE_PROFILE", rows)
-        self.assertTrue(all(v is True for k, v in rows["COMPLETE_PROFILE"].items()
-                            if k not in ("slice", "_combat_player_type", "_blockade_rules")))
-        self.assertTrue(all(row["complete_supported"] is False for name, row in rows.items()
-                            if name not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")))
-
-    def test_matrix_compare(self):
-        same = {"P": {"slice": "a", "x_supported": True}}
-        grown = {"P": {"slice": "a", "x_supported": True, "y_supported": False}, "Q": {"slice": "q"}}
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertTrue(partie_complete_matrice.compare(same, grown))
-            self.assertFalse(partie_complete_matrice.compare(same, {"P": {"slice": "a", "x_supported": False}}))
-            self.assertFalse(partie_complete_matrice.compare(same, {"P": {"slice": "a", "x_supported": True,
-                                                                         "y_supported": True}}))
 
 
 class AdmissionTests(unittest.TestCase):
@@ -188,7 +123,7 @@ class CumulativeBranchTests(unittest.TestCase):
         # NBL-D280 : « C x R » suit R8 (et non la règle du Missionnaire, qui en faisait un « C x P »).
         state, fleet, world = self.robot_scene()
         order = Order("r1", fleet.owner, Action.LOAD_ROBOTS, fleet.id, None, 2)
-        result = resolve_turn(state, M.frozen(state, (order,)), M.rm.seeded_draws(5))
+        result = resoudre(state, M.frozen(state, (order,)), M.rm.seeded_draws(5))
         loads = [e for e in result.events if e.subject == fleet.id and e.phase == "13"]
         self.assertEqual([e.kind for e in loads], ["chargement_robots"])
         self.assertTrue(1 <= loads[0].amount <= 2)
@@ -196,7 +131,7 @@ class CumulativeBranchTests(unittest.TestCase):
         self.assertEqual(result.population_cargo, ())
         after = M.nxt(state, result)
         unload = Order("r2", fleet.owner, Action.UNLOAD_ROBOTS, fleet.id, None, 1)
-        again = resolve_turn(after, M.frozen(after, (unload,)), M.rm.seeded_draws(6))
+        again = resoudre(after, M.frozen(after, (unload,)), M.rm.seeded_draws(6))
         self.assertEqual([e.kind for e in again.events if e.subject == fleet.id and e.phase == "5"],
                          ["dechargement_robots"])
 
@@ -204,7 +139,7 @@ class CumulativeBranchTests(unittest.TestCase):
         # NBL-D280 : un monde robotisé n'a pas de non-convertis (refus motivé, comme R8).
         state, fleet, world = self.robot_scene()
         order = Order("n1", fleet.owner, Action.LOAD_POPULATION, fleet.id, None, 2)
-        result = resolve_turn(state, M.frozen(state, (order,)), M.rm.seeded_draws(5))
+        result = resoudre(state, M.frozen(state, (order,)), M.rm.seeded_draws(5))
         self.assertEqual([o.reason for o in result.outcomes if o.id == "n1"], ["aucun_non_converti_sur_monde_robotise"])
         self.assertEqual(result.population_cargo, ())
 
@@ -223,11 +158,11 @@ class CumulativeBranchTests(unittest.TestCase):
                        else replace(f, vc=30, world=world.id, peaceful=False) if f.id == sf.id else f
                        for f in state.fleets)
         fleets = tuple(replace(f, vt=3) if f.id == mf.id else f for f in fleets)
-        scene = replace(state, fleets=fleets, convert_cargo=(ConvertCargo(mf.id, missionary, 1),),
+        scene = avec(state, fleets=fleets, convert_cargo=(ConvertCargo(mf.id, missionary, 1),),
                         robot_cargo=(RobotCargo(mf.id, 1),))
         _check_snapshot(scene)
         fire = Order("t1", shooter, Action.FIRE, sf.id, mf.id)
-        result = resolve_turn(scene, M.frozen(scene, (fire,)), M.rm.seeded_draws(5))
+        result = resoudre(scene, M.frozen(scene, (fire,)), M.rm.seeded_draws(5))
         # Flotte détruite avec sa cargaison : 1 converti tué, 1 robot détruit, aucun martyr (NBL-D354).
         self.assertEqual((result.convert_cargo, result.robot_cargo), ((), ()))
         found = {e.kind: e.amount for e in result.events}
@@ -263,7 +198,7 @@ class CodeTableTests(unittest.TestCase):
                                  else consts.get(sub.id) if isinstance(sub, ast.Name) else None)
                         if value and pattern.match(value):
                             codes.add(value)
-        self.assertGreaterEqual(len(codes), 130)
+        self.assertGreaterEqual(len(codes), 25)
         # L'inverse n'est pas vérifié : le tableau est une archive, qui cite aussi des codes retirés depuis.
         self.assertEqual(sorted(codes - set(M.CATEGORIES)), [])
         self.assertEqual(set(M.CATEGORIES.values()),

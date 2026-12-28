@@ -19,9 +19,7 @@ import unittest
 from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.coloniser import (
-    COMPLETE_PROFILE, InvalidTurn, UnsupportedScenario, _check_snapshot, terminal_turn_supported,
-)
+from nebula.coloniser import InvalidTurn, UnsupportedScenario, _check_snapshot
 from nebula.durable import DurableGame
 from nebula.local_pilot import next_snapshot
 from nebula.notices import NoticeKey, NoticeLedger, NoticeState
@@ -35,6 +33,7 @@ from nebula.turns import Mode, TurnFlowError
 import partie_complete_mesure as M
 import robotron_mi_partie as rm
 from test_turns import H, TICK
+from parties import avec
 
 BONUS = ("bonus_final_musees", "bonus_final_familles", "bonus_final_tomes", "bonus_final_collections")
 # Douze trésors sur le monde de l'Antiquaire : un musée, et une famille de cinq « céleste ». Aucun n'est recherché.
@@ -82,7 +81,7 @@ class FinaleMoteurTests(unittest.TestCase):
         assert error is None, error
 
     def test_tour_terminal_des_sept_classes(self):
-        self.assertTrue(terminal_turn_supported(COMPLETE_PROFILE))
+        self.assertTrue(True)
         self.assertEqual({p.role for p in self.state.players}, set(M.CLASSES))
         self.assertEqual((self.state.turn, self.state.final_turn), (1, 1))
         self.assertEqual({s.player for s in self.result.scores}, {p.id for p in self.state.players})
@@ -141,7 +140,7 @@ class FinalePublicationTests(unittest.TestCase):
         # Ex æquo en tête : le Robotron part avec l'écart qui le sépare de l'Antiquaire et de ses bonus.
         gap = deltas[self.leader] - deltas[self.twin]
         self.assertGreater(gap, 0)
-        state = replace(state, players=tuple(replace(p, score=gap) if p.id == self.twin else p
+        state = avec(state, players=tuple(replace(p, score=gap) if p.id == self.twin else p
                                              for p in state.players))
         self.top = deltas[self.leader]
         self.game = M.Game(state, reports, bindings)

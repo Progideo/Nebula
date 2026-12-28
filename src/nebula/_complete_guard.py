@@ -79,7 +79,7 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
     return found
 
 
-def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
+def complete_diagnostics(view, orders, *, own_car=None):
     """Refus et conditions du dépôt propres à `complet/1` (lot S1-c), sur la vue publiée et la fiche.
 
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.

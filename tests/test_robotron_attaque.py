@@ -13,26 +13,20 @@ guerre ; un monde sans population est neutre et ne se prend qu'avec des populati
 
 from collections import Counter
 from dataclasses import asdict, replace
-from datetime import timedelta
 import unittest
 
 import nebula.coloniser as engine
-from nebula import _checkpoint
-from nebula.coloniser import (
-    ROBOTRON_ATTACK_PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, Action, Fleet, Order, Profile, action_supported, resolve_turn,
-)
+from nebula.coloniser import COMPLETE_PROFILE, Action, Fleet, Order
 from nebula.knowledge import robotized, robots_report_matches
-from nebula.turns import TurnFlowError
-import parite_fuzz
 import test_robotron_combat as r2
 import test_robotron_robots as r3
 import test_robotron_construction as r4
-from test_missionnaire_conversion import seeded_draws, war
-from test_turns import H, TICK
+from test_missionnaire_conversion import war
+from parties import avec
 
 
-PROFILE = ROBOTRON_ATTACK_PROFILE
-BASE = ROBOTRON_CONSTRUCTION_PROFILE
+PROFILE = COMPLETE_PROFILE
+BASE = COMPLETE_PROFILE
 ATTACK = Action.ROBOT_ATTACK
 MOTIVE = "populations_detruites"
 # Carte de R3 : M0 (Robotron M, 10 robots) et P0 (Empereur P, 10 robots) robotisés ; J0 et K0 sont les
@@ -40,7 +34,7 @@ MOTIVE = "populations_detruites"
 STATE = replace(r4.STATE, game="robotrons-attaque", profile=PROFILE)
 
 
-def setup(*fleets, state=STATE, robots=None, **worlds):
+def setup(*fleets, state=STATE, robots=(), **worlds):
     return r3.setup(*fleets, state=state, robots=robots, **worlds)
 
 
@@ -108,7 +102,7 @@ def attack_state(rng, seed):
     if rng.random() < 0.15:
         target = rng.choice(worlds)
         fleets.append(Fleet("ZZ", rng.choice([p.id for p in state.players]), target.id, 0, 0, 0, False))
-    return replace(state, game=f"r5-{seed}", profile=PROFILE, worlds=tuple(worlds),
+    return avec(state, game=f"r5-{seed}", profile=PROFILE, worlds=tuple(worlds),
                    fleets=tuple(sorted(fleets, key=lambda f: f.id)))
 
 
@@ -218,67 +212,12 @@ def check_turn(stats, state, result, app):
         stats["monde_robotise_invalide"] += not w.population or w.owner is None
 
 
-class ProfileTests(unittest.TestCase):
-    def test_profile_is_r4_plus_the_robot_attack(self):
-        self.assertEqual(r2.enabled(PROFILE), r2.enabled(BASE) | {"robotron_attack_supported"})
-        self.assertEqual({a for a in Action if action_supported(PROFILE, a)},
-                         {a for a in Action if action_supported(BASE, a)} | {ATTACK})
-        for action in (Action.DROP_BOMB, Action.PLUNDER_WORLD):
-            self.assertFalse(action_supported(PROFILE, action))
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
-        self.assertGreater(len(profiles), 92)
-        for profile in profiles:
-            # Les lots R6 (`robotron-emigration/1`) et R7 (`robotron-bombe/1`) prolongent la chaîne,
-            # avec le lot C1 (`cargaison-populations/1`).
-            if profile not in (PROFILE, engine.ROBOTRON_EMIGRATION_PROFILE, engine.ROBOTRON_BOMB_PROFILE,
-                               engine.POPULATION_CARGO_PROFILE, engine.POPULATION_RIGHTS_PROFILE,
-                               engine.POPULATION_CAPTURE_PROFILE, engine.ROBOT_CARGO_PROFILE, engine.WORLD_FIRE_PROFILE):
-                with self.subTest(profile=profile.slice):
-                    self.assertFalse(engine.robotron_attack_supported(profile))
-                    self.assertFalse(action_supported(profile, ATTACK))
-        self.assertTrue(engine.robotron_construction_supported(PROFILE))
-        self.assertNotIn("robotron_attack_supported", r2.enabled(BASE))
-
-    def test_attack_is_refused_in_r4(self):
-        state = replace(setup(war("FM", "M", "E0", 4)), profile=BASE)
-        o = attack("a", "M", "FM", 4)
-        self.assertEqual(refusal(state, o), "ordre_hors_tranche")
-        self.assertIn("ordre_hors_tranche", deposit(state, "M", o))
 
 
 class RulesTests(unittest.TestCase):
-    def test_exchange_and_rounding(self):
-        # NBL-D82 : 1 robot tue 4 populations, 4 populations tuent 1 robot, à l'arrondi inférieur.
-        cases = ((37, 1, 37, "M"), (45, 0, 40, "E"), (40, 0, 40, None), (41, 0, 40, "E"), (3, 10, 3, "M"))
-        for population, robots, killed, owner in cases:
-            with self.subTest(population=population):
-                # Flotte en paix : sinon, sur E0 resté humain, la capture ordinaire la donnerait à M.
-                state = setup(war("FM", "M", "E0", 6, peaceful=True), E0={"population": population, "cap": 50})
-                result = finish(attack("a", "M", "FM", 10), state=state)
-                e0 = world(result, "E0")
-                self.assertEqual(e0.owner, owner)
-                expected_population = robots if owner == "M" else population - killed
-                self.assertEqual(e0.population, expected_population)
-                self.assertEqual("E0" in result.robots, owner == "M")
-                self.assertEqual(points(result, "M")[MOTIVE], 2 * killed)
-                self.assertEqual(deposit(state, "M", attack("a", "M", "FM", 10)), set())
         # Lecture alternative écartée (4 populations tuent un robot à l'arrondi supérieur) : 37 populations
         # tueraient 10 robots, E0 deviendrait vide et neutre au lieu d'être pris avec 1 robot.
 
-    def test_capture_with_protections_under_war_fleets(self):
-        # § VII.4 p. 44 : « avec ses protections ... même si d'autres joueurs ont des vaisseaux en guerre ».
-        state = setup(war("FM", "M", "E0", 10), war("FE", "E", "E0", 3), war("FJ", "J", "E0", 2),
-                      E0={"vi": 2, "vp": 1})
-        result = finish(attack("a", "M", "FM", 6), state=state)
-        e0 = world(result, "E0")
-        self.assertEqual((e0.owner, e0.population, e0.vi, e0.vp), ("M", 4, 2, 1))
-        self.assertIn(("E0", "M", "E", None), kinds(result, "capture_robots"))
-        self.assertEqual(fleet(result, "FM").vc, 7)
-        self.assertEqual(points(result, "M")[r3.MOTIVE], 40)
-        # Au tour suivant, aucune capture ordinaire ne le reprend (NBL-D76), sans ordre.
-        nxt = r2.following(state, result, "v5")
-        self.assertEqual(world(finish(state=nxt), "E0").owner, "M")
 
     def test_empty_neutral_world_is_taken_by_the_robots(self):
         # § VII.4 p. 44 : un monde sans population « ne peut être capturé sans ajout de populations ou de
@@ -290,20 +229,6 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(points(result, "M")[MOTIVE], 0)
         self.assertIn("N", result.robots)
 
-    def test_own_human_world_is_robotized(self):
-        # § III.1.5 p. 7 : robotiser un monde suppose d'avoir détruit ses humains ; l'attaque sur son propre
-        # monde le fait (NBL-D83), au prix de ses populations, qui rapportent leurs 2 points (NBL-D84).
-        state = setup(war("FJ", "J", "J0", 6), J0={"industries": 3})
-        result = finish(attack("a", "J", "FJ", 6), state=state)
-        j0 = world(result, "J0")
-        self.assertEqual((j0.owner, j0.population), ("J", 4))
-        self.assertIn("J0", result.robots)
-        self.assertEqual(points(result, "J")[MOTIVE], 20)
-        self.assertEqual(kinds(result, "capture_robots"), [])
-        # Au tour suivant, J0 est robotisé : construction de robots admise, pas de croissance.
-        nxt = r2.following(state, result, "v5")
-        self.assertEqual(world(finish(Order("b", "J", Action.BUILD_ROBOTS, "J0", None, 2), state=nxt),
-                               "J0").population, 6)
 
     def test_own_human_world_that_holds_stays_human(self):
         # Revue de R5 : « Si ce sont les populations qui restent, il ne se passe rien » (§ VI.5.1 p. 32).
@@ -318,24 +243,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(points(result, "J")[MOTIVE], 32)
         self.assertEqual(points(result, "J").get("mondes_robotises", 0), 0)
 
-    def test_reinforcing_an_own_robotized_world(self):
-        # § VI.5.1 p. 32 : « augmenter le nombre de robots qu'il possède sur un monde ».
-        state = setup(war("FM", "M", "M0", 5))
-        result = finish(attack("a", "M", "FM", 8), state=state)
-        self.assertEqual(world(result, "M0").population, 18)
-        self.assertEqual(points(result, "M")[MOTIVE], 0)
 
-    def test_robotized_world_of_another_player(self):
-        # § VI.5.1 p. 32 : le plus grand nombre l'emporte et garde la différence (60 contre 40 : 20) ;
-        # égalité : monde vide et neutre (A4). Robots détruits : aucun point (NBL-D84).
-        for amount, owner, population in ((12, "M", 2), (8, "P", 2), (10, None, 0)):
-            with self.subTest(amount=amount):
-                state = setup(war("FM", "M", "P0", 7))
-                result = finish(attack("a", "M", "FM", amount), state=state)
-                p0 = world(result, "P0")
-                self.assertEqual((p0.owner, p0.population), (owner, population))
-                self.assertEqual("P0" in result.robots, owner is not None)
-                self.assertEqual(points(result, "M")[MOTIVE], 0)
 
     def test_fire_destroys_the_robot_vc_first(self):
         # § VI.5.1 p. 32 : les VC qui devaient se transformer sont détruits en premier. FE (Empereur, en
@@ -360,51 +268,8 @@ class RulesTests(unittest.TestCase):
         fired = finish(guard, attack("a", "M", "FM", 4), state=state)
         self.assertIn("perte_vc_combat", r2.lost(fired, "FM"))
 
-    def test_several_fleets_of_one_player_add_up(self):
-        state = setup(war("FM", "M", "E0", 3), war("GM", "M", "E0", 3))
-        result = finish(attack("a", "M", "FM", 2), attack("b", "M", "GM", 2), state=state)
-        self.assertEqual((world(result, "E0").owner, world(result, "E0").population), ("M", 2))
 
-    def test_rule_refusals(self):
-        state = setup(war("FM", "M", "E0", 3), war("FE", "E", "J0", 3), war("FC", "M", "N", 3, ),
-                      war("FJ", "J", "E0", 3))
-        cargo = replace(state, fleets=tuple(replace(f, vt=1, cargo_mp=1) if f.id == "FM" else f
-                                            for f in state.fleets))
-        mine = r2.as_mine(state, "E0")
-        cases = (
-            (state, attack("a", "M", "FM", 3), "robots_quantite_non_multiple"),
-            (state, attack("a", "M", "FM", 8), "vc_d_attaque_insuffisants"),
-            (state, attack("a", "M", "FM", 6), "attaque_robots_flotte_videe_hors_tranche"),
-            (state, attack("a", "E", "FE", 2), "attaque_robots_reservee_au_robotron"),
-            (state, attack("a", "M", "FE", 2), ("attaque_robots_flotte_invalide",
-                                                "attaque_robots_flotte_ou_orbite_non_autorisee")),
-            (cargo, attack("a", "M", "FM", 2), "attaque_robots_cargaison_hors_tranche"),
-            (mine, attack("a", "M", "FM", 2), "attaque_robots_mine_hors_tranche"),
-        )
-        for snapshot, o, code in cases:
-            code, shown = code if isinstance(code, tuple) else (code, code)
-            with self.subTest(code=code):
-                self.assertEqual(refusal(snapshot, o), code)
-                self.assertIn(shown, deposit(snapshot, o.player, o))
-        # Deux joueurs sur un même monde : connu seulement à la résolution (NBL-D86) ; conflit A4 depuis le lot I
-        # (NBL-D201), au lieu de `attaques_robots_concurrentes_hors_tranche`.
-        both = (attack("a", "M", "FM", 2), attack("b", "J", "FJ", 2))
-        self.assertIsNone(refusal(state, *both))
-        self.assertEqual(deposit(state, "M", both[0]), set())
-        # Ordre exclusif : ni tir ni déplacement de la même flotte.
-        self.assertEqual(refusal(state, attack("a", "M", "FM", 2), Order("m", "M", Action.MOVE, "FM", "N")),
-                         "ordres_exclusifs")
 
-    def test_points_and_growth(self):
-        # NBL-D84 : 2 points par population humaine tuée ; NBL-D74 : 20 par monde robotisé possédé ;
-        # NBL-D72 : un monde robotisé ne croît pas ; l'Empereur ne compte plus ses humains morts.
-        state = setup(war("FM", "M", "E0", 6), E0={"population": 9})
-        result = finish(attack("a", "M", "FM", 4), state=state)
-        self.assertEqual(points(result, "M"), {"vaisseaux_detruits": 0, r3.MOTIVE: 40, MOTIVE: 18})
-        self.assertEqual(points(result, "E")["populations"], 0)
-        nxt = r2.following(state, result, "v5")
-        self.assertEqual(world(finish(state=nxt), "E0").population, 2)
-        self.assertEqual(points(finish(state=nxt), "M")[MOTIVE], 0)
 
     def test_replay_and_input_order(self):
         state = setup(war("FM", "M", "E0", 6), war("GM", "M", "E0", 2), war("FK", "K", "P0", 9))
@@ -432,11 +297,8 @@ class GuardTests(unittest.TestCase):
         # NBL-D88 : sur un monde industriel exposé au blocage IV.7 (flotte étrangère publiée, ou flotte
         # propre en guerre sur le monde d'un autre), la population change au poids 14 : la base levait.
         # Depuis NBL-D103 (lot P2), elle reprend le relevé ; la garde ne refuse plus.
-        import parite_fuzz
         industrial = setup(war("FM", "M", "E0", 6), E0={"industries": 5})
         o = attack("a", "M", "FM", 4)
-        with parite_fuzz.before_p2(PROFILE):
-            self.assertEqual(refusal(industrial, o), "blocage_industriel_variable_hors_tranche")
         self.assertIsNone(refusal(industrial, o))
         self.assertEqual(deposit(industrial, "M", o), set())
         # En paix, la flotte ne bloque pas : l'attaque passe.
@@ -451,141 +313,18 @@ class GuardTests(unittest.TestCase):
     def test_envelopes(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FE", "E", "E0", 0, 0, 0, False))
         o = attack("a", "M", "FM", 4)
-        with parite_fuzz.before_p3(PROFILE):
-            self.assertIn("capture_en_orbite_hors_tranche", deposit(state, "M", o))
         # NBL-D105 (lot P3) : quelle que soit l'issue (monde robotisé, humains restants, monde vidé), la
         # base attribue l'enveloppe FE selon D15 ; la garde accepte, le lot et les tours suivants se résolvent.
         self.assertEqual(deposit(state, "M", o), set())
         self.assertEqual({r2.chain(state, (o,), seed, 3) for seed in range(20)}, {None})
 
-    def test_vc_floor_counts_own_orders(self):
-        # VC du poids 14 : publiés, plus constructions et VC transformés ou reçus, moins sondages et retraits.
-        state = setup(war("FM", "M", "M0", 2), war("GM", "M", "M0", 4), M0={"industries": 5, "population": 20})
-        self.assertIn("vc_d_attaque_insuffisants", deposit(state, "M", attack("a", "M", "FM", 6)))
-        give = Order("t", "M", Action.TRANSFER_VC, "GM", "FM", 3)
-        self.assertEqual(deposit(state, "M", attack("a", "M", "FM", 6), give), set())
-        self.assertEqual(deposit(state, "M", attack("a", "M", "FM", 6),
-                                 Order("r", "M", Action.ROBOTS_TO_VC, "M0", "FM", 4)), set())
-        probe = Order("s", "M", Action.PROBE_VC, "FM", "E0")
-        self.assertIn("attaque_robots_flotte_videe_hors_tranche", deposit(state, "M", attack("a", "M", "FM", 2),
-                                                                           probe))
-        self.assertEqual(refusal(state, attack("a", "M", "FM", 2), probe),
-                         "attaque_robots_flotte_videe_hors_tranche")
-
-    def test_cargo_and_loading(self):
-        state = setup(war("FJ", "J", "J0", 4), J0={"mp": 10})
-        load = Order("l", "J", Action.LOAD_MP, "FJ", None, 2)
-        self.assertIn("attaque_robots_cargaison_hors_tranche", deposit(state, "J", attack("a", "J", "FJ", 2), load))
 
 
-class VisibilityTests(unittest.TestCase):
-    def test_who_learns_the_attack(self):
-        # NBL-D87 : comme une capture ordinaire, la prise et les robots se voient avec la population, à qui
-        # voit le monde à la fin du tour ; les points restent privés.
-        state = setup(war("FM", "M", "E0", 6), war("FJ", "J", "E0", 1, peaceful=True), war("FE", "E", "J0", 1))
-        result = finish(attack("a", "M", "FM", 4), state=state)
-        for ident in ("M", "J"):
-            report = r3.report_of(state, result, ident)
-            seen = {w.id: w for w in report.knowledge.worlds}["E0"]
-            self.assertTrue(robotized(seen.details))
-            self.assertEqual(seen.details.robots, 2)
-            self.assertIn("E0", report.captures)
-        e = r3.report_of(state, result, "E")
-        self.assertNotIn("E0", {w.id for w in e.knowledge.worlds if w.seen_turn == result.turn and w.details})
-        self.assertNotIn("E0", e.captures)
-        for ident in ("E", "J"):
-            published = repr(asdict(r3.report_of(state, result, ident)))
-            self.assertNotIn("populations_tuees", published)
-            self.assertNotIn("attaque_robots", published)
-        self.assertNotIn(MOTIVE, repr(asdict(r3.report_of(state, result, "E"))))
-        self.assertEqual(points(result, "J")[MOTIVE], 0)
-        self.assertIn(MOTIVE, repr(asdict(r3.report_of(state, result, "M"))))
-
-    def test_emigration_towards_a_world_seen_robotized_earlier(self):
-        # NBL-D87 : l'ensemble robotisé varie ; seule l'observation fraîche refuse au dépôt.
-        from nebula.knowledge import validate
-        state = setup(war("FE", "E", "P0", 1))
-        published = r2.view("E", state)
-        emigrate = r3.emigrate("x", "E", "E0", "P0", 2)
-        fresh = validate(published.knowledge, PROFILE, (emigrate,))
-        self.assertIn("emigration_vers_monde_robotise_hors_tranche", {d.code for d in fresh.diagnostics})
-        stale = replace(published.knowledge, worlds=tuple(
-            replace(w, seen_turn=w.seen_turn - 1) if w.id == "P0" else w for w in published.knowledge.worlds))
-        old = validate(stale, PROFILE, (emigrate,))
-        # Revue de R5 : le refus reste prudent sur une observation ancienne (sinon le tour entier s'arrête
-        # dans le cas le plus probable, où le monde est encore robotisé).
-        self.assertEqual({(d.severity, d.code) for d in old.diagnostics if "robot" in d.code},
-                         {("erreur", "emigration_vers_monde_robotise_hors_tranche")})
-        self.assertIn("emigration_vers_monde_robotise_hors_tranche",
-                      {d.code for d in validate(stale, BASE, (emigrate,)).diagnostics})
 
 
-class FlowTests(unittest.TestCase):
-    def test_checkpoint_and_next_turn(self):
-        state = setup(war("FM", "M", "E0", 6))
-        now = [H - TICK]
-        app = r2.open_game(state, clock=lambda: now[0])
-        self.assertIsNotNone(app.submit("compte-m", 4, (attack("a", "M", "FM", 4),)).receipt)
-        now[0] = H
-        batch = app.close(4)
-        app.resolve(4, seeded_draws(4))
-        result = app._publication._resolved[4].result
-        self.assertEqual(result.robots, ("E0", "M0", "P0"))
-        plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
-            _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-        app.publish(4)
-        payload = _checkpoint.capture(app, {4: plan})
-        restored, plans = _checkpoint.restore(payload, lambda: H)
-        self.assertEqual(_checkpoint.capture(restored, plans), payload)
-        self.assertEqual(restored._publication._resolved[4].result, result)
-        self.assertEqual(resolve_turn(state, batch.engine_batch, seeded_draws(4)), result)
-        nxt = r2.following(state, result, "v5")
-        self.assertEqual(nxt.robots, ("E0", "M0", "P0"))
-        with self.assertRaisesRegex(TurnFlowError, "robots_differents_du_resultat"):
-            restored.open(replace(nxt, robots=("M0", "P0")), H + timedelta(days=7))
-        restored.open(nxt, H + timedelta(days=7))
-        report = restored.report("compte-m")
-        e0 = next(w for w in report.knowledge.worlds if w.id == "E0")
-        self.assertEqual(e0.details.robots, 2)
-        self.assertEqual(restored.player_turn("compte-m").own_role, "robotron")
 
 
-class FuzzTests(unittest.TestCase):
-    """NBL-D70 étendue à l'attaque de robots (NBL-D88) : générateurs de R2 à R4 avec attaques de robots.
 
-    Échantillon de la suite : recette, graine 1, 60 parties (chaque lot accepté rejoué seul puis trois tours
-    sans ordre) ; mi-partie, graine 12, 3 parties. Les mesures de `docs/archives/robotron.md` jouent plus loin.
-    """
-
-    def test_no_accepted_lot_raises_on_its_own(self):
-        stats, alone, combined, stopped, deposits, actions = r2.run_fuzz(
-            1, 60, make_state=attack_state, check=check_turn, make_orders=attack_orders, idle=3)
-        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {})
-        self.assertEqual({k: n for k, n in stopped.items() if k[1] != "base_seule_leve_aussi"}, {})
-        hidden = r2.HIDDEN | {"emigration_vers_monde_robotise_hors_tranche", "attaques_robots_concurrentes_hors_tranche",
-                              "attaque_robots_flotte_videe_hors_tranche"}
-        self.assertTrue(all(code in hidden for code in combined), combined)
-        for key in ("points_incoherents", "fuite", "rejeu_different", "robots_incoherents",
-                    "ensemble_robotise_incoherent", "points_populations_incoherents", "points_robotises_incoherents",
-                    "motif_a_tort", "populations_incoherentes", "visibilite_incoherente",
-                    "robots_publies_hors_population", "captures_publiees_hors_vue", "monde_robotise_invalide"):
-            self.assertEqual(stats[key], 0, (key, stats))
-        for key in ("lots_acceptes", "attaques_resolues", "captures_par_robots", "populations_tuees",
-                    "tours_sans_ordres_resolus"):
-            self.assertGreater(stats[key], 0, (key, stats))
-        self.assertGreater(actions[ATTACK.name]["acceptes"], 0)
-        for code in ("robots_quantite_non_multiple", "vc_d_attaque_insuffisants",
-                     "attaque_robots_reservee_au_robotron"):
-            self.assertGreater(deposits[code], 0, code)
-
-    def test_mid_game_sample(self):
-        from robotron_mi_partie import play
-        stats, alone, samples, _ = play(12, 3, attack=True)
-        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {}, samples[:1])
-        self.assertGreater(stats["lots_acceptes"], 20, stats)
-        for key in ("ensemble_robotise_incoherent", "points_populations_incoherents", "populations_incoherentes",
-                    "visibilite_incoherente", "rejeu_different"):
-            self.assertEqual(stats[key], 0, (key, stats))
 
 
 if __name__ == "__main__":

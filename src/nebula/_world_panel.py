@@ -122,7 +122,7 @@ def _gesture(desk, group: str, key: str, choice: OrderChoice, *, most: int = 0, 
             f'<label class="geste" for="{ident}" title="{escape(name)}">{action_icon(choice.action)}'
             f'<span aria-hidden="true">{escape(short or _SHORT.get(choice.action, name))}</span><span class="cache">{escape(name)}</span></label>'
             f'<div class="saisie-ordre"{limit}><h4>{escape(name)}</h4>{level}'
-            f'{_form(f"{desk.base}/carte", desk.view, desk.profile, desk.draft, choice, None)}</div>')
+            f'{_form(f"{desk.base}/carte", desk.view, desk.draft, choice, None)}</div>')
 
 
 def _gestures(items: list[str]) -> str:
@@ -317,7 +317,7 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
         if edit.action in TREASURE_ORDERS:
             form = _treasures(desk, world.id, edit)
         else:
-            form = "".join(_form(f"{desk.base}/carte", view, desk.profile, desk.draft, c, edit)
+            form = "".join(_form(f"{desk.base}/carte", view, desk.draft, c, edit)
                            for c in desk.offers(world.id) if c.action is edit.action and c.subject == edit.subject)
         parts.append(f'<section class="bloc saisie{" vers-monde" if edit.action in _AIMS_WORLD else ""}"><h3>Modifier l’ordre</h3>{form}'
                      f'<p><a href="{desk.link(monde=world.id)}">Annuler</a></p></section>')

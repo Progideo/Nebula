@@ -10,7 +10,7 @@ from hashlib import sha256
 
 from .coloniser import (
     CATALOGUE, DrawSource, FrozenOrders, InvalidTurn, Outcome, Resolution, Snapshot, UnsupportedScenario,
-    _check_snapshot, complete_supported, resolve_turn as _engine_turn,
+    _check_snapshot, resolve_turn as _engine_turn,
 )
 
 UNFORESEEN = "cas_non_prevu"
@@ -58,8 +58,6 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
 
     Lève encore si le tour ne se résout pas même sans aucun ordre, ou si un tirage manque.
     """
-    if not complete_supported(state.profile):
-        return _engine_turn(state, batch, source)
     result, error = _attempt(state, batch, source, batch.orders)
     if error is None:
         return result

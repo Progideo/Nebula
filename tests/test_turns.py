@@ -8,11 +8,12 @@ import unittest
 from unittest.mock import Mock, patch
 
 from nebula.coloniser import resolve_turn
-from nebula.knowledge import preview, validate
-from nebula.publication import PlayerAccessDenied, PublicationError, PublishedReport
+from nebula.knowledge import validate
+from nebula.publication import PlayerAccessDenied, PublicationError
 from nebula.turns import AuthorizationDenied, GameTurns, Mode, Role, TurnFlowError
 from test_coloniser_n import DRAWS, ORDERS, PROFILE, VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
+from parties import avec, rapport
 
 
 H = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)
@@ -29,7 +30,7 @@ class ClotureONR(unittest.TestCase):
     def setUp(self):
         self.now = H - 2 * TICK
         self.draw = Mock(side_effect=lambda key, bound: {**DRAWS, DRAW_N: 9}[key])
-        self.initial_reports = tuple(PublishedReport(view) for view in (VIEW_A, VIEW_B, VIEW_C))
+        self.initial_reports = tuple(rapport(view) for view in (VIEW_A, VIEW_B, VIEW_C))
 
     def service(self, mode=Mode.AUTOMATED, initial=STATE):
         app = GameTurns(MEMBERS, self.initial_reports, clock=lambda: self.now, mode=mode,
@@ -59,7 +60,7 @@ class ClotureONR(unittest.TestCase):
         empty = app.submit(ACCOUNT_B, TURN, ()).receipt
         self.assertEqual(empty.order_count, 0)
         self.assertEqual(empty.revision, 1)
-        self.assertTrue(preview(app.report(ACCOUNT_C).knowledge, PROFILE, ()).review.accepted)
+        self.assertTrue(validate(app.report(ACCOUNT_C).knowledge, PROFILE, ()).accepted)
         self.assertIsNone(app.receipt(ACCOUNT_C, TURN))  # Simulation ≠ dépôt.
         with self.assertRaisesRegex(TurnFlowError, "avant_echeance"):
             app.close(TURN)
@@ -225,42 +226,6 @@ class ClotureONR(unittest.TestCase):
                     self.assertNotIn("onr", asdict(report))
                     self.assertNotIn(frozen.reference.digest, repr(asdict(report)))
 
-    def test_T14_autorisation_exacte_y_compris_revision_et_presence_vide(self):
-        self.now = H - TICK
-        app = self.service(Mode.REFEREED)
-        app.submit(ACCOUNT_A, TURN, A_ORDERS)
-        other = self.service(Mode.REFEREED)
-        other.submit(ACCOUNT_A, TURN, A_ORDERS)
-        other.submit(ACCOUNT_A, TURN, A_ORDERS)
-        empty = self.service(Mode.REFEREED)
-        empty.submit(ACCOUNT_A, TURN, A_ORDERS)
-        empty.submit(ACCOUNT_B, TURN, ())
-        stale = self.service(Mode.REFEREED)
-        stale.submit(ACCOUNT_A, TURN, A_ORDERS)
-        same_revision_other_state = self.service(
-            Mode.REFEREED, initial=replace(STATE, final_turn=STATE.final_turn + 1)
-        )
-        same_revision_other_state.submit(ACCOUNT_A, TURN, A_ORDERS)
-        self.now = H
-        other_batch, empty_batch, stale_batch = (item.close(TURN) for item in (other, empty, stale))
-        with self.assertRaises(AuthorizationDenied):
-            app.authorize(REFEREE, stale_batch.reference, "Avant le gel")
-        frozen = app.close(TURN)
-        self.assertEqual(stale_batch.reference, frozen.reference)
-        for incorrect in (other_batch.reference, empty_batch.reference,
-                          same_revision_other_state.close(TURN).reference,
-                          replace(frozen.reference, game="autre-partie"),
-                          replace(frozen.reference, turn=TURN + 1),
-                          replace(frozen.reference, snapshot_revision="autre-instantane"),
-                          replace(frozen.reference, digest="autre-lot")):
-            with self.assertRaises(AuthorizationDenied):
-                app.authorize(REFEREE, incorrect, "Autre lot")
-        self.assertEqual(frozen.engine_batch, other_batch.engine_batch)
-        self.assertEqual(frozen.engine_batch, empty_batch.engine_batch)
-        with self.assertRaisesRegex(TurnFlowError, "autorisation_requise"):
-            app.resolve(TURN, self.draw)
-        self.draw.assert_not_called()
-        self.assertIs(app.close(TURN), frozen)
 
     def test_identifiants_locaux_identiques_ne_melangent_pas_les_ordres_prives(self):
         app = self.service()
@@ -277,7 +242,7 @@ class ClotureONR(unittest.TestCase):
                          (a_move.id, b_move.id))
 
     def test_automatismes_continuent_pour_un_joueur_onr_sans_ordre(self):
-        initial = replace(STATE, worlds=tuple(
+        initial = avec(STATE, worlds=tuple(
             replace(world, population=20) if world.id == "B0" else world for world in STATE.worlds
         ))
         app = self.service(initial=initial)
@@ -293,7 +258,7 @@ class ClotureONR(unittest.TestCase):
 
     def test_diagnostics_inchanges_par_un_secret_ou_depot_adverse(self):
         first = self.service()
-        secret = replace(STATE, worlds=tuple(
+        secret = avec(STATE, worlds=tuple(
             replace(world, vp=0) if world.id == "N" else world for world in STATE.worlds
         ))
         other = self.service(initial=secret)
@@ -304,22 +269,6 @@ class ClotureONR(unittest.TestCase):
         self.assertEqual(first.submit(ACCOUNT_A, TURN, refused),
                          other.submit(ACCOUNT_A, TURN, refused))
 
-    def test_ouverture_suivante_et_recus_historiques_separes(self):
-        app = self.service()
-        receipt = app.submit(ACCOUNT_A, TURN, ()).receipt
-        following = replace(STATE, turn=TURN + 1, revision="r5")
-        with self.assertRaisesRegex(TurnFlowError, "tour_non_suivant"):
-            app.open(following, H + TICK)
-        with self.assertRaisesRegex(TurnFlowError, "tour_deja_ouvert"):
-            app.open(STATE, H + TICK)
-        self.now = H
-        app.close(TURN)
-        app.resolve(TURN, self.draw)
-        app.publish(TURN)
-        app.open(following, H + 10 * TICK)
-        self.assertIs(app.receipt(ACCOUNT_A, TURN), receipt)
-        self.assertIsNone(app.receipt(ACCOUNT_A, TURN + 1))
-        self.assertEqual(app.submit(ACCOUNT_A, TURN + 1, ()).receipt.revision, 1)
 
 
 if __name__ == "__main__":

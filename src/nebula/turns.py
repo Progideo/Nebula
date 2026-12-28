@@ -10,31 +10,25 @@ from threading import Lock
 from typing import Callable, Mapping, Optional
 
 from .coloniser import (
-    Action, COMBAT_ACTIONS, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Player, Profile,
-    RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, frozen_names_supported, piracy_supported, pirate_plunder_supported,
-    mp_loading_rights_supported, plunder_declarations_supported, transfer_supported, alliances_supported, diplomacy_supported,
-    combat_fallback_supported, explorer_discovery_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported, missionary_penalties_supported, missionary_possession_supported, order_shape, robotron_bomb_supported, robotron_combat_supported, robotron_construction_supported, robotron_robots_supported, static_treasures_supported, treasure_unload_available, treasure_unload_supported, treasure_web_supported,
-    valid_mp_loading_grants, valid_alliance_grants, valid_plunder_grants, population_cargo_supported,
-    POPULATION_DECLARATIONS, population_rights_supported, valid_population_grants, convert_cargo_supported,
-    robot_cargo_supported, research_supported, complete_supported,
+    Action, DrawSource, EngineOrder, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, DIRECTIONAL_DECLARATIONS, Player, Profile,
+    RouteOrder, Snapshot, UnsupportedScenario, WorldNameOrder, _check_snapshot, diplomacy_supported,
+    order_shape, POPULATION_DECLARATIONS, valid_grants,
 )
-from ._combat_guard import combat_guard, fiche_research_refusals
-from ._combat_turn import fire_may_deplete
+from ._combat_guard import combat_guard
 from .exploration import ExplorerLedgerEntry
-from ._jihad_turn import Jihad, declaration_refusal, jihad_fire_may_deplete, jihad_targets
+from ._jihad_turn import Jihad, declaration_refusal
 from .knowledge import (
-    Diagnostic, Knowledge, Review, TotalFleet, bombs_report_matches, converts_report_matches, robots_report_matches,
-    population_cargo_report_matches, population_cargo_deposit_refusals, convert_cargo_report_matches,
+    Diagnostic, Knowledge, Review, bombs_report_matches, converts_report_matches, robots_report_matches,
+    population_cargo_report_matches, convert_cargo_report_matches,
     robot_cargo_report_matches,
     treasure_order_available, treasure_transfer_limited, validate,
 )
-from .research import ResearchCredit, ResearchOutsideSlice, ResearchTerms, Technology, allocate_research, standard_terms
+from .research import ResearchCredit, ResearchTerms, Technology, standard_terms
 from .publication import (
-    GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, PublishedTreasureReport,
-    following_snapshot, treasure_report_matches,
+    GamePublication, OwnArchive, PlayerAccessDenied, PublicationError, PublishedReport, following_snapshot, treasure_report_matches,
 )
 from .published_names import NamesFreeze, PublishedNames
-from .treasure_inventory import TreasureLocation, holder_fingerprints, valid_inventory
+from .treasure_inventory import TreasureLocation, holder_fingerprints
 from .turn_account import TurnAccount, fleet_paths, turn_account, whole_facts
 
 
@@ -45,67 +39,6 @@ def own_research(me) -> tuple[tuple[Technology, ResearchTerms, ResearchCredit], 
     return tuple((category, standard_terms(me.role, category),
                   ResearchCredit(me.defence if category is Technology.DEF else getattr(me, name), getattr(me, f"{name}_credit")))
                  for category, name in fields.items() if hasattr(me, f"{name}_credit"))
-
-
-def _jihad_overkill(initial: Snapshot, published: PublishedReport, player: str,
-                   orders: tuple[Order, ...], *, every_shot: bool = False) -> dict[str, tuple[str, ...]]:
-    """NBL-D63 : tirs du Missionnaire en Jihad qui pourraient vider une flotte de sa cible.
-
-    La base refuse à la résolution une flotte vidée par un tir ; le +4 peut vider
-    une flotte que M6 laisserait en vie. La garde ne lit que ce que l'auteur sait
-    déjà : son Jihad (registre d'ouverture, ou déclaration du même lot, qui le
-    remplace au poids 1), ses flottes et ses propres ordres, son ATT et son crédit
-    de recherche, la taille et le propriétaire publiés de la flotte visée et, s'il
-    est publié, le DEF de son propriétaire. Rend les identifiants des tirs refusés, par code.
-
-    `every_shot` (lot C5, NBL-D134) : la cargaison de populations double au plus la défense de la
-    flotte visée ; la garde couvre alors tous les tirs directs et conditionnels de toutes les classes
-    sur une flotte d'autrui, au pire cas (`fire_may_deplete`, sans le +4 hors de la cible du Jihad).
-    """
-    me = next((p for p in initial.players if p.id == player), None)
-    if me is None or me.role != "missionnaire" and not every_shot:
-        return {}
-    declared = [o.target for o in orders if o.action is Action.DECLARE_JIHAD]
-    aim = declared[-1] if declared else jihad_targets(initial.jihad).get(player)
-    if me.role != "missionnaire":
-        aim = None
-    if aim is None and not every_shot:
-        return {}
-    shots = [o for o in orders if o.action in (Action.FIRE, Action.CONDITIONAL_FIRE)]
-    if not shots:
-        return {}
-    foreign = {f.id: f for f in published.foreign_fleets}
-    own = {f.id: f for f in published.knowledge.own_fleets}
-    # Pire cas de l'auteur : ses constructions et transferts du lot vers la flotte
-    # tireuse comptent comme des VC, sa recherche ATT du lot comme acquise.
-    added = defaultdict(int)
-    for o in orders:
-        if o.amount is not None and o.target in own and o.action not in (Action.FIRE, Action.CONDITIONAL_FIRE):
-            added[o.target] += o.amount
-    terms = standard_terms(me.role, Technology.ATT)
-    invested = sum(o.amount for o in orders if o.action is Action.RESEARCH_ATT and o.amount)
-    try:
-        attack = allocate_research(terms, ResearchCredit(me.att, getattr(me, "att_credit", 0)), invested).level
-    except (ValueError, ResearchOutsideSlice):
-        attack = terms.maximum
-    defences = {k.player: k.defence for k in published.known_military}
-    by_target = defaultdict(list)
-    for o in shots:
-        target = foreign.get(o.target)
-        if target is not None and (every_shot or aim is not None and target.owner == aim) and o.subject in own:
-            by_target[o.target].append(o)
-    refused = defaultdict(list)
-    for ident, group in sorted(by_target.items()):
-        target = foreign[ident]
-        total = target.total if isinstance(target, TotalFleet) else target.vc + target.vt
-        shooters = tuple((own[o.subject].vc + added[o.subject], own[o.subject].vt) for o in group)
-        defence = defences.get(target.owner)
-        if aim is not None and target.owner == aim:
-            if jihad_fire_may_deplete(shooters, attack, total, defence):
-                refused["tir_en_jihad_destruction_complete_hors_tranche"].extend(o.id for o in group)
-        elif fire_may_deplete(shooters, attack, total, defence):
-            refused["tir_destruction_complete_hors_tranche"].extend(o.id for o in group)
-    return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items())}
 
 
 class TurnFlowError(PublicationError):
@@ -173,12 +106,12 @@ class OwnFiche:
 
 def own_fiche(state: Snapshot, player: str) -> OwnFiche:
     """La fiche d'un joueur, tirée de l'instantané par le service : rien de ce qu'un autre a déclaré ou possède."""
-    given = lambda grants: tuple(other for giver, other in grants or () if giver == player)
+    given = lambda grants: tuple(other for giver, other in grants if giver == player)
     return OwnFiche(
         next(p for p in state.players if p.id == player), given(state.plunder_grants), given(state.mp_loading_grants),
         given(state.population_loading_grants), given(state.population_unloading_grants), given(state.alliance_grants),
-        None if state.jihad is None else next((j for j in state.jihad.jihads if j.missionary == player), None),
-        None if state.exploration is None else next((e for e in state.exploration.explorers if e.player == player), None))
+        next((j for j in state.jihad.jihads if j.missionary == player), None),
+        next((e for e in state.exploration.explorers if e.player == player), None))
 
 
 @dataclass(frozen=True)
@@ -244,6 +177,44 @@ def _label(value) -> bool:
     return type(value) is str and bool(value.strip())
 
 
+# Déclarations en vigueur, portées d'un tour au suivant : registres, code si l'un est mal formé, code s'il diffère du
+# résultat officiel du tour précédent.
+_DECLARATION_REGISTERS = (
+    (("plunder_grants",), "declarations_pilleurs_invalides", "declarations_pilleurs_differentes_du_resultat"),
+    (("mp_loading_grants",), "declarations_chargeurs_mp_invalides",
+     "declarations_chargeurs_mp_differentes_du_resultat"),
+    (("alliance_grants",), "declarations_allies_invalides", "declarations_allies_differentes_du_resultat"),
+    (("population_loading_grants", "population_unloading_grants"), "declarations_chargeurs_populations_invalides",
+     "declarations_chargeurs_populations_differentes_du_resultat"),
+)
+
+# Registres du moteur qui passent d'un tour au suivant sans être touchés. Pour chacun : le code d'erreur s'il manque ou
+# s'il diffère du résultat officiel du tour précédent ; puis, s'il figure dans les rapports (le dépôt et l'aperçu l'y
+# lisent), le contrôle qui le compare à chaque rapport publié et le code d'erreur s'ils se contredisent.
+_FOLLOWED_REGISTERS = (
+    ("exploration", "registre_exploration_absent_ou_hors_tranche", "registre_exploration_different_du_resultat",
+     None, None),
+    ("converts", "convertis_absents_ou_hors_tranche", "convertis_differents_du_resultat",
+     lambda report, register: converts_report_matches(report.knowledge, register),
+     "convertis_publies_differents_de_l_instantane"),
+    ("jihad", "registre_jihad_absent_ou_hors_tranche", "registre_jihad_different_du_resultat", None, None),
+    ("robots", "robots_absents_ou_hors_tranche", "robots_differents_du_resultat",
+     lambda report, register: robots_report_matches(report.knowledge, register),
+     "robots_publies_differents_de_l_instantane"),
+    ("bombs", "bombes_absentes_ou_hors_tranche", "bombes_differentes_du_resultat",
+     bombs_report_matches, "bombes_publiees_differentes_de_l_instantane"),
+    ("population_cargo", "cargaison_populations_absente_ou_hors_tranche",
+     "cargaison_populations_differente_du_resultat",
+     lambda report, register: population_cargo_report_matches(report.knowledge, register),
+     "cargaison_populations_publiee_differente_de_l_instantane"),
+    ("convert_cargo", "cargaison_convertis_absente_ou_hors_tranche", "cargaison_convertis_differente_du_resultat",
+     lambda report, register: convert_cargo_report_matches(report.knowledge, register),
+     "cargaison_convertis_publiee_differente_de_l_instantane"),
+    ("robot_cargo", "cargaison_robots_absente_ou_hors_tranche", "cargaison_robots_differente_du_resultat",
+     lambda report, register: robot_cargo_report_matches(report.knowledge, register),
+     "cargaison_robots_publiee_differente_de_l_instantane"),
+)
+
 _snapshot_digests: "OrderedDict[int, tuple[Snapshot, object]]" = OrderedDict()  # Identité → (instantané retenu, empreinte commencée).
 _snapshot_lock = Lock()
 
@@ -257,33 +228,6 @@ def _snapshot_digest(initial: Snapshot):
             _snapshot_digests.move_to_end(id(initial))
             return known[1]
     initial_fields = asdict(initial)
-    if initial.plunder_grants is None:
-        initial_fields.pop("plunder_grants")  # Empreinte historique des instantanés sans PI/NPI.
-    if initial.mp_loading_grants is None:
-        initial_fields.pop("mp_loading_grants")
-    if initial.treasures is None:
-        initial_fields.pop("treasures")
-    if initial.exploration is None:
-        initial_fields.pop("exploration")
-    if initial.converts is None:
-        initial_fields.pop("converts")  # Empreinte historique des instantanés sans convertis.
-    if initial.jihad is None:
-        initial_fields.pop("jihad")  # Lot M7 : empreinte historique des instantanés sans Jihad.
-    if initial.robots is None:
-        initial_fields.pop("robots")  # Lot R3 : empreinte historique des instantanés sans robots.
-    if initial.bombs is None:
-        initial_fields.pop("bombs")  # Lot R7 : empreinte historique des instantanés sans bombes.
-    if initial.population_cargo is None:
-        initial_fields.pop("population_cargo")  # Lot C1 : empreinte historique sans cargaison de populations.
-    for name in ("population_loading_grants", "population_unloading_grants"):
-        if getattr(initial, name) is None:
-            initial_fields.pop(name)  # Lot C3 : empreinte historique sans « CP : j » ni « DP : j ».
-    if initial.convert_cargo is None:
-        initial_fields.pop("convert_cargo")  # Lot C5 : empreinte historique sans convertis transportés.
-    if initial.robot_cargo is None:
-        initial_fields.pop("robot_cargo")  # Lot R8 : empreinte historique sans robots transportés.
-    if initial.alliance_grants is None:
-        initial_fields.pop("alliance_grants")  # Lot « Alliances » : empreinte historique sans « A : j ».
     begun = sha256(b'["nebula/lot-gele/1",')
     begun.update(json.dumps(initial_fields, sort_keys=True, separators=(",", ":")).encode("ascii"))
     begun.update(b",")
@@ -331,16 +275,11 @@ def _close(
     begun = _snapshot_digest(initial).copy()
     begun.update(rest[1:].encode("ascii"))
     digest = begun.hexdigest()
-    if frozen_names_supported(initial.profile):
-        if prior_names is None:
-            raise TurnFlowError("source_des_noms_geles_non_publiee")
-        binding = NamesFreeze.bind(digest, prior_names, players, game=initial.game, turn=initial.turn)
-        digest = binding.lot_digest()
-        engine_batch = FrozenOrdersWithNames(*context, tuple(engine_orders), binding)
-    else:
-        if prior_names is not None:
-            raise TurnFlowError("noms_geles_hors_profil")
-        engine_batch = FrozenOrders(*context, tuple(engine_orders))
+    if prior_names is None:
+        raise TurnFlowError("source_des_noms_geles_non_publiee")
+    binding = NamesFreeze.bind(digest, prior_names, players, game=initial.game, turn=initial.turn)
+    digest = binding.lot_digest()
+    engine_batch = FrozenOrdersWithNames(*context, tuple(engine_orders), binding)
     return ClosedBatch(BatchRef(*context, digest), accepted, onr, required,
                        engine_batch, tuple(local_ids), now)
 
@@ -431,149 +370,44 @@ class GameTurns:
                 raise TurnFlowError("partie_terminee")
             if sorted(player.id for player in initial.players) != list(self._players):
                 raise TurnFlowError("participants_differents")
-            if not valid_plunder_grants(initial.profile, self._players, initial.plunder_grants):
-                raise TurnFlowError("declarations_pilleurs_invalides")
-            if previous is not None and plunder_declarations_supported(initial.profile):
+            prior = None if previous is None else self._publication._resolved.get(initial.turn - 1)
+            for names, malformed, different in _DECLARATION_REGISTERS:
+                if not all(valid_grants(self._players, getattr(initial, name)) for name in names):
+                    raise TurnFlowError(malformed)
+                if previous is not None and (prior is None or any(
+                        getattr(initial, name) != getattr(prior.result, name) for name in names)):
+                    raise TurnFlowError(different)
+            for name, absent, different, matches, misreported in _FOLLOWED_REGISTERS:
+                register = getattr(initial, name)
+                if register is None:
+                    raise TurnFlowError(absent)
+                if previous is not None and (prior is None or register != getattr(prior.result, name)):
+                    raise TurnFlowError(different)
+                if matches is not None and any(not matches(report, register)
+                                               for report in self._publication._published[last.turn].values()):
+                    raise TurnFlowError(misreported)
+            try:
+                _, worlds, fleets = _check_snapshot(initial)
+            except (InvalidTurn, UnsupportedScenario) as error:
+                raise TurnFlowError(str(error)) from error
+            if previous is not None:
                 prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.plunder_grants != prior.result.plunder_grants:
-                    raise TurnFlowError("declarations_pilleurs_differentes_du_resultat")
-            if not valid_mp_loading_grants(initial.profile, self._players, initial.mp_loading_grants):
-                raise TurnFlowError("declarations_chargeurs_mp_invalides")
-            if previous is not None and mp_loading_rights_supported(initial.profile):
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.mp_loading_grants != prior.result.mp_loading_grants:
-                    raise TurnFlowError("declarations_chargeurs_mp_differentes_du_resultat")
-            if not valid_alliance_grants(initial.profile, self._players, initial.alliance_grants):
-                raise TurnFlowError("declarations_allies_invalides")
-            if previous is not None and alliances_supported(initial.profile):
-                # Lot « Alliances » (NBL-D171) : le registre suit exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.alliance_grants != prior.result.alliance_grants:
-                    raise TurnFlowError("declarations_allies_differentes_du_resultat")
-            if not all(valid_population_grants(initial.profile, self._players, grants)
-                       for grants in (initial.population_loading_grants, initial.population_unloading_grants)):
-                raise TurnFlowError("declarations_chargeurs_populations_invalides")
-            if previous is not None and population_rights_supported(initial.profile):
-                # Lot C3 (NBL-D120) : les droits « CP : j » et « DP : j » suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or (initial.population_loading_grants, initial.population_unloading_grants) != (
-                        prior.result.population_loading_grants, prior.result.population_unloading_grants):
-                    raise TurnFlowError("declarations_chargeurs_populations_differentes_du_resultat")
-            if (initial.exploration is None) == explorer_discovery_supported(initial.profile):
-                raise TurnFlowError("registre_exploration_absent_ou_hors_tranche")
-            if previous is not None and initial.exploration is not None:
-                # T09z : le registre privé suit exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.exploration != prior.result.exploration:
-                    raise TurnFlowError("registre_exploration_different_du_resultat")
-            if (initial.converts is None) == missionary_converts_supported(initial.profile):
-                raise TurnFlowError("convertis_absents_ou_hors_tranche")
-            if previous is not None and initial.converts is not None:
-                # Lot M2 : les convertis suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.converts != prior.result.converts:
-                    raise TurnFlowError("convertis_differents_du_resultat")
-            if (initial.jihad is None) == missionary_jihad_supported(initial.profile):
-                raise TurnFlowError("registre_jihad_absent_ou_hors_tranche")
-            if previous is not None and initial.jihad is not None:
-                # Lot M7 : Jihad et compteurs de corruption suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.jihad != prior.result.jihad:
-                    raise TurnFlowError("registre_jihad_different_du_resultat")
-            if (initial.robots is None) == robotron_robots_supported(initial.profile):
-                raise TurnFlowError("robots_absents_ou_hors_tranche")
-            if previous is not None and initial.robots is not None:
-                # Lot R3 : les mondes robotisés suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.robots != prior.result.robots:
-                    raise TurnFlowError("robots_differents_du_resultat")
-            if initial.robots is not None and any(
-                    not robots_report_matches(report.knowledge, initial.robots)
-                    for report in self._publication._published[last.turn].values()):
-                # NBL-D75 et NBL-D76 : l'aperçu et la garde lisent les robots publiés.
-                raise TurnFlowError("robots_publies_differents_de_l_instantane")
-            if (initial.bombs is None) == robotron_bomb_supported(initial.profile):
-                raise TurnFlowError("bombes_absentes_ou_hors_tranche")
-            if previous is not None and initial.bombs is not None:
-                # Lot R7 : flottes porteuses et mondes bombés suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.bombs != prior.result.bombs:
-                    raise TurnFlowError("bombes_differentes_du_resultat")
-            if initial.bombs is not None and any(
-                    not bombs_report_matches(report, initial.bombs)
-                    for report in self._publication._published[last.turn].values()):
-                # NBL-D100 et NBL-D102 : l'aperçu et la garde lisent les bombes publiées.
-                raise TurnFlowError("bombes_publiees_differentes_de_l_instantane")
-            if (initial.population_cargo is None) == population_cargo_supported(initial.profile):
-                raise TurnFlowError("cargaison_populations_absente_ou_hors_tranche")
-            if previous is not None and initial.population_cargo is not None:
-                # Lot C1 : les populations transportées suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.population_cargo != prior.result.population_cargo:
-                    raise TurnFlowError("cargaison_populations_differente_du_resultat")
-            if initial.population_cargo is not None and any(
-                    not population_cargo_report_matches(report.knowledge, initial.population_cargo)
-                    for report in self._publication._published[last.turn].values()):
-                # NBL-D112 et NBL-D113 : l'aperçu et la garde lisent la cargaison publiée.
-                raise TurnFlowError("cargaison_populations_publiee_differente_de_l_instantane")
-            if (initial.convert_cargo is None) == convert_cargo_supported(initial.profile):
-                raise TurnFlowError("cargaison_convertis_absente_ou_hors_tranche")
-            if previous is not None and initial.convert_cargo is not None:
-                # Lot C5 : les convertis transportés suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.convert_cargo != prior.result.convert_cargo:
-                    raise TurnFlowError("cargaison_convertis_differente_du_resultat")
-            if initial.convert_cargo is not None and any(
-                    not convert_cargo_report_matches(report.knowledge, initial.convert_cargo)
-                    for report in self._publication._published[last.turn].values()):
-                # Lot C5 (NBL-D130) : le dépôt lit les convertis publiés à bord.
-                raise TurnFlowError("cargaison_convertis_publiee_differente_de_l_instantane")
-            if (initial.robot_cargo is None) == robot_cargo_supported(initial.profile):
-                raise TurnFlowError("cargaison_robots_absente_ou_hors_tranche")
-            if previous is not None and initial.robot_cargo is not None:
-                # Lot R8 : les robots transportés suivent exactement le résultat officiel.
-                prior = self._publication._resolved.get(initial.turn - 1)
-                if prior is None or initial.robot_cargo != prior.result.robot_cargo:
-                    raise TurnFlowError("cargaison_robots_differente_du_resultat")
-            if initial.robot_cargo is not None and any(
-                    not robot_cargo_report_matches(report.knowledge, initial.robot_cargo)
-                    for report in self._publication._published[last.turn].values()):
-                # Lot R8 (NBL-D136) : le dépôt lit les robots publiés à bord.
-                raise TurnFlowError("cargaison_robots_publiee_differente_de_l_instantane")
-            if initial.converts is not None and any(
-                    not converts_report_matches(report.knowledge, initial.converts)
-                    for report in self._publication._published[last.turn].values()):
-                # NBL-D46 : le dépôt lit les convertis publiés ; ils doivent être ceux du tour.
-                raise TurnFlowError("convertis_publies_differents_de_l_instantane")
-            if static_treasures_supported(initial.profile):
-                try:
-                    _, worlds, fleets = _check_snapshot(initial)
-                except (InvalidTurn, UnsupportedScenario) as error:
-                    raise TurnFlowError(str(error)) from error
-                if previous is not None:
-                    prior = self._publication._resolved.get(initial.turn - 1)
-                    if prior is None or initial.treasures != prior.result.treasures:
-                        raise TurnFlowError("inventaire_de_tresors_different_du_resultat")
-                    final = prior.result.final
-                    old_worlds = {w.id: w for w in final.worlds}
-                    old_fleets = {f.id: f for f in final.fleets}
-                    if holder_fingerprints(initial.treasures, worlds, fleets) != holder_fingerprints(
-                        initial.treasures, old_worlds, old_fleets
-                    ):
-                        raise TurnFlowError("contenants_de_tresors_differents_du_resultat")
-            elif not valid_inventory(initial.treasures, enabled=False):
-                raise TurnFlowError("inventaire_de_tresors_invalide")
+                if prior is None or initial.treasures != prior.result.treasures:
+                    raise TurnFlowError("inventaire_de_tresors_different_du_resultat")
+                final = prior.result.final
+                old_worlds = {w.id: w for w in final.worlds}
+                old_fleets = {f.id: f for f in final.fleets}
+                if holder_fingerprints(initial.treasures, worlds, fleets) != holder_fingerprints(
+                    initial.treasures, old_worlds, old_fleets
+                ):
+                    raise TurnFlowError("contenants_de_tresors_differents_du_resultat")
             if previous is None:
                 reports = self._publication._published[last.turn]
-                if treasure_web_supported(initial.profile):
-                    if any(not treasure_report_matches(reports[player.id], player, initial.worlds,
-                                                       initial.fleets, initial.treasures) for player in initial.players):
-                        raise TurnFlowError("amorce_tresors_non_rattachee")
-                elif any(type(report) is PublishedTreasureReport for report in reports.values()):
-                    raise TurnFlowError("inventaire_publie_hors_profil")
-            if frozen_names_supported(initial.profile):
-                self._publication._previous_names_at(initial)
-            if previous is not None and complete_supported(initial.profile):
+                if any(not treasure_report_matches(reports[player.id], player, initial.worlds,
+                                                   initial.fleets, initial.treasures) for player in initial.players):
+                    raise TurnFlowError("amorce_tresors_non_rattachee")
+            self._publication._previous_names_at(initial)
+            if previous is not None:
                 # NBL-D330 : mondes, flottes, joueurs et scores suivent aussi exactement le résultat officiel, ordre
                 # compris. La reprise passe par ici : aucun calcul du moteur, seulement une copie de son résultat.
                 prior = self._publication._resolved.get(initial.turn - 1)
@@ -601,40 +435,23 @@ class GameTurns:
             own_role = next((p.role for p in turn.initial.players if p.id == player), None)
             # NBL-D157 : la CAR de la fiche borne la place d'une flotte qui charge des MP.
             own_car = next((p.car for p in turn.initial.players if p.id == player), None)
-            if treasure_web_supported(turn.initial.profile):
-                candidates = frozenset(t.id for t in published.own_treasures
-                                       if t.location is TreasureLocation.FLEET)
-                review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
-                                  own_role=own_role, own_car=own_car)
-                if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
-                    limited = treasure_transfer_limited(turn.initial.profile, own_role)
-                    unavailable = tuple(sorted(o.id for o in orders
-                                               if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
-                                               and not treasure_order_available(published, o, limited=limited)))
-                    if unavailable:
-                        review = Review((Diagnostic("erreur", "ordre_tresor_indisponible", unavailable),))
-            elif treasure_unload_supported(turn.initial.profile):
-                # Ne transmettre au contrôle que les identifiants autorisés
-                # pour ce joueur. Ni le rapport ni l'aperçu ne lisent l'inventaire.
-                owned = frozenset(
-                    item.id for item in turn.initial.treasures
-                    if treasure_unload_available(turn.initial, player, item.id)
-                )
-                review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_unloadable_treasures=owned,
-                                  own_role=own_role, own_car=own_car)
-            elif transfer_supported(turn.initial.profile):
-                review = validate(published.knowledge, turn.initial.profile, orders,
-                                  foreign_fleets=published.foreign_fleets, own_role=own_role, own_car=own_car)
-            else:
-                review = validate(published.knowledge, turn.initial.profile, orders, own_role=own_role, own_car=own_car)
+            candidates = frozenset(t.id for t in published.own_treasures
+                                   if t.location is TreasureLocation.FLEET)
+            review = validate(published.knowledge, turn.initial.profile, orders,
+                              foreign_fleets=published.foreign_fleets, own_unloadable_treasures=candidates,
+                              own_role=own_role, own_car=own_car)
+            if isinstance(orders, tuple) and all(order_shape(o) and o.player == player for o in orders):
+                limited = treasure_transfer_limited(own_role)
+                unavailable = tuple(sorted(o.id for o in orders
+                                           if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE)
+                                           and not treasure_order_available(published, o, limited=limited)))
+                if unavailable:
+                    review = Review((Diagnostic("erreur", "ordre_tresor_indisponible", unavailable),))
             if review.accepted:
                 undisclosed_targets = tuple(sorted(o.id for o in orders
                                                    if (o.action in (Action.GIFT_FLEET, Action.GIFT_WORLD)
                                                        or o.action in DIRECTIONAL_DECLARATIONS)
                                                    and not (o.action in POPULATION_DECLARATIONS
-                                                            and population_rights_supported(turn.initial.profile)
                                                             # Lot C3 (NBL-D120) : sans rubrique des noms, les
                                                             # rencontres publiées, comme « J:j » (NBL-D62).
                                                             and o.target != player
@@ -646,31 +463,14 @@ class GameTurns:
                 if undisclosed_targets:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "destinataire_non_autorise", undisclosed_targets)))
-            if (review.accepted and piracy_supported(turn.initial.profile)
-                    and not pirate_plunder_supported(turn.initial.profile)
-                    and any(p.id == player and p.role == "pirate" for p in turn.initial.players)):
-                unsupported = tuple(sorted(o.id for o in orders if o.action is Action.PLUNDER_WORLD))
-                if unsupported:
-                    review = Review((*review.diagnostics,
-                                     Diagnostic("erreur", "pillage_du_pirate_hors_tranche", unsupported)))
-            if (review.accepted and explorer_meva_supported(turn.initial.profile)
+            if (review.accepted
                     and any(p.id == player and p.role != "explorateur" for p in turn.initial.players)):
                 # R02 § VI.6.2 : seule la classe Explorateur met en valeur un monde.
                 reserved = tuple(sorted(o.id for o in orders if o.action is Action.MEVA))
                 if reserved:
                     review = Review((*review.diagnostics,
                                      Diagnostic("erreur", "meva_reservee_a_l_explorateur", reserved)))
-            if (review.accepted and missionary_possession_supported(turn.initial.profile)
-                    and not missionary_penalties_supported(turn.initial.profile)
-                    and any(p.id == player and p.role == "missionnaire" for p in turn.initial.players)):
-                # R02 § VI.4 p. 29 : les pertes de points du Missionnaire au combat
-                # ne sont raccordées que par le lot M6. Refuser au dépôt plutôt qu'à la résolution.
-                unsupported = tuple(sorted(o.id for o in orders
-                                           if o.action in COMBAT_ACTIONS or o.action is Action.FIRE_PROTECTIONS))
-                if unsupported:
-                    review = Review((*review.diagnostics,
-                                     Diagnostic("erreur", "tir_du_missionnaire_hors_tranche", unsupported)))
-            if review.accepted and missionary_jihad_supported(turn.initial.profile):
+            if review.accepted:
                 # NBL-D62 : mêmes règles et mêmes codes qu'à la résolution, sur le registre
                 # d'ouverture ; l'aperçu a déjà vérifié la rencontre et l'unicité.
                 roles = {p.id: p.role for p in turn.initial.players}
@@ -683,41 +483,14 @@ class GameTurns:
                 if refused:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, tuple(sorted(ids)))
                                                             for code, ids in sorted(refused.items()))))
-            if (review.accepted and missionary_jihad_supported(turn.initial.profile)
-                    and not combat_fallback_supported(turn.initial.profile)):
-                # Lot C5 (NBL-D134) : tous les tirs sur une flotte d'autrui, qui peut porter des populations.
-                # Lot G (NBL-D191) : depuis P8 (NBL-D163), la base vide la flotte visée sans lever ; la garde ne joue
-                # plus que dans un profil du Jihad sans les règles complètes du combat (aucun aujourd'hui).
-                overkill = _jihad_overkill(turn.initial, published, player, orders,
-                                           every_shot=convert_cargo_supported(turn.initial.profile))
-                if overkill:
-                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
-                                                            for code, ids in overkill.items())))
-            if (review.accepted and research_supported(turn.initial.profile)
-                    and not robotron_combat_supported(turn.initial.profile)):
-                # Lot Q, bloc E (Q33, Q34, NBL-D252, NBL-D253) : plafonds de toutes les technologies, ALI sans
-                # renseignements et DEP après recherche, d'après la fiche, comme la garde du Robotron.
-                me = next(p for p in turn.initial.players if p.id == player)
-                fiche = fiche_research_refusals(me, orders, turn.initial.profile)
-                if fiche:
-                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
-                                                            for code, ids in fiche.items())))
-            if review.accepted and robotron_combat_supported(turn.initial.profile):
+            if review.accepted:
                 # Lot R2 (NBL-D70) : un lot accepté ne doit jamais lever à la résolution
                 # pour une limite de la base que le joueur peut prévoir.
                 me = next(p for p in turn.initial.players if p.id == player)
-                guarded = combat_guard(published, me, orders, turn.initial.profile)
+                guarded = combat_guard(published, me, orders)
                 if guarded:
                     review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
                                                             for code, ids in guarded.items())))
-            if review.accepted and population_cargo_supported(turn.initial.profile):
-                # Lot C2 (NBL-D117) : sondage et cession d'une flotte chargée, à la CAR de la fiche.
-                me = next(p for p in turn.initial.players if p.id == player)
-                shrinking = population_cargo_deposit_refusals(published.knowledge, me.car, orders,
-                                                              mixed=complete_supported(turn.initial.profile))
-                if shrinking:
-                    review = Review((*review.diagnostics, *(Diagnostic("erreur", code, ids)
-                                                            for code, ids in shrinking.items())))
             previous = turn.submissions.get(player)
             revision = 1 if previous is None else previous.receipt.revision + 1
             registered_at = self._observe_time(turn)
@@ -739,10 +512,7 @@ class GameTurns:
             if turn is None:
                 return None
             submission = turn.submissions.get(player)
-            own_role = (next(p.role for p in turn.initial.players if p.id == player)
-                         if explorer_meva_supported(turn.initial.profile)
-                         or missionary_possession_supported(turn.initial.profile)
-                         or robotron_construction_supported(turn.initial.profile) else None)
+            own_role = next(p.role for p in turn.initial.players if p.id == player)
             me = next((p for p in turn.initial.players if p.id == player), None)
             return PlayerTurn(number, turn.deadline, view, turn.initial.profile,
                               None if submission is None else submission.receipt,
@@ -765,8 +535,7 @@ class GameTurns:
                 observed = turn.cutoff_observed_at
                 if observed is None:
                     raise TurnFlowError("avant_echeance")
-                source = (self._publication._previous_names_at(turn.initial)
-                          if frozen_names_supported(turn.initial.profile) else None)
+                source = self._publication._previous_names_at(turn.initial)
                 turn.batch = _close(turn, self._players, self._mode, max(now, observed), prior_names=source)
             return turn.batch
 

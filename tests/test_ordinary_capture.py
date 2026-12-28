@@ -80,28 +80,26 @@ class OrdinaryCaptureTests(unittest.TestCase):
                          CaptureDecision(None, WorldCaptureReason.NO_POPULATION, (),
                                          (EmptyFleetDecision("Fe", None),)))
 
-    def test_ambiguous_envelopes_are_not_arbitrarily_captured_or_neutralized(self):
+    def test_empty_fleets_go_to_the_only_armed_camp_or_to_nobody(self):
+        """D15 : avec un seul camp armé, ses enveloppes vides lui reviennent ; avec plusieurs, elles sont neutres. Les
+        protections d'un monde comptent comme un camp, celui de son propriétaire."""
         cases = (
-            (UNPROTECTED, (A, B, EMPTY), "enveloppe_plusieurs_camps_hors_tranche"),
-            (replace(UNPROTECTED, vi=1), (A, EMPTY), "enveloppe_plusieurs_camps_hors_tranche"),
-            (replace(UNPROTECTED, vi=1), (EMPTY,), "enveloppe_tierce_sur_monde_protege_hors_tranche"),
-            (CaptureSite(None, 7, 1, 0), (EMPTY,), "enveloppe_protection_neutre_hors_tranche"),
-            (CaptureSite(None, 7, 1, 0), (A, EMPTY), "enveloppe_protection_neutre_hors_tranche"),
-            (CaptureSite(None, 0, 0, 0), (A, EMPTY), "enveloppe_monde_sans_population_hors_tranche"),
+            (UNPROTECTED, (A, B, EMPTY), None),
+            (replace(UNPROTECTED, vi=1), (A, EMPTY), None),
+            (replace(UNPROTECTED, vi=1), (EMPTY,), UNPROTECTED.owner),
+            (CaptureSite(None, 7, 1, 0), (EMPTY,), None),
+            (CaptureSite(None, 7, 1, 0), (A, EMPTY), None),
+            (CaptureSite(None, 0, 0, 0), (A, EMPTY), A.owner),
         )
-        for world, fleets, error in cases:
+        for world, fleets, owner in cases:
             for ordering in permutations(fleets):
                 with self.subTest(world=world, forces=ordering):
-                    with self.assertRaisesRegex(CaptureOutsideSlice, error):
-                        classify_ordinary_capture(world, ordering)
+                    self.assertEqual(classify_ordinary_capture(world, ordering).empty_fleets,
+                                     (EmptyFleetDecision(EMPTY.id, owner),))
 
     def test_non_ordinary_cases_and_invalid_phase_inputs_are_distinct(self):
         with self.assertRaisesRegex(CaptureOutsideSlice, "type_de_monde_hors_tranche"):
             classify_ordinary_capture(replace(UNPROTECTED, kind="trou_noir"), ())
-        with self.assertRaisesRegex(CaptureOutsideSlice, "alliances_de_capture_hors_tranche"):
-            classify_ordinary_capture(UNPROTECTED, (A, B), local_alliances=(("A", "B"),))
-        with self.assertRaisesRegex(CaptureOutsideSlice, "flotte_neutre_armee_hors_tranche"):
-            classify_ordinary_capture(UNPROTECTED, (replace(NEUTRAL, vc=1),))
         for world, forces in ((replace(UNPROTECTED, population=True), ()),
                               (replace(UNPROTECTED, vi=-1), ()), (replace(UNPROTECTED, owner=""), ()),
                               (UNPROTECTED, (A, A)), (UNPROTECTED, (replace(A, vc=-1),)),

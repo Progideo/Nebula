@@ -14,30 +14,21 @@ import unittest
 from nebula import _ambush_turn
 from nebula import coloniser as engine
 from nebula.coloniser import Action, Fleet, Order, UnsupportedScenario
-import parite_fuzz
-from parite_fuzz import before_d, before_m
 from test_ambush_turn import ROUTE, STATE, run
 from test_research_turn import record
-from test_trajets_lancables import crossed_route, resolve, restore_forged
+from parties import avec
 
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
 LEAVE = Order("partir", "B", Action.MOVE, "FB", "B0")
-
-
-def m_case(name, seed):
-    """Tour d'une galaxie de `parite_fuzz` où joue la règle de M : (graine, instantané, lots)."""
-    return next(parite_fuzz.l_cases(PROFILES[name], (seed,), played=parite_fuzz.m_rule_played))
 
 
 class PassiveFleetTests(unittest.TestCase):
     """NBL-D211 : flotte immobile en paix ou alliée sur un monde d'un trajet croisé."""
 
     def test_peaceful_fleet_staying_resolves_as_alone(self):
-        state = replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0),))
-        with before_m(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
-            run(ROUTE, LEAVE, state=state)
+        state = avec(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0),))
         crossed = run(ROUTE, LEAVE, state=state)
-        alone = run(ROUTE, state=replace(STATE, fleets=STATE.fleets[:1]))
+        alone = run(ROUTE, state=avec(STATE, fleets=STATE.fleets[:1]))
         self.assertEqual(record(crossed.final.fleets, "FA"), record(alone.final.fleets, "FA"))
         self.assertEqual(record(crossed.final.fleets, "FP"), Fleet("FP", "B", "N", 1, 0, 0))
         self.assertNotIn("embuscade", {e.kind for e in crossed.events})
@@ -52,30 +43,13 @@ class PassiveFleetTests(unittest.TestCase):
 
         def plan(exclusive=frozenset(), alliances=frozenset()):
             return _ambush_turn.plan_fleet_ambushes(moves, fleets, worlds, players, {"FA", "FB"} | exclusive,
-                                                    alliances=alliances, crossings=True)
+                                                    alliances=alliances)
         self.assertEqual(plan(alliances=frozenset({("B", "A")})), {})
-        with before_m(), self.assertRaisesRegex(_ambush_turn.AmbushOutsideSlice, "interaction_en_trajet"):
-            plan(alliances=frozenset({("B", "A")}))
-        # NBL-D212 : en guerre, avec un ordre exclusif, elle ne fait pas d'embuscade mais levait (sans `extended`) ;
-        # lot Q, bloc D (Q20, NBL-D242) : elle n'interagit plus.
-        with self.assertRaisesRegex(_ambush_turn.AmbushOutsideSlice, "interaction_en_trajet"):
-            plan(exclusive={"FP"})
-        self.assertEqual(_ambush_turn.plan_fleet_ambushes(moves, fleets, worlds, players, {"FA", "FB", "FP"},
-                                                          crossings=True, extended=True), {})
+        # NBL-D242 : en guerre avec un ordre exclusif, elle n'interagit pas.
+        self.assertEqual(plan(exclusive={"FP"}), {})
         # En guerre sans ordre : embuscade ordinaire (NBL-D213), la victime survit.
         attacks = plan()
         self.assertEqual((attacks["FA"].world, attacks["FA"].defender), ("N", "FP"))
-
-    def test_galaxy_resolves_restores(self):
-        seed, state, lots = m_case("embuscade-orbite/1", 105)
-        result, refusal = resolve(state, lots, seed)
-        self.assertIsNone(refusal)
-        with before_m():
-            self.assertEqual(resolve(state, lots, seed)[1], "interaction_en_trajet_hors_tranche")
-        route = crossed_route(state, lots)
-        self.assertEqual(tuple(e.target for e in result.events if e.subject == route.subject
-                               and e.kind == "saut_trajet"), route.path)
-        self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
 
 
 class CrossedAmbushTests(unittest.TestCase):
@@ -83,10 +57,8 @@ class CrossedAmbushTests(unittest.TestCase):
 
     def test_ambush_with_crossing_arrival_equals_ambush_alone(self):
         far = Fleet("FV", "B", "B0", 1, 0, 0)
-        state = replace(STATE, fleets=STATE.fleets + (far,))
+        state = avec(STATE, fleets=STATE.fleets + (far,))
         arrive = Order("arriver", "B", Action.MOVE, "FV", "N")
-        with before_m(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
-            run(ROUTE, arrive, state=state)
         crossed = run(ROUTE, arrive, state=state)
         alone = run(ROUTE, state=STATE)
         self.assertEqual(record(crossed.final.fleets, "FA"), record(alone.final.fleets, "FA"))
@@ -97,7 +69,7 @@ class CrossedAmbushTests(unittest.TestCase):
     def test_second_war_fleet_still_raises(self):
         # Une seconde flotte en guerre (de E) sur N : embuscade multiple, le tour lève toujours.
         cases = {
-            "seconde_flotte_en_guerre": replace(STATE, fleets=STATE.fleets + (
+            "seconde_flotte_en_guerre": avec(STATE, fleets=STATE.fleets + (
                 Fleet("FV", "B", "B0", 1, 0, 0), Fleet("FS", "E", "N", 1, 0, 0, False))),
         }
         arrive = Order("arriver", "B", Action.MOVE, "FV", "N")
@@ -110,48 +82,17 @@ class CrossedAmbushTests(unittest.TestCase):
         # déclenché) exclut sa flotte des tireurs ; le moteur lève. Le résultat de l'embuscade de FP sans cet ordre,
         # complété de son issue, est une contrefaçon que le point de reprise refuse.
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
-        guarded = replace(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),))
-        state = replace(guarded, fleets=guarded.fleets + (Fleet("poste", "A", "N", 1, 0, 0),))
+        guarded = avec(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),))
+        state = avec(guarded, fleets=guarded.fleets + (Fleet("poste", "A", "N", 1, 0, 0),))
         aim = Order("c", "B", Action.CONDITIONAL_FIRE, "FP", "poste")
-        with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
-            run(ROUTE, leave, aim, state=state)
         # Lot Q, bloc D (Q20, NBL-D242) : FP, en guerre avec un ordre exclusif resté au lot, n'embusque pas et
         # n'interagit plus ; le trajet se résout comme seul.
         committed = run(ROUTE, leave, aim, state=state)
         self.assertNotIn("embuscade", {e.kind for e in committed.events})
-        peaceful = replace(state, fleets=tuple(replace(f, peaceful=True) if f.id == "FP" else f
+        peaceful = avec(state, fleets=tuple(replace(f, peaceful=True) if f.id == "FP" else f
                                                for f in state.fleets))
         idle = next(o for o in run(ROUTE, leave, aim, state=peaceful).outcomes if o.id == "c")
         self.assertEqual((idle.applied, idle.reason), (False, "condition_non_remplie"))
-
-    def test_galaxy_resolves_restores(self):
-        seed, state, lots = m_case("mines-population-locale/1", 12)
-        result, refusal = resolve(state, lots, seed)
-        self.assertIsNone(refusal)
-        with before_m():
-            self.assertEqual(resolve(state, lots, seed)[1], "interaction_en_trajet_hors_tranche")
-        route = crossed_route(state, lots)
-        self.assertEqual([(e.kind, e.target) for e in result.events if e.subject == route.subject
-                          and e.phase == "14"],
-                         [("saut_trajet", "W3"), ("embuscade", "W3"), ("perte_vc_embuscade", "F2"),
-                          ("saut_trajet", "W2")])
-        self.assertIsNone(restore_forged(seed, state, lots, lambda r: r))
-
-
-class CompareTests(unittest.TestCase):
-    """`parite_fuzz.py --comparer … --seul-m` : seul un refus `interaction_en_trajet_hors_tranche` peut changer."""
-
-    def test_only_m(self):
-        ref = {"p": [[[4, "ordres", "interaction_en_trajet_hors_tranche"]],
-                     [[4, "ordres", "surpopulation_a_l_arrivee"]]]}
-        cand = {"p": [[[4, "resolu", "x"], [5, "resolu", "y"]], [[4, "resolu", "x"]]]}
-        counts, broken = parite_fuzz.compare_traces(ref, cand, only={"m"})
-        self.assertEqual((counts["refus_m_resolus"], broken), (1, [("p", 1, "autre_refus_change")]))
-
-    def test_base_seed_option_changes_the_galaxies(self):
-        profile = PROFILES["embuscade-orbite/1"]
-        self.assertNotEqual(parite_fuzz.run_galaxy(profile, 0)[0],
-                            parite_fuzz.run_galaxy(profile, 0, base_seed=1)[0])
 
 
 if __name__ == "__main__":

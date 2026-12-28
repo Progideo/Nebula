@@ -7,7 +7,7 @@ from re import fullmatch
 
 from ._checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
 from .coloniser import (
-    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot, frozen_names_supported,
+    EngineOrder, FrozenOrders, FrozenOrdersWithNames, Resolution, Snapshot,
 )
 from .fallback import resolve_turn
 from .durable import DurableGame
@@ -88,7 +88,7 @@ def replay(payload: str) -> Resolution:
                 or (reference.game, reference.turn, reference.snapshot_revision) != (
                     initial.game, initial.turn, initial.revision)
                 or not valid_plan(plan, reference)
-                or names_attached != frozen_names_supported(initial.profile)):
+                or names_attached != True):
             raise ValueError
         context = initial.game, initial.turn, initial.revision, orders
         if names_attached:

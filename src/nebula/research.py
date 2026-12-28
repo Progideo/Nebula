@@ -5,8 +5,7 @@ from enum import Enum
 from typing import Optional
 
 
-TABLE_VERSION = "bareme-r02-derniere-partie/1"
-_CLASSES = frozenset(("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand"))
+CLASSES = frozenset(("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand"))
 
 
 class Technology(str, Enum):
@@ -37,7 +36,7 @@ class ResearchOutsideSlice(ValueError):
 
 def standard_terms(role: str, category: Technology) -> ResearchTerms:
     """Table par classe imprimée en IV.3, pas un paramétrage obligatoire."""
-    if type(role) is not str or role not in _CLASSES or type(category) is not Technology:
+    if type(role) is not str or role not in CLASSES or type(category) is not Technology:
         raise ValueError("recherche_invalide")
     if category is Technology.DEP:
         return ResearchTerms(3, 7, {"pirate": 9, "marchand": 8, "explorateur": 6}.get(role, 10))

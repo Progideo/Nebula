@@ -5,9 +5,6 @@ from enum import Enum
 from typing import Optional
 
 
-CAPTURE_VERSION = "capture-ordinaire-r02/1"
-
-
 class CaptureOutsideSlice(ValueError):
     """L'oracle ne tranche pas ce cas, sans aucun résultat partiel."""
 
@@ -64,10 +61,10 @@ def _counts(*values):
     return all(type(value) is int and value >= 0 for value in values)
 
 
-def _check_inputs(site, fleets, local_alliances, *, armed_neutrals):
+def _check_inputs(site, fleets):
     if (type(site) is not CaptureSite or not _owner(site.owner)
             or not _counts(site.population, site.vi, site.vp)
-            or not _label(site.kind) or type(fleets) is not tuple or type(local_alliances) is not tuple):
+            or not _label(site.kind) or type(fleets) is not tuple):
         raise ValueError("etat_de_capture_invalide")
     ids = set()
     for fleet in fleets:
@@ -78,16 +75,10 @@ def _check_inputs(site, fleets, local_alliances, *, armed_neutrals):
         ids.add(fleet.id)
     if site.kind != "ordinaire":
         raise CaptureOutsideSlice("type_de_monde_hors_tranche")
-    if local_alliances:
-        raise CaptureOutsideSlice("alliances_de_capture_hors_tranche")
-    if not armed_neutrals and any(f.owner is None and f.vc + f.vt for f in fleets):
-        raise CaptureOutsideSlice("flotte_neutre_armee_hors_tranche")
 
 
 def classify_ordinary_capture(
-    site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, local_alliances: tuple[tuple[str, str], ...] = (),
-    complete_envelopes: bool = False, neutral_protected_envelopes: bool = False,
-    armed_neutrals: bool = False, alliances: frozenset = frozenset(),
+    site: CaptureSite, fleets: tuple[OrbitFleet, ...], *, alliances: frozenset = frozenset(),
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
@@ -107,7 +98,7 @@ def classify_ordinary_capture(
     allié, les alliés comptent comme tout autre camp dans « seul joueur à
     avoir des vaisseaux en guerre » ; les enveloppes suivent la règle du profil.
     """
-    _check_inputs(site, fleets, local_alliances, armed_neutrals=armed_neutrals)
+    _check_inputs(site, fleets)
     owner = site.owner if site.population else None
     armed = {f.owner for f in fleets if not f.peaceful and f.vc + f.vt}
     protected = bool(site.vi or site.vp)
@@ -132,16 +123,6 @@ def classify_ordinary_capture(
         world_owner, reason = None, WorldCaptureReason.CONTESTED
 
     empty = tuple(sorted((f for f in fleets if not (f.vc or f.vt)), key=lambda f: f.id))
-    if empty and armed:
-        if protected and owner is None and not neutral_protected_envelopes:
-            raise CaptureOutsideSlice("enveloppe_protection_neutre_hors_tranche")
-        if not complete_envelopes:
-            if len(armed) > 1:
-                raise CaptureOutsideSlice("enveloppe_plusieurs_camps_hors_tranche")
-            if not site.population:
-                raise CaptureOutsideSlice("enveloppe_monde_sans_population_hors_tranche")
-            if protected and any(f.owner not in (None, owner) for f in empty):
-                raise CaptureOutsideSlice("enveloppe_tierce_sur_monde_protege_hors_tranche")
     fleet_owner = next(iter(armed)) if empty and len(armed) == 1 else None
     envelopes = tuple(EmptyFleetDecision(f.id, fleet_owner) for f in empty)
     return CaptureDecision(world_owner, reason, tuple(sorted(armed, key=lambda p: (p is not None, p or ""))), envelopes)

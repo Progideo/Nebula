@@ -79,7 +79,7 @@ def statistics(result) -> dict[str, OwnStatistics]:
         owners[TreasureLocation.WORLD, w.id] = w.owner
         c = counts[w.owner]
         c.update(mining=w.mining_capacity, worlds=1, industries=w.industries, ships=w.vi + w.vp,
-                 active=weight_one_budget(result.profile, w))
+                 active=weight_one_budget(w))
         c.update(**{"robots" if w.id in robotized else "population": w.population})
         # Les convertis de son monde ; ceux de sa Foi, où qu'ils soient, pour le Missionnaire (ci-dessous).
         if w.id in converts and roles[w.owner] != "missionnaire":

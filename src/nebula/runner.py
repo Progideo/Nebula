@@ -20,14 +20,6 @@ class Progress(str, Enum):
 
 
 @dataclass(frozen=True)
-class GameCycle:
-    turn: Optional[int]
-    progress: Optional[Progress]
-    notices_prepared: int
-    reminders_prepared: int = 0
-
-
-@dataclass(frozen=True)
 class ScheduledOpening:
     deadline: datetime
     revision: str
@@ -66,16 +58,6 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
     _check_snapshot(state)
     created = game.open_future(state, opening.deadline)
     return ScheduledCycle(progress, notices, state.turn, created)
-
-
-def run_open_cycle(game: DurableGame, ledger: NoticeLedger) -> GameCycle:
-    """Avance le tour ouvert s'il y en a un, puis rattrape les avis non préparés."""
-    app, _, _ = game._state()
-    number = next((n for n in sorted(app._turns) if not app._publication._progress(n)[1]), None)
-    progress = None if number is None else run_due(game, number, use_system_seed=True)
-    reminders = (reconcile_order_reminders(game, ledger, number)
-                 if number is not None and progress is Progress.WAIT_DEADLINE else 0)
-    return GameCycle(number, progress, reconcile_publication_notices(game, ledger), reminders)
 
 
 def run_due(

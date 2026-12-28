@@ -24,19 +24,17 @@ import unittest
 from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.coloniser import Action, Order, resolve_turn
+from nebula.coloniser import Action, Order
 from nebula.durable import DurabilityError, DurableGame, _digest
 from nebula.local_pilot import next_snapshot, open_next
-from nebula.publication import PublishedReport, following_snapshot
+from nebula.publication import following_snapshot
 from nebula.replay_verification import Divergence, GameVerification, TurnStatus, TurnVerification, verify_game
 from nebula.turns import Mode, TurnFlowError
 
 import partie_complete_mesure as M
 import test_partie_complete_revue as R
-from test_coloniser_n import VIEW_A, VIEW_B
-from test_durable import PLAN
-from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
-from test_turns import A_ORDERS, B_ORDERS, H, TICK
+from test_turns import H, TICK
+from parties import avec, resoudre
 
 RESOLVER = "nebula.publication.resolve_turn"
 SEEDS = {1: "1a" * 32, 2: "2b" * 32}
@@ -128,7 +126,7 @@ class CompleteGameTests(unittest.TestCase):
 
     def moved_population(self, result):
         start = [p.phase for p in result.phases].index("14")
-        return replace(result, phases=tuple(replace(p, worlds=tuple(
+        return replace(result, phases=tuple(avec(p, worlds=tuple(
             replace(w, population=w.population + 1) if w.id == self.target else w for w in p.worlds))
             if n >= start else p for n, p in enumerate(result.phases)))
 
@@ -187,7 +185,7 @@ class CompleteGameTests(unittest.TestCase):
     def test_ordre_du_resultat_compare(self):
         # Le moteur rend les évènements dans un autre ordre que le résultat stocké : divergence.
         def shuffled(initial, batch, draw):
-            result = resolve_turn(initial, batch, draw)
+            result = resoudre(initial, batch, draw)
             return replace(result, events=result.events[::-1])
 
         with self.stored(self.resolved) as path, DurableGame.reopen(path, clock=lambda: self.now) as game:
@@ -198,7 +196,7 @@ class CompleteGameTests(unittest.TestCase):
         def broken(initial, batch, draw):
             if initial.turn == 2:
                 raise error
-            return resolve_turn(initial, batch, draw)
+            return resoudre(initial, batch, draw)
 
         with self.stored(self.resolved) as path, DurableGame.reopen(path, clock=lambda: self.now) as game:
             for error in (KeyError(SEEDS[2]), RecursionError(self.target), AssertionError(self.empire),
@@ -227,8 +225,8 @@ class CompleteGameTests(unittest.TestCase):
             self.assertEqual(encoded(state), payload)
             forged = M.snapshot_forgeries(real)
             self.assertEqual(set(forged), {"mp", "vp", "ordre_des_mondes", "vc", "score", "att"})
-            forged["ordre_des_flottes"] = replace(real, fleets=real.fleets[::-1])
-            forged["ordre_des_joueurs"] = replace(real, players=real.players[::-1])
+            forged["ordre_des_flottes"] = avec(real, fleets=real.fleets[::-1])
+            forged["ordre_des_joueurs"] = avec(real, players=real.players[::-1])
             for name, fake in forged.items():
                 with self.subTest(tour=number, contrefacon=name), patch(RESOLVER) as engine, \
                         self.assertRaisesRegex(DurabilityError, "^etat_corrompu$") as caught:
@@ -305,7 +303,7 @@ class ConvertedAlliedWorldTests(unittest.TestCase):
         home = next(w for w in state.worlds if w.owner == owner)
         ours, theirs = bench.fleet(owner), bench.fleet(faith)
         placed = {ours.id: {"vc": 5, "vt": 10}, theirs.id: {"vc": 5, "vt": 0}}
-        state = replace(state, alliance_grants=((faith, owner),), worlds=tuple(
+        state = avec(state, alliance_grants=((faith, owner),), worlds=tuple(
             replace(w, population=population, cap=max(w.cap, population), industries=0, active=0, vi=0, vp=0)
             if w.id == home.id else w
             for w in state.worlds), fleets=tuple(
@@ -338,36 +336,6 @@ class ConvertedAlliedWorldTests(unittest.TestCase):
         self.assertIsNone(verdict(real))
 
 
-class OtherProfileTests(unittest.TestCase):
-    """« Coloniser N » : vérification utilisable, ouverture inchangée."""
-
-    def test_plan_injecte_et_graine(self):
-        for seed in (None, "49" * 32):
-            with self.subTest(seed=seed), TemporaryDirectory() as folder:
-                now = [H - TICK]
-                reports = tuple(PublishedReport(k) for k in (VIEW_A, VIEW_B, VIEW_C))
-                with DurableGame.create(Path(folder) / "jeu.sqlite", MEMBERS, reports, clock=lambda: now[0],
-                                        mode=Mode.AUTOMATED) as game:
-                    self.assertEqual(verify_game(game).turns, ())
-                    game.open(STATE, H)
-                    game.submit(ACCOUNT_A, STATE.turn, A_ORDERS)
-                    game.submit(ACCOUNT_B, STATE.turn, B_ORDERS)
-                    now[0] = H
-                    game.close(STATE.turn)
-                    self.assertEqual(verify_game(game).turns, (waiting(STATE.turn),))  # Gelé, sans aléa ni résultat.
-                    if seed is None:
-                        game.prepare_draws(STATE.turn, PLAN)
-                    else:
-                        game.prepare_seed(STATE.turn, seed)
-                    game.resolve(STATE.turn)
-                    self.assertEqual(verify_game(game).turns, (ok(STATE.turn),))
-                    game.publish(STATE.turn)
-                    # NBL-D330 : hors de `complet/1`, un instantané non dérivé reste admis, comme avant.
-                    following = next_snapshot(game, STATE.turn, "suite")
-                    world = following.worlds[0]
-                    game.open(replace(following, worlds=(replace(world, mp=world.mp + 5),) + following.worlds[1:]),
-                              H + WEEK)
-                    self.assertEqual(verify_game(game).turns, (ok(STATE.turn), waiting(STATE.turn + 1)))
 
 
 if __name__ == "__main__":

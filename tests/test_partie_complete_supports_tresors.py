@@ -9,8 +9,9 @@ import random
 import unittest
 
 import partie_complete_mesure as M
-from nebula.coloniser import Action, BombLedger, Order, resolve_turn
+from nebula.coloniser import Action, BombLedger, Order
 from nebula.treasure_inventory import TreasureLocation
+from parties import avec, resoudre
 
 
 class CarrierTests(unittest.TestCase):
@@ -32,13 +33,13 @@ class CarrierTests(unittest.TestCase):
         """L'instantané où la première pièce est sur `holder`, avec les mondes et flottes modifiés."""
         first, *rest = self.state.treasures
         self.piece = first.id
-        return replace(
+        return avec(
             self.state, treasures=(replace(first, location=location, holder=holder), *rest),
             worlds=tuple(replace(w, **(worlds or {}).get(w.id, {})) for w in self.state.worlds),
             fleets=tuple(replace(f, **(fleets or {}).get(f.id, {})) for f in self.state.fleets))
 
     def resolve(self, state, *orders):
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
         self.assertEqual({o.id: o.reason for o in result.outcomes if not o.applied}, {})
         self.assertEqual(M.oracle_treasures(state, result), {})
         return result, next(t for t in result.treasures if t.id == self.piece)

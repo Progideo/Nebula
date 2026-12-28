@@ -118,13 +118,13 @@ _NOUN_FAMILY_MAX_TIER = 13
 _FAMILIES = (100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
 
 
-def family_points(count: int, *, same_adjective: bool, on_world: bool) -> CollectionPoints:
+def family_points(count: int, *, same_adjective: bool) -> CollectionPoints:
     """Famille d'un antiquaire, dont le barème par nom s'arrête au palier 13 (D25)."""
-    if (type(same_adjective) is not bool or type(on_world) is not bool
+    if (type(same_adjective) is not bool or type(True) is not bool
             or type(count) is not int or not 0 <= count <= FAMILY_MAX_SIZE):
         raise ValueError("famille_invalide")
     tier = count if same_adjective else min(count, _NOUN_FAMILY_MAX_TIER)
-    end = _FAMILIES[tier - FAMILY_MIN_SIZE] if on_world and tier >= FAMILY_MIN_SIZE else 0
+    end = _FAMILIES[tier - FAMILY_MIN_SIZE] if tier >= FAMILY_MIN_SIZE else 0
     return CollectionPoints(end // 10, end)
 
 

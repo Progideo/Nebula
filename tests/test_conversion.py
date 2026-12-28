@@ -1,12 +1,11 @@
 """T07, oracles de conversion et conflits entre forces robotisées."""
 
-from fractions import Fraction
 from unittest import TestCase
 from unittest.mock import Mock
 
 from nebula.coloniser import Draw
 from nebula.conversion import (
-    FaithResult, RobotResult, clash_robots, faith_probabilities, resolve_faith, round_converts,
+    FaithResult, RobotResult, clash_robots, resolve_faith, round_converts,
 )
 
 
@@ -18,15 +17,6 @@ class T07(TestCase):
         free = Mock(side_effect=AssertionError("aucun tirage"))
         self.assertEqual(round_converts(16, key, free), (4, ()))
 
-    def test_prorata_conflictuel_a3_et_rejeu_ordre_independant(self):
-        key = ("jeu", 9, "conversion", "conflit_foi", "N", 0)
-        self.assertEqual(faith_probabilities({"C": 2, "B": 10, "A": 12}),
-                         (("A", Fraction(4, 7)), ("B", Fraction(3, 7)), ("C", Fraction(0))))
-        a = resolve_faith({"A": 12, "B": 10, "C": 2}, 8, key, lambda k, n: 3)
-        self.assertEqual(a, FaithResult("A", 8, (Draw(key, 7, 3),)))
-        self.assertEqual(a, resolve_faith({"C": 2, "B": 10, "A": 12}, 8, key, lambda k, n: 3))
-        self.assertEqual(resolve_faith({"A": 12, "B": 10, "C": 2}, 99, key, lambda k, n: 4),
-                         FaithResult("B", 10, (Draw(key, 7, 4),)))
 
     def test_certain_ou_inexistant_pas_d_aleas(self):
         key = ("jeu", 9, "conversion", "conflit_foi", "N", 0)

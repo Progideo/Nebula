@@ -7,10 +7,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.durable_conversations import DurableConversations
-from nebula.publication import GamePublication, PublishedReport
+from nebula.publication import GamePublication
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, VIEW_C
 from test_turns import H
+from parties import rapport
 
 
 def source(*, full=False, game=None):
@@ -19,7 +20,7 @@ def source(*, full=False, game=None):
         views = tuple(replace(v, game=game) for v in views)
     if full:
         views = tuple(replace(v, encounters=tuple(sorted({"A", "B", "C"} - {v.player}))) for v in views)
-    return GamePublication(MEMBERS, tuple(PublishedReport(v) for v in views))
+    return GamePublication(MEMBERS, tuple(rapport(v) for v in views))
 
 
 class DurableConversationsTests(unittest.TestCase):

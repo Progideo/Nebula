@@ -119,18 +119,16 @@ class TreasureScoresTests(unittest.TestCase):
     def test_family_size_and_location(self):
         table = (0, 0, 0, 0, 0, 100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
         for count, end in enumerate(table):
-            self.assertEqual(family_points(count, same_adjective=True, on_world=True),
+            self.assertEqual(family_points(count, same_adjective=True),
                              CollectionPoints(end // 10, end))
-            self.assertEqual(family_points(count, same_adjective=True, on_world=False),
-                             CollectionPoints(0, 0))
         for count in (13, 14):
             with self.subTest(count=count):
-                self.assertEqual(family_points(count, same_adjective=False, on_world=True),
+                self.assertEqual(family_points(count, same_adjective=False),
                                  CollectionPoints(190, 1900))
         for same_adjective in (False, True):
             with self.subTest(same_adjective=same_adjective):
                 with self.assertRaisesRegex(ValueError, "famille_invalide"):
-                    family_points(15, same_adjective=same_adjective, on_world=True)
+                    family_points(15, same_adjective=same_adjective)
 
     def test_museum_threshold_and_at_most_one_per_world(self):
         self.assertEqual(museum_points(11), CollectionPoints(0, 0))

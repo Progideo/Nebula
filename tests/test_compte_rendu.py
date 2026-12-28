@@ -18,6 +18,7 @@ from nebula.knowledge import BlackHoleIntel, Knowledge, OwnPosturedFleet, WorldI
 from nebula.publication import PlayerAccessDenied
 from nebula.report_mentions import report_scope
 from nebula.turn_account import OrderAccount, turn_account
+from parties import avec
 
 
 class PlayedGameTests(unittest.TestCase):
@@ -138,7 +139,7 @@ class PlayedGameTests(unittest.TestCase):
 
     def renumbered(self, result, fleet, ident, world, **changes):
         """Même résultat, où une flotte porte un autre numéro et se trouve ailleurs avant les tirs."""
-        phases = tuple(p if p.phase != "13" else replace(p, fleets=tuple(
+        phases = tuple(p if p.phase != "13" else avec(p, fleets=tuple(
             replace(f, id=ident, world=world, **changes) if f.id == fleet else f for f in p.fleets)) for p in result.phases)
         return replace(result, phases=phases)
 
@@ -150,7 +151,7 @@ class PlayedGameTests(unittest.TestCase):
             for world in result.final.worlds:
                 if world.id not in described and world.kind == "ordinaire":
                     foe = next(f for f in result.phase("13").fleets if f.owner not in (None, player))
-                    phases = tuple(p if p.phase != "13" else replace(p, worlds=tuple(
+                    phases = tuple(p if p.phase != "13" else avec(p, worlds=tuple(
                         replace(w, owner=player, vp=9) if w.id == world.id else w for w in p.worlds)) for p in result.phases)
                     return replace(result, phases=phases), player, world.id, foe
 

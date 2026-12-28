@@ -94,7 +94,7 @@ def _worlds(desk, name: str) -> str:
     return f'<div class="tableau"><table><thead><tr>{heads}</tr></thead><tbody>{rows}</tbody></table></div>'
 
 
-def _fleets(desk, name: str, seen: tuple[Sighting, ...]) -> str:
+def _fleets(desk, seen: tuple[Sighting, ...]) -> str:
     if not seen:
         return "<p>Aucune flotte vue.</p>"
     known = {w.id for w in desk.view.worlds}
@@ -121,7 +121,7 @@ def rival_body(desk, name: str) -> str:
     guess = f'<p class="muted">{escape(note.role.capitalize())}, d’après vos notes.</p>' if note.role is not None and not desk.cruel else ""
     fold = lambda title, body: f'<details class="deplier" open><summary>{icon("chevron", "chevron")}{title}</summary>{body}</details>'
     hints = "".join(f"<li>{escape(text)}</li>" for text in clues(desk, name))
-    return (f'<h3>Mondes connus</h3>{_worlds(desk, name)}{fold("Dernières observations des flottes", _fleets(desk, name, seen))}'
+    return (f'<h3>Mondes connus</h3>{_worlds(desk, name)}{fold("Dernières observations des flottes", _fleets(desk, seen))}'
             f'{fold("Force et indices sur la classe", _levels(desk, name, note) + guess + (f"<ul>{hints}</ul>" if hints else ""))}'
             '<p class="muted">Les observations anciennes restent datées. Vos estimations figurent dans vos notes.</p>')
 

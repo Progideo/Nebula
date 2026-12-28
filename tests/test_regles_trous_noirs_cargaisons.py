@@ -11,7 +11,6 @@ from nebula._black_hole_turn import BlackHolePassage
 from nebula._checkpoint import _decode, _encode_extra
 from nebula.coloniser import (
     COMPLETE_PROFILE, Action, BombLedger, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
-    resolve_turn,
 )
 from nebula.drafts import choices
 from nebula.knowledge import (
@@ -21,6 +20,7 @@ from nebula.knowledge import (
 
 import partie_complete_mesure as M
 import test_regles_neutre_mines_robots as L1
+from parties import resoudre
 
 A = Action
 
@@ -33,7 +33,7 @@ class TripCase(L1.RulesCase):
         cls.fort = dict(cls.neutral, owner=cls.pirate, vp=4)
 
     def resolve(self, state, *orders, seed=5):
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(seed))
+        result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(seed))
         return {f.id: f for f in result.final.fleets}, result
 
     def route(self, *path, fleet=None, player=None):

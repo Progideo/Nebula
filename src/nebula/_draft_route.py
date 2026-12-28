@@ -5,7 +5,7 @@ import json
 from typing import Optional
 
 from ._route_turn import connected_path
-from .coloniser import Action, Profile, action_supported, complete_supported
+from .coloniser import Action, Profile, action_supported
 from .knowledge import BlackHoleIntel, Knowledge, published_links
 
 
@@ -33,9 +33,9 @@ def graph_of(view: Knowledge, profile: Optional[Profile] = None) -> dict[str, tu
     """Dans `complet/1`, un trou noir connu termine un trajet (NBL-D367) : il n'a pas d'étape suivante."""
     holes = {w.id for w in view.worlds if isinstance(w, BlackHoleIntel)}
     allowed = {w.id for w in view.worlds}
-    if profile is None or not complete_supported(profile):
+    if profile is None:
         allowed -= holes
-    links = {w.id: w.links for w in view.worlds} if profile is None or not complete_supported(profile) else published_links(view.worlds)
+    links = {w.id: w.links for w in view.worlds} if profile is None else published_links(view.worlds)
     return {ident: () if ident in holes else tuple(sorted(set(steps) & allowed)) for ident, steps in links.items() if ident in allowed}
 
 
@@ -43,8 +43,8 @@ def initial_steps(graph: dict[str, tuple[str, ...]], origin: str) -> tuple[str, 
     return tuple(step for step in graph.get(origin, ()) if graph[step])
 
 
-def route_origin(view: Knowledge, profile: Profile, selection: RouteSelection, *, complete=False) -> Optional[str]:
-    if ((complete and len(selection.path) < 2) or view.dep < 2 or len(selection.path) > view.dep
+def route_origin(view: Knowledge, profile: Profile, selection: RouteSelection) -> Optional[str]:
+    if ((len(selection.path) < 2) or view.dep < 2 or len(selection.path) > view.dep
             or not action_supported(profile, Action.ROUTE)):
         return None
     fleet = next((f for f in view.own_fleets if f.id == selection.fleet), None)

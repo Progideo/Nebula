@@ -6,17 +6,16 @@ from dataclasses import replace
 
 from nebula._checkpoint import _decode, _encode_extra
 from nebula.coloniser import (
-    COMPLETE_ACTIONS, Action, Converts, Fleet, Order, Resolution, RouteOrder, action_supported, exclusive_conflicts,
-    resolve_turn,
+    Action, Converts, Fleet, Order, Resolution, RouteOrder, exclusive_conflicts,
 )
-from nebula.drafts import DRAFT_ACTIONS, choices
 from nebula.espionage import Survey, published_survey, spy_error, statistics
-from nebula.knowledge import Knowledge, WorldDetails, WorldIntel, preview, project_report, validate
+from nebula.knowledge import Knowledge, project_report
 from nebula.report_mentions import FleetTrail
 
 import json
 import partie_complete_mesure as M
 import test_regles_neutre_mines_robots as L1
+from parties import avec, resoudre
 
 A = Action
 
@@ -31,7 +30,7 @@ class TacticsCase(L1.RulesCase):
         cls.fort = dict(cls.neutral, owner=cls.empire, vi=6, vp=10, population=40, cap=60)
 
     def resolve(self, state, *orders):
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
         return ({w.id: w for w in result.final.worlds}, {f.id: f for f in result.final.fleets}, result,
                 {o.id: o.reason for o in result.outcomes})
 
@@ -129,7 +128,7 @@ class ShieldFireTests(TacticsCase):
         # Une émigration de convertis d'une autre Foi arrive au poids 5 ; les deux Foi se départagent aussitôt (NBL-D474).
         rival = self.role["marchand"]
         roles = tuple(replace(p, role="missionnaire") if p.id == rival else p for p in self.state.players)
-        state = replace(self.build(
+        state = avec(self.build(
             {self.near: self.fort, self.home: dict(owner=rival, population=40, mp=30, industries=30, cap=60)},
             converts=tuple(sorted((Converts(self.near, self.missionary, 10), Converts(self.home, rival, 10)),
                                   key=lambda c: c.world))), players=roles)
@@ -310,30 +309,6 @@ class TrailTests(TacticsCase):
         self.assertEqual(own.trails, ())
 
 
-class DepositTests(TacticsCase):
-    def view(self, **details):
-        fields = dict(population=40, cap=60, industries=10, mp=10, mining_capacity=0, vp=5, vi=5) | details
-        world = WorldIntel("M_1", 4, ("M_2",), None, WorldDetails(self.empire, *fields.values()))
-        return Knowledge("g", self.empire, 4, 3, (world, WorldIntel("M_2")), (), ())
-
-    def test_ces_ordres_se_deposent_et_se_proposent_dans_le_seul_profil_complet(self):
-        from nebula.knowledge import TotalFleet
-        view, profile = self.view(), self.state.profile
-        foes = (TotalFleet("F_9", self.pirate, "M_1", 12),)
-        offered = {c.action for c in (*choices(view, "M_1", profile, foreign_fleets=foes), *choices(view, None, profile))}
-        self.assertLessEqual({A.FIRE_VI, A.FIRE_VP, A.CONDITIONAL_VI, A.CONDITIONAL_VP, A.FIRE_VP_NONCONVERTS, A.SPY,
-                              A.SUPPRESS_AMBUSHES}, offered)
-        self.assertNotIn(A.FIRE_VP_CONVERTS, offered)
-        self.assertLessEqual(COMPLETE_ACTIONS, DRAFT_ACTIONS)
-        orders = (self.own(A.FIRE_VI, "F_9", world="M_1"), self.own(A.CONDITIONAL_VP, "F_9", ident="w", world="M_1"),
-                  self.own(A.SPY, "8", 4, "s", world="M_1"), Order("z", self.empire, A.SUPPRESS_AMBUSHES, self.empire))
-        self.assertTrue(validate(view, profile, orders, foreign_fleets=foes).accepted)
-        shown = preview(view, profile, orders, foreign_fleets=foes)
-        self.assertEqual(len(shown.certain + shown.conditional), 4)
-        for bad in (self.own(A.FIRE_VI, "F_8", world="M_1"), self.own(A.SPY, "8", 11, world="M_1"),
-                    self.own(A.SPY, "10", 1, world="M_1"), self.own(A.FIRE_VP_NONCONVERTS, world="M_2")):
-            self.assertFalse(validate(view, profile, (bad,), foreign_fleets=foes).accepted, bad)
-        self.assertFalse(any(action_supported(M.rm.PROFILE, a) for a in COMPLETE_ACTIONS))
 
 
 if __name__ == "__main__":

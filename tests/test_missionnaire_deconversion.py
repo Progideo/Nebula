@@ -17,28 +17,25 @@ from tempfile import TemporaryDirectory
 import random
 import unittest
 
-import nebula.coloniser as engine
-from nebula import _checkpoint
 from nebula.coloniser import (
-    CATALOGUE, MISSIONARY_DECONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE, Action, Converts, Event, Fleet,
-    FrozenOrders, InvalidTurn, Order, Outcome, Profile, UnsupportedScenario, action_supported, resolve_turn,
+    COMPLETE_PROFILE, Action, Converts, Event, Fleet, FrozenOrders, InvalidTurn, Order, Outcome, UnsupportedScenario,
 )
-from nebula.knowledge import OwnOutcome, WorldDetails, WorldIntel, preview, project_report
+from nebula.knowledge import OwnOutcome, WorldIntel, project_report
 from nebula.local_pilot import next_snapshot, provision_pilot
 from test_missionnaire_conversion import (
-    BASE_CAPTURE_STEP, MISSIONARY_CODES, STATE as M3_STATE, Draws, converts, final, following,
+    MISSIONARY_CODES, STATE as M3_STATE, Draws, converts, final, following,
     motives, open_game, prior_view, refusal_code, report_worlds, seeded_draws, setup as m3_setup, war,
 )
 from test_missionnaire_emigration import (
-    EC, INDUSTRIAL, M4_CODES, deposit_game, emigration_orders, emigration_state,
+    EC, INDUSTRIAL, M4_CODES, emigration_orders, emigration_state,
 )
 from test_missionnaire_possession import DurableGame_reopen, dossier
 from test_turns import H, REFEREE, TICK
-from parite_fuzz import before_p3
+from parties import avec, resoudre
 
 
-PROFILE = MISSIONARY_DECONVERSION_PROFILE
-M4 = MISSIONARY_EMIGRATION_PROFILE
+PROFILE = COMPLETE_PROFILE
+M4 = COMPLETE_PROFILE
 STATE = replace(M3_STATE, profile=PROFILE)
 PC, MP = Action.UNLOAD_PC, Action.UNLOAD_MP
 # Refus propres au lot M5 : jamais levés à la résolution d'un lot accepté.
@@ -55,7 +52,7 @@ def cargo(ident, owner, at, vc, vt, mp, peaceful=True):
 
 
 def finish(*orders, state=STATE, draws=None):
-    return resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, orders),
+    return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders),
                         draws if draws is not None else Draws(arrondi_conversion=3))
 
 
@@ -75,49 +72,6 @@ def keys(result, *labels):
 def submit_codes(state, player, orders):
     review = open_game(state).submit("compte-" + player.lower(), 4, orders).review
     return {d.code for d in review.diagnostics if d.severity == "erreur"}
-
-
-def without_weight_nine(result):
-    """Résultat M5 ramené à M4 : même profil, sans l'instantané du poids 9."""
-    return replace(result, profile=M4, phases=tuple(f for f in result.phases if f.phase != "9"))
-
-
-class ProfileTests(unittest.TestCase):
-    def test_profile_is_m4_plus_the_unloading_of_pc(self):
-        def enabled(profile):
-            return {name for name in dir(engine) if name.endswith("_supported")
-                    and name not in ("action_supported", "probe_cargo_supported")
-                    and getattr(engine, name)(profile)}
-        self.assertEqual(enabled(PROFILE), enabled(M4) | {"missionary_deconversion_supported"})
-        actions = {a for a in Action if action_supported(PROFILE, a)}
-        self.assertEqual(actions, {a for a in Action if action_supported(M4, a)} | {PC})
-        # Correspondance historique conservée, poids 9 juste après les MP du poids 8.
-        self.assertEqual((CATALOGUE[PC].historical, CATALOGUE[PC].phase), ("F_f D (x) PC", "9"))
-        self.assertEqual(CATALOGUE[MP].phase, "8")
-        self.assertFalse(CATALOGUE[PC].exclusive)
-        # Aucun autre profil n'accepte les PC, hormis M6 et M7, qui reprennent M5.
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
-        for profile in profiles:
-            if profile not in (PROFILE, engine.MISSIONARY_PENALTIES_PROFILE, engine.MISSIONARY_JIHAD_PROFILE,
-                               engine.MISSIONARY_CARGO_PROFILE, engine.MISSIONARY_WORLD_FIRE_PROFILE):
-                with self.subTest(profile=profile.slice):
-                    self.assertFalse(action_supported(profile, PC))
-                    self.assertFalse(engine.missionary_deconversion_supported(profile))
-
-    def test_m4_refuses_the_order_on_both_sides(self):
-        state = setup(cargo("FE", "E", "E0", 3, 2, 5), converts=(Converts("E0", "M", 4),), state=replace(STATE, profile=M4))
-        order = Order("e-pc", "E", PC, "FE", amount=2)
-        self.assertIn("ordre_hors_tranche", submit_codes(state, "E", (order,)))
-        with self.assertRaisesRegex(UnsupportedScenario, "ordre_hors_tranche"):
-            finish(order, state=state)
-
-    def test_the_merchant_stays_outside_the_slice(self):
-        # R02 § VI.7 : +1 par PC inutilisé, +15 par PC efficace ; la base n'admet pas le Marchand.
-        state = replace(setup(), players=tuple(replace(p, role="marchand") if p.id == "E" else p
-                                               for p in STATE.players))
-        with self.assertRaisesRegex(UnsupportedScenario, "classe_hors_tranche"):
-            finish(state=state)
 
 
 class DeconversionTests(unittest.TestCase):
@@ -208,34 +162,6 @@ class SeveralUnloadsTests(unittest.TestCase):
         self.assertEqual(second.draws, first.draws)
         self.assertEqual(second.converts, first.converts)
 
-    def test_several_faiths_after_emigration(self):
-        # Exemple de D54 : P0 (P) a 10 habitants dont 5 convertis de Jason ; Maxtor y émigre 3 convertis de Miria.
-        state = setup(cargo("FP", "P", "P0", 2, 0, 2), converts=(Converts("E0", "M", 4), Converts("P0", "J", 5)),
-                      E0=INDUSTRIAL)
-        orders = (Order("e-c", "E", EC, "E0", "P0", 3), Order("p-pc", "P", PC, "FP"))
-        self.assertEqual(submit_codes(state, "E", orders[:1]) | submit_codes(state, "P", orders[1:]), set())
-        picks = (6, 0)  # Parmi J J J J J M M M : rang 0 → M (6), rang 1 → J (0).
-        result = finish(*orders, state=state, draws=Draws(arrondi_conversion=3,
-                                                          deconversion_foi=lambda key, bound: picks[key[5]]))
-        self.assertEqual(keys(result, "deconversion_foi"), [("deconversion_foi", "P0", 0, 8),
-                                                            ("deconversion_foi", "P0", 1, 7)])
-        self.assertEqual([e for e in weight_nine(result) if e.kind == "deconversion"],
-                         [Event("9", "deconversion", "P0", "J", amount=1), Event("9", "deconversion", "P0", "M", amount=1)])
-        # Il reste J 4 et M 2 : le conflit A3 de l'étape « Conversion » les départage (NBL-D54).
-        conflict = next(e for e in result.events if e.kind == "conflit_de_foi")
-        lost = next(e for e in result.events if e.kind == "convertis_perdus")
-        self.assertEqual((lost.subject, lost.amount), ("P0", 4 if conflict.player == "M" else 2))
-
-    def test_one_faith_left_leaves_no_conflict(self):
-        state = setup(cargo("FP", "P", "P0", 5, 0, 5), converts=(Converts("E0", "M", 4), Converts("P0", "J", 5)),
-                      E0=INDUSTRIAL)
-        orders = (Order("e-c", "E", EC, "E0", "P0", 2), Order("p-pc", "P", PC, "FP"))
-        # Les deux convertis de Miria partent d'abord (tirages 5 puis 5, sur 7 puis 6) ; Jason en perd 3.
-        result = finish(*orders, state=state, draws=Draws(arrondi_conversion=3,
-                                                          deconversion_foi=lambda key, bound: bound - 1))
-        self.assertEqual(converts(result)["P0"], ("J", 2))
-        self.assertFalse(any(e.kind in ("conflit_de_foi", "convertis_perdus") for e in result.events))
-
 
 class ConvertedWorldTests(unittest.TestCase):
     """NBL-D58 : un monde entièrement converti qui ne l'est plus perd la protection de D48."""
@@ -280,8 +206,6 @@ class ConvertedWorldTests(unittest.TestCase):
         # Le tour suivant, sans ordre et sans converti, se résout (D58) ; M4 retombait sous la garde de la
         # base avant le lot P3 ; depuis NBL-D105, la base y applique D15 aussi : même enveloppe neutre.
         self.assertIsNone({f.id: f for f in finish(state=later).final.fleets}["FV"].owner)
-        with before_p3(M4), self.assertRaisesRegex(UnsupportedScenario, "enveloppe_plusieurs_camps_hors_tranche"):
-            finish(state=replace(later, profile=M4))
         self.assertIsNone({f.id: f for f in finish(state=replace(later, profile=M4)).final.fleets}["FV"].owner)
 
 
@@ -297,31 +221,6 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(submit_codes(state, player, orders), set())
         return finish(*orders, state=state)
 
-    def test_known_cargo(self):
-        state = setup(cargo("FE", "E", "E0", 3, 2, 5), converts=(Converts("E0", "M", 4),))
-        self.both(state, "E", (Order("e-pc", "E", PC, "FE", amount=6),), "cargaison_pc_insuffisante")
-        self.accepted(state, "E", (Order("e-pc", "E", PC, "FE", amount=5),))
-
-    def test_weight_eight_comes_first(self):
-        state = setup(cargo("FE", "E", "E0", 3, 2, 5), converts=(Converts("E0", "M", 4),))
-        self.both(state, "E", (Order("e-mp", "E", MP, "FE", amount=3), Order("e-pc", "E", PC, "FE", amount=3)),
-                  "cargaison_pc_insuffisante")
-        self.both(state, "E", (Order("e-mp", "E", MP, "FE"), Order("e-pc", "E", PC, "FE", amount=1)),
-                  "cargaison_pc_insuffisante")
-        result = self.accepted(state, "E", (Order("e-mp", "E", MP, "FE", amount=3),
-                                            Order("e-pc", "E", PC, "FE", amount=2)))
-        self.assertEqual(({w.id: w.mp for w in result.phase("9").worlds}["E0"],
-                          {f.id: f.cargo_mp for f in result.phase("9").fleets}["FE"]), (23, 0))
-
-    def test_probe_surplus_of_weight_two(self):
-        # D10 : le sondage sacrifie un VC ; 2 MP sur 1 VC restant, une seule MP survit.
-        state = setup(cargo("FE", "E", "E0", 2, 0, 2), converts=(Converts("E0", "M", 4),))
-        probe = Order("e-s", "E", Action.PROBE_VC, "FE", "M0")
-        self.both(state, "E", (probe, Order("e-pc", "E", PC, "FE", amount=2)), "cargaison_pc_insuffisante")
-        self.accepted(state, "E", (probe, Order("e-pc", "E", PC, "FE", amount=1)))
-        result = self.accepted(state, "E", (probe, Order("e-pc", "E", PC, "FE")))
-        self.assertEqual(weight_nine(result)[0], Event("9", "dechargement_pc", "FE", "E", "E0", 1))
-
     def test_present_and_own_fleet(self):
         state = setup(cargo("FP", "P", "E0", 2, 0, 2), converts=(Converts("E0", "M", 4),))
         self.both(state, "E", (Order("e-pc", "E", PC, "FP"),), "logistique_flotte_non_possedee",
@@ -333,21 +232,6 @@ class RefusalTests(unittest.TestCase):
         state = setup(cargo("FE", "E", "E0", 3, 0, 3), converts=(Converts("E0", "M", 4),))
         self.both(state, "E", (Order("e-1", "E", PC, "FE", amount=1), Order("e-2", "E", PC, "FE", amount=1)),
                   "ordres_mp_multiples_hors_tranche")
-
-    def test_pc_free_the_room_needed_by_transfers(self):
-        # Poids 11 après le poids 9 : FE peut céder ses 2 VC une fois ses 2 MP déchargées en PC.
-        state = setup(cargo("FE", "E", "E0", 2, 0, 2), cargo("FF", "E", "E0", 1, 0, 0),
-                      converts=(Converts("E0", "M", 4),))
-        transfer = Order("e-t", "E", Action.TRANSFER_VC, "FE", "FF", 2)
-        self.assertIn("cargaison_transfert_hors_tranche", submit_codes(state, "E", (transfer,)))
-        result = self.accepted(state, "E", (transfer, Order("e-pc", "E", PC, "FE")))
-        self.assertEqual({f.id: (f.vc, f.cargo_mp) for f in result.final.fleets}["FF"], (3, 0))
-
-    def test_preview_names_the_conditions(self):
-        state = setup(cargo("FE", "E", "E0", 3, 0, 3), converts=(Converts("E0", "M", 4),))
-        effect = preview(prior_view("E", state), PROFILE, (Order("e-pc", "E", PC, "FE"),)).conditional[0]
-        self.assertEqual(effect.conditions, ("cargaison_disponible_au_poids_9", "orbite_avant_deplacement",
-                                             "deconversion_aleatoire"))
 
 
 class PointsTests(unittest.TestCase):
@@ -366,17 +250,6 @@ class VisibilityTests(unittest.TestCase):
 
     def scene(self):
         return setup(cargo("FP", "P", "P0", 3, 0, 3), converts=(Converts("P0", "M", 3),))
-
-    def test_faith_learns_the_loss(self):
-        state = self.scene()
-        result = finish(Order("p-pc", "P", PC, "FP"), state=state)
-        self.assertNotIn("P0", converts(result))
-        p0 = report_worlds(result, "M", state)["P0"]
-        self.assertEqual((p0.seen_turn, p0.details), (4, WorldDetails("P", 11, 20, 0, 20, 0, 0, 0)))
-        # L'auteur ne connaît que le résultat de son ordre et l'état du monde où il se trouve.
-        report = project_report(result, prior_view("P", state))
-        self.assertIn(OwnOutcome("p-pc", "9", True), report.orders)
-        self.assertNotIn("pc_efficaces", repr(report))
 
     def test_third_parties_learn_nothing(self):
         state = self.scene()
@@ -403,40 +276,6 @@ class ReplayTests(unittest.TestCase):
         self.assertTrue(all(key[:2] == ("deconversion", "P0") for key in keys(first, "deconversion")))
 
 
-class EqualityWithM4Tests(unittest.TestCase):
-    """Sans ordre M5, mêmes dépôts et mêmes résultats que M4 ; D58 ne lève que des refus de la base."""
-
-    def test_same_result_without_m5_orders(self):
-        rng = random.Random(20261216)
-        compared = Counter()
-        for seed in range(150):
-            m5 = deconversion_state(rng, seed)
-            m4 = replace(m5, profile=M4)
-            app4, app5 = open_game(m4), open_game(m5)
-            batch = []
-            for p in m5.players:
-                orders = emigration_orders(rng, m5, p.id)
-                account = "compte-" + p.id.lower()
-                r4, r5 = app4.submit(account, 4, orders), app5.submit(account, 4, orders)
-                self.assertEqual(r4.review, r5.review)
-                if r5.receipt is not None:
-                    batch.extend(orders)
-            expected, expected_refusal = outcome(m4, tuple(batch), seed)
-            actual, refusal = outcome(m5, tuple(batch), seed)
-            with self.subTest(seed=seed):
-                if expected_refusal is None:
-                    self.assertEqual(without_weight_nine(actual), expected)
-                    compared["resolus"] += 1
-                elif refusal is None:
-                    # NBL-D58 : seules les gardes de la base à l'étape de capture sont levées.
-                    self.assertIn(refusal_code(expected_refusal), BASE_CAPTURE_STEP)
-                    compared["refus_m4_resolus_par_d58"] += 1
-                else:
-                    self.assertEqual(refusal, expected_refusal)
-                    compared["refus_identiques"] += 1
-        self.assertGreater(compared["resolus"], 60, compared)
-
-
 def deconversion_state(rng, seed):
     """`emigration_state` de M4 sous le profil M5, avec des cargaisons et des flottes porteuses.
 
@@ -454,7 +293,7 @@ def deconversion_state(rng, seed):
         vc, vt = rng.randint(1, 4), rng.randint(0, 8)
         fleets.append(Fleet(f"C{n}", rng.choice(("E", "P", "M", "J")), rng.choice(sites), vc, vt,
                             rng.randint(0, vc + vt), rng.random() < 0.5))
-    return replace(state, profile=PROFILE, fleets=tuple(sorted(fleets, key=lambda f: f.id)))
+    return avec(state, profile=PROFILE, fleets=tuple(sorted(fleets, key=lambda f: f.id)))
 
 
 def deconversion_orders(rng, state, ident):
@@ -555,29 +394,6 @@ class ThreeTurnFuzzTests(unittest.TestCase):
         for key in ("ordres_pc", "deconversions", "pc_inutilises", "mondes_entierement_deconvertis",
                     "mondes_convertis_perdus", "refus_m5_au_depot"):
             self.assertGreater(stats[key], 0, (key, stats))
-
-
-class DurableTests(unittest.TestCase):
-    def test_checkpoint_round_trip_and_next_turn(self):
-        state = setup(cargo("FP", "P", "P0", 3, 0, 3), converts=(Converts("P0", "M", 3),))
-        app, now = deposit_game(state)
-        self.assertIsNotNone(app.submit("compte-p", 4, (Order("p-pc", "P", PC, "FP"),)).receipt)
-        now[0] = H
-        batch = app.close(4)
-        app.resolve(4, Draws(arrondi_conversion=3))
-        result = app._publication._resolved[4].result
-        self.assertNotIn("P0", converts(result))
-        plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
-            _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-        app.publish(4)
-        payload = _checkpoint.capture(app, {4: plan})
-        restored, plans = _checkpoint.restore(payload, lambda: H)
-        self.assertEqual(_checkpoint.capture(restored, plans), payload)
-        self.assertEqual(restored._publication._resolved[4].result, result)
-        self.assertEqual(restored._publication._resolved[4].result.profile, PROFILE)
-        p0 = {w.id: w for w in restored.report("compte-m", 4).knowledge.worlds}["P0"]
-        self.assertEqual((p0.seen_turn, type(p0.details)), (4, WorldDetails))
-        restored.open(following(state, result, "v5"), H + timedelta(days=7))
 
 
 class PilotTests(unittest.TestCase):

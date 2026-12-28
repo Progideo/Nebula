@@ -33,8 +33,14 @@ Exemple : le coût d’un pillage est calculé dans `world_phase.py`, appliqué 
    PYTHONHASHSEED=0 PYTHONPATH=src:tests python3 tests/parties_entieres_mesure.py 11 20
    ```
 
-4. Si le format enregistré change, ouvrir une partie de la version précédente.
-5. Pour un écran, l’essayer dans Chromium et Firefox, de 320 à 1 440 pixels de large.
+4. Les parties témoins (`tests/parties_temoins.py`) signalent chaque tour dont le résultat a changé. Si c’est voulu, les mettre à jour :
+
+   ```sh
+   python3 tests/parties_temoins.py
+   ```
+
+5. Si le format enregistré change, ouvrir une partie de la version précédente.
+6. Pour un écran, l’essayer dans Chromium et Firefox, de 320 à 1 440 pixels de large.
 
 ## Terminer
 

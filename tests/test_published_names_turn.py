@@ -6,12 +6,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula import _checkpoint
-from nebula.coloniser import Action, Fleet, Order, PIRACY_PROFILE, PUBLISHED_NAMES_PROFILE
+from nebula.coloniser import Action, Fleet, Order, COMPLETE_PROFILE
 from nebula.durable import DurableGame
 from nebula.knowledge import project_report
 from nebula.local_pilot import open_next
-from nebula.publication import GamePublication, PlayerAccessDenied, PublicationError
+from nebula.publication import PlayerAccessDenied
 from nebula.published_names import PublishedNames
 from nebula.turns import Mode
 from test_piracy_turn import MOVE, PLAYERS, VICTIM, report_seed, situation
@@ -23,7 +22,7 @@ MEMBERS = {f"compte-{player}": player for player in "ABC"}
 RETURN = Order("retour", "A", Action.MOVE, "FA", "P")
 STATE = replace(situation(ready=False, victim=replace(VICTIM, peaceful=True), players=(
     replace(PLAYERS[0], role="empereur"), *PLAYERS[1:]), extra=(Fleet("FC", "C", "H", 1, 0, 0),)),
-    profile=PUBLISHED_NAMES_PROFILE)
+    profile=COMPLETE_PROFILE)
 
 
 def known(player, names=(), turn=3):
@@ -94,16 +93,3 @@ class PublishedNamesTurnTests(unittest.TestCase):
                 self.assertEqual(db.report("compte-C", 5).known_names, known("C", ("A",), turn=5))
                 self.assertEqual(db.report("compte-A", 3).known_names, known("A"))
 
-    def test_report_bindings_fail_closed_and_old_format_keeps_its_shape(self):
-        a, b, c = seed()
-        for invalid in (replace(a, known_names=None), replace(a, known_names=b.known_names),
-                        replace(a, known_names=known("A", ("inconnu",))),
-                        replace(a, known_names=known("A", ("A",))),
-                        replace(a, known_names=known("A", turn=2))):
-            with self.subTest(invalid=invalid), self.assertRaisesRegex(PublicationError, "noms_publies_non_rattaches"):
-                GamePublication(MEMBERS, (invalid, b, c))
-        old = replace(STATE, profile=PIRACY_PROFILE)
-        old_report = report_seed(old, "A")
-        self.assertNotIn("known_names", _checkpoint._encode_extra(old_report))
-        projected = project_report(finish(old, (MOVE,)), old_report.knowledge)
-        self.assertIsNone(projected.known_names)

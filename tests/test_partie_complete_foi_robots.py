@@ -5,7 +5,6 @@ Chaque scène passe par le dépôt réel, gardes comprises, puis par le tour jou
 montants attendus sont comptés à la main depuis R02.
 """
 
-import inspect
 import random
 import unittest
 from collections import Counter
@@ -60,17 +59,10 @@ class RuleTests(unittest.TestCase):
 
     def test_meme_joueur_robots_et_populations(self):
         # PC20 reste levé ; la Foi des convertis, elle, n'est pas un expéditeur (NBL-D235).
-        call = lambda senders: C._robot_meetings({"W": 2}, {"W": Counter(J1=2)}, {"W": Counter(J1=3)}, {"W": Counter(J1=3)},
-                                                 {}, set(), senders)
+        call = lambda senders: C._robot_meetings({"W": 2}, {"W": Counter(J1=2)}, {"W": Counter(J1=3)}, senders)
         self.assertEqual(call({"W": {"J2"}}), {"W"})
         with self.assertRaises(UnsupportedScenario):
             call({"W": {"J1"}})
-        with self.assertRaises(UnsupportedScenario):  # Autres profils : convertis arrivés toujours levés.
-            C._robot_meetings({"W": 2}, {"W": Counter(J1=2)}, {"W": Counter(J2=3)}, {"W": Counter(J1=3)}, {}, set())
-
-    def test_code_retire(self):
-        self.assertNotIn('UnsupportedScenario("convertis_sur_monde_robotise', inspect.getsource(C.resolve_turn))
-        self.assertFalse(hasattr(M, "hidden_mission"))
 
 
 class SceneTests(unittest.TestCase):

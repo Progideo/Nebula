@@ -52,14 +52,13 @@ import unittest
 from nebula import _checkpoint
 from nebula import destruction_scores as B
 import nebula.turns as T
-from nebula.coloniser import (
-    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order, PopulationCargo, World, _check_snapshot,
-)
+from nebula.coloniser import Action, Order, PopulationCargo, World, _check_snapshot
 from nebula.replay_verification import Divergence, TurnStatus, _verify_turn
 from nebula.knowledge import BlackHoleIntel, OwnPopulationFleet, Review, WorldIntel
 
 import partie_complete_mesure as M
 import robotron_mi_partie as rm
+from parties import avec
 
 CARGO_LOSS = "UnsupportedScenario:cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
 
@@ -71,13 +70,13 @@ def codes(found, severity="erreur"):
 @contextmanager
 def unguarded():
     """Dépôt réel sans ses refus (comme `gardes_mesure.contourne`) : les scènes réunissent ce que la garde refuse."""
-    saved = (T.validate, T.combat_guard, T._jihad_overkill, T.fiche_research_refusals)
+    saved = (T.validate, T.combat_guard)
     T.validate = lambda *a, **k: Review(())
-    T.combat_guard = T._jihad_overkill = T.fiche_research_refusals = lambda *a, **k: {}
+    T.combat_guard = lambda *a, **k: {}
     try:
         yield
     finally:
-        T.validate, T.combat_guard, T._jihad_overkill, T.fiche_research_refusals = saved
+        T.validate, T.combat_guard = saved
 
 
 # --------------------------------------------------------------------------- dépôt (B1, M1)
@@ -104,7 +103,7 @@ class BombMevaTests(unittest.TestCase):
         state, reports, bindings = M.make_start(random.Random(23), 23)
         X = next(p.id for p in state.players if p.role == "explorateur")
         fleet = next(f for f in state.fleets if f.owner == X)
-        state = replace(state, fleets=tuple(replace(f, vc=26, vt=0, cargo_mp=0) if f.id == fleet.id else f
+        state = avec(state, fleets=tuple(replace(f, vc=26, vt=0, cargo_mp=0) if f.id == fleet.id else f
                                             for f in state.fleets))
         reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
             replace(f, vc=26, vt=0, cargo_mp=0) if f.id == fleet.id else f for f in r.knowledge.own_fleets)))
@@ -132,7 +131,7 @@ class PendingMineTests(unittest.TestCase):
         self.assertEqual(home.mining_capacity, 0)
         # Monde propre à son plafond, sans capacité minière ; une MEVA CM passée attend au registre.
         full = replace(home, cap=home.population)
-        state = replace(state, worlds=tuple(full if w.id == home.id else w for w in state.worlds),
+        state = avec(state, worlds=tuple(full if w.id == home.id else w for w in state.worlds),
                         exploration=replace(state.exploration, mining=((home.id, explorer.id, advance),)))
         state, reports = with_population(state, reports, fleet, 3)
 
@@ -141,7 +140,7 @@ class PendingMineTests(unittest.TestCase):
                 return report
             intel = tuple(replace(w, details=replace(w.details, cap=home.population)) if w.id == home.id else w
                           for w in report.knowledge.worlds)
-            return replace(report, knowledge=replace(report.knowledge, worlds=intel))
+            return replace(report, knowledge=avec(report.knowledge, worlds=intel))
 
         reports = tuple(capped(r) for r in reports)
         _check_snapshot(state)
@@ -239,7 +238,7 @@ class Bench:
         fleets = tuple(replace(f, **{"world": moves[f.id][0], "vc": 40, "vt": 0, "cargo_mp": 0, "peaceful": False,
                                      **moves[f.id][1]}) if f.id in moves else f for f in self.state0.fleets)
         changed = {w.id: w for w in worlds}
-        state = replace(self.state0, fleets=fleets,
+        state = avec(self.state0, fleets=fleets,
                         worlds=tuple(changed.get(w.id, w) for w in self.state0.worlds), **fields)
         _check_snapshot(state)
         return M.Game(state, self.reports, self.bindings)
@@ -495,7 +494,7 @@ def with_converts(state, reports, world, faith, count):
         return replace(w, details=_CONVERTED_VARIANTS[type(d)](
             **{f.name: getattr(d, f.name) for f in dataclass_fields(d)}, converts=count, faith=faith))
 
-    reports = tuple(replace(r, knowledge=replace(r.knowledge, worlds=tuple(
+    reports = tuple(replace(r, knowledge=avec(r.knowledge, worlds=tuple(
         published(w) for w in r.knowledge.worlds))) for r in reports)
     return state, reports
 
@@ -525,7 +524,7 @@ class PlunderReviewTests(unittest.TestCase):
         """Partie ouverte sur le départ du banc, avec des mondes remplacés et des convertis publiés."""
         b = self.bench
         changed = {w.id: w for w in worlds}
-        state = replace(b.state0, worlds=tuple(changed.get(w.id, w) for w in b.state0.worlds), **fields)
+        state = avec(b.state0, worlds=tuple(changed.get(w.id, w) for w in b.state0.worlds), **fields)
         reports = b.reports
         for world, faith, count in converts:
             state, reports = with_converts(state, reports, world, faith, count)
@@ -590,10 +589,10 @@ class PlunderReviewTests(unittest.TestCase):
         from nebula.knowledge import BombedWorldIntel, PlunderedBombedWorldIntel, PlunderedWorldIntel
         b = self.bench
         home = replace(self.home(self.P), cap=0, population=9, industries=0, vp=0, vi=0, mp=0)
-        reports = tuple(replace(r, knowledge=replace(r.knowledge, worlds=tuple(
+        reports = tuple(replace(r, knowledge=avec(r.knowledge, worlds=tuple(
             BombedWorldIntel(w.id, w.seen_turn, w.links, w.coordinates, w.details)
             if w.id == home.id and w.details is not None else w for w in r.knowledge.worlds))) for r in b.reports)
-        state = replace(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
+        state = avec(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
                         bombs=BombLedger((), (home.id,)))
         _check_snapshot(state)
         g = M.Game(state, reports, b.bindings)
@@ -651,11 +650,6 @@ class PlunderReviewTests(unittest.TestCase):
             if advance == 6:
                 # Délais 4, 3, 2 : rien ; au délai 1 (quatrième tour après le pillage) la mine produit de nouveau.
                 self.assertEqual(final.mp - home.mp, 1)
-        # Hors de `complet/1`, la levée de la chaîne de l'Explorateur reste en place (aucun pillage n'y existe).
-        import inspect
-        from nebula import coloniser
-        self.assertTrue("not complete_supported(state.profile) and type(w) not in (World, MiningWorld)"
-                        in inspect.getsource(coloniser.resolve_turn))
 
     def test_mine_pillee(self):
         # Cas voisin : mine possédée pillée (D17) : rien n'est extrait tant que le délai dépasse 1.
@@ -718,20 +712,21 @@ class PlunderReviewTests(unittest.TestCase):
             worlds = {home.id: replace(home, population=population)}
             registry, events = {home.id: (self.Mi, converts)}, []
             C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts=registry,
-                                   robotized=frozenset())
+                                   priority_draw=None, robotized=frozenset())
             lost = events[0].amount
             self.assertEqual(lost, min(population - 1, (population + 1) // 3))
             self.assertEqual(registry.get(home.id, (None, 0))[1], left, (population, converts))
             self.assertEqual(left, converts - self.shared(lost, population, converts))
             self.assertEqual(worlds[home.id].population, population - lost)
-        # Robots épargnés ; sans les paramètres facultatifs, le pillage des autres profils est inchangé.
+        # Robots épargnés ; sans convertis ni robots, le monde perd un tiers de sa population.
         worlds, events = {home.id: replace(home, population=30)}, []
-        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None,
+        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts={}, priority_draw=None,
                                robotized=frozenset((home.id,)))
         self.assertEqual((events[0].amount, worlds[home.id].population, worlds[home.id].plunder_countdown),
                          (0, 30, 4))
         worlds, events = {home.id: replace(home, population=30)}, []
-        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None)
+        C._apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts={}, priority_draw=None,
+                               robotized=frozenset())
         self.assertEqual((events[0].amount, worlds[home.id].population), (10, 20))
 
     def test_missionnaire_pille_son_monde_a_convertis(self):
@@ -763,7 +758,7 @@ class PlunderReviewTests(unittest.TestCase):
         b = self.bench
         home = replace(self.home(self.P), population=30, cap=60)
         fleet = b.fleet(self.Mi)
-        state = replace(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
+        state = avec(b.state0, worlds=tuple(home if w.id == home.id else w for w in b.state0.worlds),
                         fleets=tuple(replace(f, world=home.id, vc=40, peaceful=True) if f.id == fleet.id else f
                                      for f in b.state0.fleets))
         state, reports = with_converts(state, b.reports, home.id, self.Mi, 20)
@@ -799,12 +794,9 @@ class PlunderReviewTests(unittest.TestCase):
         players = {p.id: p for p in g.state.players}
         worlds = {w.id: w for w in g.state.worlds}
         entry = (Converts(home.id, self.Mi, 1),)
-        self.assertEqual(check_converts(entry, players, worlds, plunder_exception=True), {home.id: (self.Mi, 1)})
+        self.assertEqual(check_converts(entry, players, worlds), {home.id: (self.Mi, 1)})
         with self.assertRaises(InvalidTurn):
-            check_converts(entry, players, worlds)
-        with self.assertRaises(InvalidTurn):
-            check_converts(entry, players, {**worlds, home.id: replace(after, plunder_countdown=3)},
-                           plunder_exception=True)
+            check_converts(entry, players, {**worlds, home.id: replace(after, plunder_countdown=3)})
         # Au tour suivant, l'étape de capture le donne à sa Foi.
         following = self.turn(g, {})
         self.assertTrue(any(e.kind == "capture_conversion" and e.subject == home.id and e.player == self.Mi
@@ -843,21 +835,6 @@ class PlunderReviewTests(unittest.TestCase):
         site = next(w for w in b.state0.worlds if w.id == site.id)
         result, verdict = b.cycle(self.game(), {owner: lot})
         self.assertIsNone(verdict(result))
-
-    def test_autres_profils_inchanges(self):
-        # Paramètres nouveaux facultatifs : sans eux, pillage et bombe gardent leur résultat.
-        from nebula import coloniser as C
-        world = C.PlunderedWorld("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0, plunder_count=1, plunder_countdown=0)
-        self.assertIs(C._unplundered(World("1", (), (0, 0), "a", 9, 20, 0, 0, 0, 0)).__class__, World)
-        self.assertEqual(type(C._unplundered(world)), World)
-        self.assertEqual(C._converts_exceptions(EXPLORER_MEVA_MINES_PROFILE), {})
-        self.assertEqual(C._converts_exceptions(COMPLETE_PROFILE, ("A",)), {"plunder_exception": True, "released": ("A",)})
-        import inspect
-        for function, names in ((C._apply_world_plunder, ("converts", "robotized")), (C._resolve_bombs, ("virgin",)),
-                                (C.check_converts, ("plunder_exception",))):
-            parameters = inspect.signature(function).parameters
-            for name in names:
-                self.assertIsNot(parameters[name].default, inspect.Parameter.empty)
 
 
 class AnchorReviewTests(unittest.TestCase):
@@ -899,7 +876,7 @@ class AnchorReviewTests(unittest.TestCase):
     def reframe(result, start, worlds=None, fleets=None, stop=None):
         """Cadres d'indice `start` à `stop` exclu (jusqu'au dernier sans `stop`) : mondes et flottes transformés."""
         return replace(result, phases=tuple(
-            replace(p, worlds=tuple(worlds(w) for w in p.worlds) if worlds else p.worlds,
+            avec(p, worlds=tuple(worlds(w) for w in p.worlds) if worlds else p.worlds,
                     fleets=tuple(fleets(f) for f in p.fleets) if fleets else p.fleets)
             if n >= start and (stop is None or n < stop) else p for n, p in enumerate(result.phases)))
 

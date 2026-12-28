@@ -6,13 +6,6 @@ from typing import Optional
 from .ordinary_capture import OrbitFleet
 
 
-BLOCKADE_VERSION = "blocage-industriel-r02/2"
-
-
-class BlockadeOutsideSlice(ValueError):
-    """La situation ne relève pas du blocage industriel ordinaire."""
-
-
 @dataclass(frozen=True)
 class Blockade:
     blocked: int

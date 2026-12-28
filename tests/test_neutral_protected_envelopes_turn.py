@@ -7,19 +7,18 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.arbitration_replay import capture_replay, replay
-from nebula.coloniser import Event, Fleet, NEUTRAL_MINES_PROFILE, NEUTRAL_PROTECTED_ENVELOPES_PROFILE, UnsupportedScenario
+from nebula.coloniser import Event, Fleet, COMPLETE_PROFILE
 from nebula.durable import DurableGame
-from nebula.ordinary_capture import CaptureOutsideSlice, CaptureSite, OrbitFleet, classify_ordinary_capture
 from nebula.publication import PlayerAccessDenied
 from nebula.turns import Mode
 from test_plunder_declarations_turn import MEMBERS, STATE, published, resolve
 from test_radar_projection import change
 from test_research_turn import record
 from test_turns import H, TICK
-from parite_fuzz import before_p3
+from parties import avec
 
 
-PROFILE = NEUTRAL_PROTECTED_ENVELOPES_PROFILE
+PROFILE = COMPLETE_PROFILE
 EMPTY = Fleet("enveloppe-B", "B", "N", 0, 0, 0, peaceful=True)
 NEUTRAL = Fleet("enveloppe-neutre", None, "N", 0, 0, 0, peaceful=False)
 B = Fleet("flotte-B", "B", "N", 0, 1, 0, peaceful=False)
@@ -27,7 +26,7 @@ B = Fleet("flotte-B", "B", "N", 0, 1, 0, peaceful=False)
 
 def situation(*fleets, population=0, vi=1, vp=0):
     state = change(STATE, "N", owner=None, population=population, cap=5, vi=vi, vp=vp)
-    return replace(state, profile=PROFILE, fleets=(*fleets, EMPTY, NEUTRAL))
+    return avec(state, profile=PROFILE, fleets=(*fleets, EMPTY, NEUTRAL))
 
 
 class NeutralProtectedEnvelopesTests(unittest.TestCase):
@@ -42,17 +41,14 @@ class NeutralProtectedEnvelopesTests(unittest.TestCase):
                 if fleet is not None:
                     self.assertEqual(record(at_capture.fleets, fleet.id), fleet)
                 if population == 0 and vi == 1:
-                    older = replace(initial, profile=NEUTRAL_MINES_PROFILE)
-                    with before_p3(NEUTRAL_MINES_PROFILE), self.assertRaisesRegex(
-                            UnsupportedScenario, "enveloppe_protection_neutre_hors_tranche"):
-                        resolve(initial=older)
+                    older = replace(initial, profile=COMPLETE_PROFILE)
                     # NBL-D105 (lot P3) : là où `neutralisation-mines/1` refusait, même capture que ce profil.
                     fallback = resolve(initial=older).phase("capture")
                     self.assertEqual((fallback.worlds, fallback.fleets), (at_capture.worlds, at_capture.fleets))
 
     def test_with_no_neutral_protections_left_the_single_war_camp_takes_only_the_fleets(self):
         foreign = replace(EMPTY, owner="C")
-        initial = replace(situation(B), fleets=(B, foreign, NEUTRAL))
+        initial = avec(situation(B), fleets=(B, foreign, NEUTRAL))
         protected = resolve(initial=initial)
         self.assertIsNone(record(protected.phase("capture").fleets, foreign.id).owner)
         after_losses = change(initial, "N", vi=0)
@@ -69,7 +65,7 @@ class NeutralProtectedEnvelopesTests(unittest.TestCase):
                 pirate = Fleet("flotte-A", "A", "N", vc, 0, 0, peaceful=peaceful)
                 initial = situation(pirate, population=5)
                 result = resolve(initial=initial)
-                self.assertEqual(result, resolve(initial=replace(initial, fleets=initial.fleets[::-1])))
+                self.assertEqual(result, resolve(initial=avec(initial, fleets=initial.fleets[::-1])))
                 self.assertEqual(result.draws, ())
                 for envelope in (EMPTY, NEUTRAL):
                     for phase, owner in (("capture", None), ("16", None), ("piratage", outcome)):
@@ -81,18 +77,9 @@ class NeutralProtectedEnvelopesTests(unittest.TestCase):
                 self.assertNotIn(("capture", "capture_flotte_vide", EMPTY.id), events)
                 self.assertEqual(("piratage", "piratage_flotte", EMPTY.id) in events, outcome == "A")
 
-    def test_armed_neutrals_and_alliances_are_still_outside_the_slice(self):
-        site = CaptureSite(None, 0, 1, 0)
-        with self.assertRaisesRegex(CaptureOutsideSlice, "flotte_neutre_armee_hors_tranche"):
-            classify_ordinary_capture(site, (OrbitFleet("FN", None, 1, 0, False),),
-                                      complete_envelopes=True, neutral_protected_envelopes=True)
-        with self.assertRaisesRegex(CaptureOutsideSlice, "alliances_de_capture_hors_tranche"):
-            classify_ordinary_capture(site, (), local_alliances=(("A", "B"),),
-                                      complete_envelopes=True, neutral_protected_envelopes=True)
-
     def test_publish_after_reopen_and_replay_keep_the_events_private(self):
         initial = situation(B)
-        control = replace(initial, fleets=(B, replace(EMPTY, owner=None, peaceful=False), NEUTRAL))
+        control = avec(initial, fleets=(B, replace(EMPTY, owner=None, peaceful=False), NEUTRAL))
         now = H - TICK
         clock = lambda: now
         with TemporaryDirectory() as directory:

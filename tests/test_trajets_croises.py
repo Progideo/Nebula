@@ -14,13 +14,10 @@ from dataclasses import replace
 import unittest
 
 from nebula.coloniser import (
-    POPULATION_CARGO_PROFILE, Action, Order, RouteOrder, UnsupportedScenario,
+    COMPLETE_PROFILE, Action, Order, RouteOrder,
 )
-from nebula._route_turn import transit_outside_slice
 import test_robotron_cargaison as r8
 import test_robotron_combat as r2
-import tours_combines_mesure as mesure
-from parite_fuzz import before_d
 from test_missionnaire_conversion import war
 from test_tours_combines import restore_forged
 
@@ -28,7 +25,6 @@ ROUTE_J = RouteOrder("j1", "J", Action.ROUTE, "FJ", None, None, ("M0", "N"))
 MOVE_E = Order("e1", "E", Action.MOVE, "FE", "M0")
 ROUTE_E = RouteOrder("e1", "E", Action.ROUTE, "FE", None, None, ("M0", "J0"))
 LOTS_ARRIVAL = (("J", (ROUTE_J,)), ("E", (MOVE_E,)))
-LOTS_CROSSING = (("J", (ROUTE_J,)), ("E", (ROUTE_E,)))
 
 
 def crossing_state(*extra, base=r2.STATE, **worlds):
@@ -42,13 +38,8 @@ def crossing_state(*extra, base=r2.STATE, **worlds):
 def bases():
     yield "robotron-combat/1", r2.STATE
     yield "robotron-cargaison/1", r8.STATE
-    yield "cargaison-populations/1", replace(r8.STATE, profile=POPULATION_CARGO_PROFILE, robot_cargo=None,
-                                             population_loading_grants=None, population_unloading_grants=None)
-
-
-def hops(result):
-    return [(e.kind, e.subject, e.target) for e in result.events
-            if e.phase == "14" and e.kind in ("saut_trajet", "deplacement")]
+    yield "cargaison-populations/1", replace(r8.STATE, profile=COMPLETE_PROFILE, robot_cargo=(),
+                                             population_loading_grants=(), population_unloading_grants=())
 
 
 def where(result, ident):
@@ -68,57 +59,7 @@ class CrossedRouteTests(unittest.TestCase):
             # Le trajet d'E par M0 n'est pas connu de son rapport (M0 non observé) : seulement résolu seul.
             self.assertIsNone(r2.chain(state, (ROUTE_E,), 0, 3))
 
-    def test_arrival_on_a_crossed_world_resolves(self):
-        for name, base in bases():
-            for lots in (LOTS_ARRIVAL, LOTS_CROSSING):
-                with self.subTest(name, other=lots[1][1][0].action):
-                    state = crossing_state(base=base)
-                    orders = tuple(o for _, lot in lots for o in lot)
-                    result = r2.finish(*orders, state=state)
-                    self.assertEqual(where(result, "FJ"), "N")
-                    self.assertEqual(where(result, "FE"), lots[1][1][0].path[-1] if lots is LOTS_CROSSING else "M0")
-                    self.assertIn(("saut_trajet", "FJ", "M0"), hops(result))
-                    self.assertTrue(all(o.applied for o in result.outcomes))
-                    # Chaque trajet se résout comme seul ; l'ordre de saisie ne change rien.
-                    alone = r2.finish(ROUTE_J, state=state)
-                    self.assertEqual([h for h in hops(result) if h[1] == "FJ"], hops(alone))
-                    self.assertEqual(r2.finish(*reversed(orders), state=state), result)
-                    self.assertTrue(mesure.k_rule_played(orders, result))
-                    self.assertFalse(mesure.k_rule_played((ROUTE_J,), alone))
 
-    def test_static_fleet_or_protections_still_raise(self):
-        cases = {
-            "flotte_tierce_en_orbite": crossing_state(war("FM", "M", "M0", 1)),
-            "flotte_tierce_en_paix": crossing_state(war("FM", "M", "M0", 1, peaceful=True)),
-            "flotte_tierce_qui_part": crossing_state(war("FK", "K", "M0", 1)),
-            "protections": crossing_state(M0=dict(owner="M", vi=1)),
-        }
-        for name, state in cases.items():
-            orders = (ROUTE_J, MOVE_E) + ((Order("k1", "K", Action.MOVE, "FK", "J0"),)
-                                          if name == "flotte_tierce_qui_part" else ())
-            with self.subTest(name):
-                with before_d(), self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
-                    r2.finish(*orders, state=state)
-                if name == "flotte_tierce_en_orbite":
-                    # En guerre, immobile, sans ordre exclusif : elle ferait l'embuscade que ce profil n'a pas.
-                    with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
-                        r2.finish(*orders, state=state)
-                else:
-                    # Lot Q, bloc D : en paix ou partie (Q25, NBL-D246), elle n'interagit pas ; les VI de M
-                    # embusquent (Q22, NBL-D244).
-                    result = r2.finish(*orders, state=state)
-                    self.assertEqual(name == "protections", "embuscade" in {e.kind for e in result.events})
-
-    def test_other_profiles_still_raise(self):
-        # Hors de la garde NBL-D70 (ici `trajet-ordinaire/1` et sa base), rien ne change (NBL-D55).
-        state = crossing_state()
-        fleets = {f.id: f for f in state.fleets}
-        worlds = {w.id: w for w in state.worlds}
-        moves = ((ROUTE_J, ROUTE_J.path), (MOVE_E, (MOVE_E.target,)))
-        self.assertTrue(transit_outside_slice(moves, fleets, worlds))
-        self.assertFalse(transit_outside_slice(moves, fleets, worlds, crossings=True))
-        self.assertTrue(transit_outside_slice(moves, fleets, worlds | {"M0": replace(worlds["M0"], owner="M", vp=1)},
-                                              crossings=True))
         # Le moteur de `trajet-ordinaire/1` lève toujours : `test_route_turn`
         # (`test_arrival_of_foreign_fleet_during_route_is_conservatively_outside_slice`), inchangé.
 

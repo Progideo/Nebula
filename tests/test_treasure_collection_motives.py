@@ -49,8 +49,8 @@ class CollectionMotivesTests(unittest.TestCase):
         pieces = (museum + second + elsewhere(WORLD, "D", 11) + elsewhere(WORLD, "A", 12)
                   + elsewhere(WORLD, "N", 12) + elsewhere(FLEET, "A", 12))
         pieces = tuple(sorted(pieces, key=lambda item: item.id))
-        self.assertTrue(valid_inventory(pieces, enabled=True))
-        self.assertFalse(collection_outside_slice(pieces, PLAYERS, WORLDS, museums_supported=True))
+        self.assertTrue(valid_inventory(pieces))
+        self.assertFalse(collection_outside_slice(pieces, PLAYERS, WORLDS))
         self.assertEqual(collection_motives(pieces, PLAYERS, WORLDS, FLEETS, final=False),
                          {"A": (), "B": (("tresors_musees", 200),)})
         self.assertEqual(collection_motives(pieces, PLAYERS, WORLDS, FLEETS, final=True),
@@ -77,42 +77,7 @@ class CollectionMotivesTests(unittest.TestCase):
                          {"A": (("bonus_final_collections", 1000),),
                           "B": (("bonus_final_collections", 1500),)})
 
-    def test_museum_guard_is_relaxed_but_families_remain_unsupported(self):
-        museum = ordinary(WORLD, "B", (
-            (noun, adjective) for noun in ("arche", "couronne", "croix", "machine")
-            for adjective in ("brillant", "invisible", "noir")
-        ))
-        name_family = ordinary(WORLD, "B", (
-            ("statue", adjective) for adjective in ("ancien", "brillant", "doré", "invisible", "noir")
-        ))
-        adjective_family = ordinary(WORLD, "B", (
-            (noun, "ancien") for noun in ("arche", "couronne", "croix", "machine", "statue")
-        ))
-        self.assertTrue(collection_outside_slice(museum, PLAYERS, WORLDS))
-        self.assertFalse(collection_outside_slice(museum, PLAYERS, WORLDS, museums_supported=True))
-        for family in (name_family, adjective_family):
-            with self.subTest(family=family):
-                self.assertTrue(collection_outside_slice(family, PLAYERS, WORLDS, museums_supported=True))
 
-    def test_families_share_a_piece_between_axes_and_aggregate_distinct_worlds(self):
-        pieces = ordinary(WORLD, "B", (
-            *(("serpe", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")),
-            *((noun, "invisible") for noun in ("arche", "croix", "épée", "machine")),
-        )) + ordinary(WORLD, "C", (
-            ("potion", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")
-        ))
-        pieces = tuple(sorted(pieces, key=lambda item: item.id))
-        self.assertTrue(valid_inventory(pieces, enabled=True))
-        self.assertTrue(collection_outside_slice(pieces, PLAYERS, WORLDS, museums_supported=True))
-        self.assertFalse(collection_outside_slice(
-            pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
-        ))
-        self.assertEqual(collection_motives(
-            pieces, PLAYERS, WORLDS, FLEETS, final=False, families_supported=True,
-        ), {"A": (), "B": (("tresors_familles", 30),)})
-        self.assertEqual(collection_motives(
-            pieces, PLAYERS, WORLDS, FLEETS, final=True, families_supported=True,
-        ), {"A": (), "B": (("tresors_familles", 30), ("bonus_final_familles", 300))})
 
     def test_families_do_not_join_worlds_or_include_specials_fleets_or_other_owners(self):
         pieces = (ordinary(WORLD, "B", (
@@ -123,22 +88,19 @@ class CollectionMotivesTests(unittest.TestCase):
             + ordinary(WORLD, "A", (("coffre", f"caractere-{i}") for i in range(5)))
             + ordinary(WORLD, "N", (("potion", f"caractere-{i}") for i in range(5))))
         pieces = tuple(sorted(pieces, key=lambda item: item.id))
-        self.assertTrue(valid_inventory(pieces, enabled=True))
+        self.assertTrue(valid_inventory(pieces))
         self.assertEqual(collection_motives(
-            pieces, PLAYERS, WORLDS, FLEETS, final=False, families_supported=True,
-        ), {"A": (), "B": ()})
+            pieces, PLAYERS, WORLDS, FLEETS, final=False), {"A": (), "B": ()})
 
     def test_name_cap_keeps_full_adjective_tier_and_does_not_reduce_museums(self):
         name_family = ordinary(WORLD, "B", (("serpe", f"qualificatif-{i:02}") for i in range(14)))
         adjective_family = ordinary(WORLD, "C", ((f"objet-{i:02}", "invisible") for i in range(14)))
         pieces = tuple(sorted(name_family + adjective_family, key=lambda item: item.id))
-        self.assertTrue(valid_inventory(pieces, enabled=True))
+        self.assertTrue(valid_inventory(pieces))
         self.assertFalse(collection_outside_slice(
-            pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
-        ))
+            pieces, PLAYERS, WORLDS))
         self.assertEqual(collection_motives(
-            pieces, PLAYERS, WORLDS, FLEETS, final=True, families_supported=True,
-        ), {"A": (), "B": (("tresors_musees", 200), ("tresors_familles", 425),
+            pieces, PLAYERS, WORLDS, FLEETS, final=True), {"A": (), "B": (("tresors_musees", 200), ("tresors_familles", 425),
                            ("bonus_final_musees", 2000), ("bonus_final_familles", 4250))})
 
     def test_families_larger_than_fourteen_remain_outside_slice_on_both_axes(self):
@@ -148,7 +110,25 @@ class CollectionMotivesTests(unittest.TestCase):
         ):
             pieces = ordinary(WORLD, "B", pairs)
             with self.subTest(pieces=pieces):
-                self.assertTrue(valid_inventory(pieces, enabled=True))
+                self.assertTrue(valid_inventory(pieces))
                 self.assertTrue(collection_outside_slice(
-                    pieces, PLAYERS, WORLDS, museums_supported=True, families_supported=True,
-                ))
+                    pieces, PLAYERS, WORLDS))
+
+    def test_families_share_a_piece_between_axes_and_aggregate_distinct_worlds(self):
+        pieces = ordinary(WORLD, "B", (
+            *(("serpe", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")),
+            *((noun, "invisible") for noun in ("arche", "croix", "épée", "machine")),
+        )) + ordinary(WORLD, "C", (
+            ("potion", adjective) for adjective in ("invisible", "noir", "perdu", "brillant", "doré")
+        ))
+        pieces = tuple(sorted(pieces, key=lambda item: item.id))
+        self.assertTrue(valid_inventory(pieces))
+        self.assertFalse(collection_outside_slice(
+            pieces, PLAYERS, WORLDS,
+        ))
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=False,
+        ), {"A": (), "B": (("tresors_familles", 30),)})
+        self.assertEqual(collection_motives(
+            pieces, PLAYERS, WORLDS, FLEETS, final=True,
+        ), {"A": (), "B": (("tresors_familles", 30), ("bonus_final_familles", 300))})

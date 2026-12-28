@@ -5,7 +5,7 @@ faits déjà arbitrés, pas des données fournies par un joueur ou un aperçu.
 """
 
 from dataclasses import dataclass
-from typing import Callable, FrozenSet, Optional, Tuple
+from typing import FrozenSet, Optional, Tuple
 from unicodedata import category
 
 
@@ -57,42 +57,3 @@ class WorldAtWeight16:
         return bool(actor) and is_pirate and actor == self.opening_owner and (
             self.current_owner, actor
         ) in effective_pi
-
-
-@dataclass(frozen=True)
-class WorldProduction:
-    growth: int
-    extraction: int
-
-
-def settle_ordinary_world(population: int, cap: int, *, owner: Optional[str],
-                          draw: Callable[[int], int], extract: Callable[[int], int],
-                          captured: bool = False, gifted: bool = False, plundered: bool = False,
-                          prior_plunder_countdown: int = 0) -> WorldProduction:
-    """Retourne les gains de mise au point pour une population ordinaire.
-
-    Population et faits de phase incluent les effets précédents. `draw(bound)`
-    n'est invoqué que pour un arrondi utile. `extract(population)` reçoit la
-    population après croissance et calcule la production normale avec les
-    capacités et la main-d'œuvre déjà suivies par l'appelant. Il n'est jamais
-    invoqué lorsque l'extraction est interdite.
-    """
-    if type(population) is not int or type(cap) is not int or min(population, cap) < 0:
-        raise ValueError("population_ou_plafond_hors_borne")
-    recovered = _has_recovered(prior_plunder_countdown)
-    growth = 0
-    if not (captured or plundered) and population < cap:
-        whole, remainder = divmod(population, 10)
-        if remainder and population + whole < cap:
-            roll = draw(10)
-            if type(roll) is not int or not 0 <= roll < 10:
-                raise ValueError("tirage_hors_borne")
-            whole += roll < remainder
-        growth = min(cap - population, whole)
-
-    extraction = 0
-    if owner and recovered and not (captured or gifted or plundered):
-        extraction = extract(population + growth)
-        if type(extraction) is not int or extraction < 0:
-            raise ValueError("extraction_hors_borne")
-    return WorldProduction(growth, extraction)

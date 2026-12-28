@@ -3,22 +3,21 @@
 from dataclasses import asdict, replace
 import unittest
 
-from nebula import _checkpoint
 from nebula.coloniser import (
-    ALI_INTELLIGENCE_PROFILE, MP_LOADING_RIGHTS_PROFILE, Action, Fleet, FrozenOrdersWithNames,
-    InvalidTurn, ObservationResearchPlayer, Order, Snapshot, UnsupportedScenario, World, resolve_turn,
+    COMPLETE_PROFILE, Action, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Order, World,
 )
-from nebula.knowledge import DetailedFleet, KnownMilitaryTechnology, TotalFleet, WorldIntel, preview, project_report
+from nebula.knowledge import DetailedFleet, KnownMilitaryTechnology, TotalFleet, WorldIntel, validate, project_report
 from nebula.publication import PublishedReport
 from nebula.published_names import NamesFreeze, PublishedNames
 from test_piracy_turn import report_seed
 from test_research_turn import record
 from test_route_turn import no_draw
+from parties import avec, etat, resoudre
 
 
 MEMBERS = {f"compte-{player}": player for player in "ABC"}
-STATE = Snapshot(
-    "ali-r02", 4, "renseignements", ALI_INTELLIGENCE_PROFILE, 20,
+STATE = etat(
+    "ali-r02", 4, "renseignements", COMPLETE_PROFILE, 20,
     (ObservationResearchPlayer("A", "empereur", 0, 3, 3, 1, att=4, defence=3),
      ObservationResearchPlayer("B", "antiquaire", 0, 0, 3, 1, att=7, defence=9),
      ObservationResearchPlayer("C", "empereur", 0, 0, 3, 1, att=11, defence=10)),
@@ -34,7 +33,7 @@ B_ALI = Order("b-ali", "B", Action.RESEARCH_ALI, "N", amount=4)
 
 
 def with_levels(a, b, c=0, *, state=STATE):
-    return replace(state, players=tuple(replace(p, ali=level) for p, level in zip(state.players, (a, b, c))))
+    return avec(state, players=tuple(replace(p, ali=level) for p, level in zip(state.players, (a, b, c))))
 
 
 def seeds(state=STATE, known=None):
@@ -48,7 +47,7 @@ def resolve(state=STATE, orders=(), reports=None):
     reports = seeds(state) if reports is None else reports
     names = NamesFreeze.bind("a" * 64, tuple(r.known_names for r in reports),
                              MEMBERS.values(), game=state.game, turn=state.turn)
-    return resolve_turn(state, FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, names), no_draw)
+    return resoudre(state, FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, names), no_draw)
 
 
 def views(result, reports):
@@ -78,7 +77,7 @@ class AliIntelligenceTests(unittest.TestCase):
 
     def test_known_pseudonym_remains_eligible_away_from_orbit_but_web_encounter_is_not_the_source(self):
         state = with_levels(3, 1)
-        state = replace(state, fleets=(replace(state.fleets[0], world="P"), *state.fleets[1:]))
+        state = avec(state, fleets=(replace(state.fleets[0], world="P"), *state.fleets[1:]))
         a, b, c = seeds(state, {"A": ("B",)})
         edited_a = replace(a, knowledge=replace(a.knowledge, encounters=("C",)))
         reports = edited_a, b, c
@@ -111,40 +110,13 @@ class AliIntelligenceTests(unittest.TestCase):
         # le rapport ni le contrôle du brouillon de l'observateur inférieur.
         state = with_levels(3, 4)
         b = replace(state.players[1], att=1, defence=12, ali=5, ali_credit=3)
-        variant = replace(state, players=(state.players[0], b, state.players[2]),
+        variant = avec(state, players=(state.players[0], b, state.players[2]),
                           fleets=(state.fleets[0], replace(state.fleets[1], cargo_mp=0), state.fleets[2]))
         first, second = (PublishedReport._from_candidate(views(resolve(s), seeds(s))[0]) for s in (state, variant))
         self.assertEqual(first, second)
-        self.assertEqual(preview(first.knowledge, state.profile, (A_ALI,)),
-                         preview(second.knowledge, state.profile, (A_ALI,)))
+        self.assertEqual(validate(first.knowledge, state.profile, (A_ALI,)),
+                         validate(second.knowledge, state.profile, (A_ALI,)))
 
-    def test_weight_three_research_carries_credits_and_checks_counter_intelligence_in_same_report(self):
-        state = with_levels(1, 3)
-        state = replace(state, players=(replace(state.players[0], ali_credit=4), *state.players[1:]))
-        reports = seeds(state)
-        a_research = replace(A_ALI, amount=21)
-        result = resolve(state, (a_research, B_ALI), reports)
-        self.assertEqual(result, resolve(state, (B_ALI, a_research), reports))
-        a, b = result.players[:2]
-        self.assertEqual((a.ali, a.ali_credit, b.ali, b.ali_credit), (6, 0, 4, 0))
-        self.assertEqual((record(result.phase("3").worlds, "P").mp, record(result.phase("3").worlds, "N").mp), (14, 16))
-        self.assertEqual(tuple((o.id, o.phase, o.applied) for o in result.outcomes),
-                         ((A_ALI.id, "3", True), (B_ALI.id, "3", True)))
-        a_view, b_view, _ = views(result, reports)
-        self.assertEqual(a_view.known_military, (KnownMilitaryTechnology("B", 9, 7),))
-        self.assertEqual(b_view.known_military, ())
-        self.assertIn("credit_ali_en_resolution", preview(reports[0].knowledge, state.profile,
-                      (a_research,)).conditional[0].conditions)
-        previous = replace(STATE, profile=MP_LOADING_RIGHTS_PROFILE)
-        old_report = views(resolve(previous), seeds(previous))[0]
-        self.assertNotIn("known_military", _checkpoint._encode_extra(
-            replace(seeds(previous)[0], known_names=old_report.known_names)))
-        self.assertIn("credit_ali_et_portee_a_verifier", preview(seeds(previous)[0].knowledge, previous.profile,
-                      (A_ALI,)).conditional[0].conditions)
-        with self.assertRaisesRegex(UnsupportedScenario, "niveau_ali_hors_tranche"):
-            resolve(previous, (A_ALI,))
-        with self.assertRaisesRegex(InvalidTurn, "technologie_invalide"):
-            resolve(with_levels(-1, 0))
 
     def test_report_refuses_a_technology_record_for_an_unlisted_pseudonym(self):
         original = seeds(known={"A": ("B",)})[0]

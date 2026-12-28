@@ -96,8 +96,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from nebula.coloniser import (
-    COMPLETE_PROFILE, CRUEL_PROFILE, Action, Fleet, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, MiningWorld, Order, PlunderedWorld,
-    UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
+    COMPLETE_PROFILE, CRUEL_PROFILE, Action, Fleet, FrozenOrdersWithNames, InvalidTurn, MiningWorld,
+    Order, PlunderedWorld, UnsupportedScenario, World, WorldNameOrder, _check_snapshot, resolve_turn,
 )
 from nebula.fallback import resolve_turn as whole_turn
 from galaxie_simple import generate_galaxy
@@ -183,7 +183,7 @@ def make_cruel_start(seed):
     start, treasures = prepare_start(f"cruel-{seed}", tuple(Seat(f"c-J{i}", f"J{i}", "empereur") for i in range(CRUEL_PLAYERS)),
                                      seed=seed, cruel=True)
     state = pilot_snapshot(start, CRUEL_PROFILE, "v1", place_treasures(treasures, start))
-    return state, seed_treasure_reports(state, pilot_reports(start, CRUEL_PROFILE, state)), dict(start.bindings)
+    return state, seed_treasure_reports(state, pilot_reports(start, state)), dict(start.bindings)
 
 
 def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasures=False):
@@ -214,7 +214,7 @@ def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasur
     entries = tuple(ChosenEntry("c-" + i, (EntryChoice(r, i, 40),), 0) for i, r in zip(ids, roles))
     start = freeze_start(draft, settings, entries, tuple(zip(ids, draft.starts)))
     state = pilot_snapshot(start, COMPLETE_PROFILE, "v1")
-    reports = pilot_reports(start, COMPLETE_PROFILE, state)
+    reports = pilot_reports(start, state)
     homes = {w.id for w in state.worlds if w.owner}
     home_of = {w.owner: w.id for w in state.worlds if w.owner}
     worlds = []
@@ -370,8 +370,6 @@ def nxt(state, result):
 
 
 def frozen(state, orders, binding=None):
-    if not frozen_names_supported(state.profile):
-        return FrozenOrders(state.game, state.turn, state.revision, tuple(orders))
     if binding is None:
         # Tours sans ordre : rubrique des noms où chacun connaît les autres (sans effet sans ordre).
         reports = tuple(PublishedNames(state.game, state.turn - 1, p.id,
@@ -954,8 +952,6 @@ class Game(rm.Game):
 
     def current_binding(self):
         """Rubrique des noms que la clôture gèlerait au tour ouvert (lu sur les rapports publiés)."""
-        if not frozen_names_supported(self.state.profile):
-            return None
         reports = tuple(self.report(p.id).known_names for p in self.state.players)
         return NamesFreeze.bind("0" * 64, reports, [p.id for p in self.state.players],
                                 game=self.state.game, turn=self.state.turn)

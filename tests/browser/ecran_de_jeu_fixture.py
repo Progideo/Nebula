@@ -21,9 +21,6 @@ HOST = "127.0.0.1"
 class QuietLocalHandler(WSGIRequestHandler):
     timeout = 3
 
-    def log_message(self, format, *args):
-        pass
-
 
 def main():
     with TemporaryDirectory() as root:

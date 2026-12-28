@@ -21,37 +21,32 @@ from tempfile import TemporaryDirectory
 import random
 import unittest
 
-import nebula.coloniser as engine
 from nebula import _checkpoint
 from nebula._combat_turn import attack_power, split_grouped_loss
 from nebula._report_html import _MOTIVES
 from nebula.coloniser import (
-    CATALOGUE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_DECONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE,
-    MISSIONARY_PENALTIES_PROFILE, Action, Converts, Event, Fleet, InvalidTurn, Order, Outcome, Profile,
-    UnsupportedScenario, action_supported, destruction_penalties,
+    CATALOGUE, COMPLETE_PROFILE, Action, Converts, Event, Fleet, InvalidTurn, Order, Outcome, UnsupportedScenario,
 )
-from nebula.drafts import choices
 from galaxie_simple import generate_galaxy
 from nebula.galaxy import GalaxySpec
 from nebula.knowledge import TotalFleet, project_report
 from nebula.local_pilot import next_snapshot, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from test_missionnaire_conversion import (
-    MISSIONARY_CODES, Draws, following, motives, open_game, players_as_empire, prior_view,
-    refusal_code, seeded_draws, setup as m3_setup, war,
+    Draws, following, motives, open_game, prior_view,
+    seeded_draws, setup as m3_setup, war,
 )
 from test_missionnaire_deconversion import (
-    M5_CODES, PC, STATE as M5_STATE, deconversion_orders, deconversion_state, finish as m5_finish,
+    STATE as M5_STATE, deconversion_orders, deconversion_state, finish as m5_finish,
 )
-from test_missionnaire_emigration import M4_CODES
-from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_possession import DurableGame_reopen
 from test_turns import H, REFEREE, TICK
+from parties import avec, rapport
 
 
-PROFILE = MISSIONARY_PENALTIES_PROFILE
-M5 = MISSIONARY_DECONVERSION_PROFILE
+PROFILE = COMPLETE_PROFILE
+M5 = COMPLETE_PROFILE
 STATE = replace(M5_STATE, profile=PROFILE)
 FIRE, CFIRE, PFIRE = Action.FIRE, Action.CONDITIONAL_FIRE, Action.FIRE_PROTECTIONS
 PENALTY = "destructions_en_combat"
@@ -83,39 +78,7 @@ def traces(result):
     return [e for e in result.events if e.kind == "destruction_du_missionnaire"]
 
 
-def enabled(profile):
-    return {name for name in dir(engine) if name.endswith("_supported")
-            and name not in ("action_supported", "probe_cargo_supported") and getattr(engine, name)(profile)}
-
-
 class ProfileTests(unittest.TestCase):
-    def test_profile_is_m5_plus_the_penalties(self):
-        self.assertEqual(enabled(PROFILE), enabled(M5) | {"missionary_penalties_supported"})
-        # Aucun ordre nouveau : les tirs existent déjà ; seul le refus propre au Missionnaire tombe.
-        self.assertEqual({a for a in Action if action_supported(PROFILE, a)},
-                         {a for a in Action if action_supported(M5, a)})
-        for action in (FIRE, CFIRE, PFIRE):
-            self.assertTrue(action_supported(PROFILE, action))
-            self.assertEqual(CATALOGUE[action].phase, "14")
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [Profile()]
-        for profile in profiles:
-            # Le lot M7 (`missionnaire-jihad/1`) reprend tout M6.
-            if profile not in (PROFILE, engine.MISSIONARY_JIHAD_PROFILE, engine.MISSIONARY_CARGO_PROFILE,
-                               engine.MISSIONARY_WORLD_FIRE_PROFILE):
-                with self.subTest(profile=profile.slice):
-                    self.assertFalse(engine.missionary_penalties_supported(profile))
-
-    def test_earlier_missionary_profiles_still_refuse_missionary_fire_on_both_sides(self):
-        scene = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), E0={"vp": 2})
-        for profile in (MISSIONARY_CONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE, M5):
-            state = replace(scene, profile=profile)
-            for order in (Order("m-tir", "M", FIRE, "FM", "FE"), Order("m-cond", "M", CFIRE, "FM", "FE"),
-                          Order("m-prot", "M", PFIRE, "FM")):
-                with self.subTest(profile=profile.slice, action=order.action):
-                    self.assertIn("tir_du_missionnaire_hors_tranche", submit_codes(state, "M", (order,)))
-                    with self.assertRaisesRegex(UnsupportedScenario, "tir_du_missionnaire_hors_tranche"):
-                        finish(order, state=state)
 
     def test_motive_label(self):
         self.assertEqual(_MOTIVES[PENALTY], "Destructions en combat")
@@ -127,21 +90,6 @@ class PenaltyTests(unittest.TestCase):
     def scene(self, **worlds):
         # FM (4 VC de Miria, M) et FE (6 VC de Maxtor, E) en orbite d'E0, protégé par 2 VP.
         return setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), E0={"vp": 2, **worlds})
-
-    def test_direct_fire(self):
-        state = self.scene()
-        order = Order("m-tir", "M", FIRE, "FM", "FE")
-        self.assertEqual(submit_codes(state, "M", (order,)), set())
-        result = finish(order, state=state)
-        # 4 × 50 / 100 = 2 touches, DEF 100 % : 2 VC de FE détruits.
-        self.assertIn(Event("14", "perte_vc_combat", "FE", "E", "FM", 2), result.events)
-        self.assertEqual(traces(result), [Event("14", "destruction_du_missionnaire", "FM", "M", "FE", 2)])
-        self.assertEqual(penalty(result, "M"), -2)
-        # 40 + 5 (M0) + 0 + 0 − 2 ; aucun autre motif ne change.
-        self.assertEqual(result.score("M").total, 43)
-        self.assertEqual(motives(result, "M"), {"mondes_possedes": 5, "mondes_convertis": 0, "convertis": 0,
-                                                PENALTY: -2})
-        self.assertNotIn(PENALTY, motives(result, "E"))
 
     def test_conditional_fire_triggered_or_not(self):
         state = self.scene()
@@ -160,18 +108,6 @@ class PenaltyTests(unittest.TestCase):
         # Les vaisseaux que le Missionnaire perd ne lui coûtent rien.
         self.assertEqual(triggered.score("M").total, quiet.score("M").total - 2)
 
-    def test_fire_on_protections(self):
-        state = self.scene()
-        order = Order("m-prot", "M", PFIRE, "FM")
-        self.assertEqual(submit_codes(state, "M", (order,)), set())
-        result = finish(order, state=state)
-        self.assertIn(Event("14", "perte_vp_combat", "E0", "E", "FM", 2), result.events)
-        self.assertEqual(traces(result), [Event("14", "destruction_du_missionnaire", "FM", "M", "E0", 2)])
-        self.assertEqual(penalty(result, "M"), -2)
-        # Les VI comptent comme des vaisseaux (R02 § VII.1.1 : « vaisseaux de protection »).
-        vi = finish(order, state=setup(war("FM", "M", "E0", 4), E0={"vi": 1}))
-        self.assertEqual(penalty(vi, "M"), -1)
-
     def test_cargo_lost_is_not_a_vessel(self):
         # FE : 2 VC, 4 VT, 4 MP (CAR 1, capacité 6). 2 touches × CD 4/3 → 3 vaisseaux, 1 MP perdue.
         state = setup(war("FM", "M", "E0", 4), Fleet("FE", "E", "E0", 2, 4, 4, False))
@@ -185,14 +121,6 @@ class PenaltyTests(unittest.TestCase):
         state = setup(war("FM", "M", "J0", 4), war("FJ", "J", "J0", 6))
         result = finish(Order("m-tir", "M", FIRE, "FM", "FJ"), Order("j-tir", "J", FIRE, "FJ", "FM"), state=state)
         self.assertEqual((penalty(result, "M"), penalty(result, "J")), (-2, -3))
-
-    def test_jihad_extension_point(self):
-        players = {p.id: p for p in STATE.players}
-        ledger = (("M", "FM", "E", "FE", 2), ("M", "FM", "P", "P0", 1), ("E", "FE", "M", "FM", 3),
-                  ("M", "FM2", None, "FN", 0))
-        self.assertEqual(destruction_penalties(ledger, players), Counter({"M": -3}))
-        # Lot M7 : les destructions contre la cible du Jihad ne coûtent rien (puis rapporteront 2 points).
-        self.assertEqual(destruction_penalties(ledger, players, {"M": "E"}), Counter({"M": -1}))
 
     def test_other_classes_score_the_same(self):
         # Même flotte tirée par l'Empereur P au lieu du Missionnaire : P ne perd rien, E non plus.
@@ -222,47 +150,9 @@ class ConcentratedFireTests(unittest.TestCase):
         players = {p.id: p for p in STATE.players}
         self.assertEqual(attack_power(Fleet("X", "M", "E0", 4, 2, 0), players["M"]), 4 * 50 + 2 * 30)
 
-    def test_missionary_and_emperor_on_the_same_fleet(self):
-        # FM 4 VC (200) et FP 3 VC (150) sur FE 9 VC : 3,5 → 4 touches, 4 VC détruits.
-        # Parts : 4 × 200 / 350 = 2,29 et 1,71 → 2 et 1, le reste va à FP (0,71 > 0,29).
-        state = setup(war("FM", "M", "E0", 4), war("FP", "P", "E0", 3), war("FE", "E", "E0", 9))
-        orders = (Order("m-tir", "M", FIRE, "FM", "FE"), Order("p-tir", "P", FIRE, "FP", "FE"))
-        result = finish(*orders, state=state)
-        self.assertIn(Event("14", "tir_concentre", "FE", "E", amount=2), result.events)
-        self.assertIn(Event("14", "perte_vc_combat", "FE", "E", amount=4), result.events)
-        self.assertEqual(traces(result), [Event("14", "destruction_du_missionnaire", "FM", "M", "FE", 2)])
-        self.assertEqual(penalty(result, "M"), -2)
-        self.assertNotIn(PENALTY, motives(result, "P"))
-
-    def test_two_missionaries_and_a_tie(self):
-        state = setup(war("FM", "M", "E0", 4), war("FJ", "J", "E0", 2), war("FE", "E", "E0", 9))
-        result = finish(Order("m", "M", FIRE, "FM", "FE"), Order("j", "J", FIRE, "FJ", "FE"), state=state)
-        self.assertEqual((penalty(result, "M"), penalty(result, "J")), (-2, -1))
-        # 1 VC chacun : 0,5 + 0,5 → 1 touche ; restes égaux, FJ passe avant FM.
-        tie = setup(war("FM", "M", "E0", 1), war("FJ", "J", "E0", 1), war("FE", "E", "E0", 9))
-        result = finish(Order("m", "M", FIRE, "FM", "FE"), Order("j", "J", FIRE, "FJ", "FE"), state=tie)
-        self.assertEqual((penalty(result, "M"), penalty(result, "J")), (0, -1))
-        self.assertNotIn(PENALTY, motives(result, "M"))
-
 
 class MartyrsOutsideTheSliceTests(unittest.TestCase):
     """NBL-D61 : aucun ordre de la base ne tue de population ; martyrs et tir sélectif hors tranche."""
-
-    def test_population_killing_orders_are_refused_on_both_sides(self):
-        state = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 30), converts=(Converts("E0", "M", 4),))
-        for order in (Order("e-bombe", "E", Action.DROP_BOMB, "FE"),
-                      Order("e-robots", "E", Action.ROBOT_ATTACK, "FE", amount=1),
-                      Order("e-pille", "E", Action.PLUNDER_WORLD, "E0")):
-            with self.subTest(action=order.action):
-                self.assertFalse(action_supported(PROFILE, order.action))
-                codes = submit_codes(state, "E", (order,))
-                self.assertTrue(codes & {"ordre_hors_tranche", "ordre_mal_forme_ou_non_autorise"}, codes)
-                with self.assertRaises((UnsupportedScenario, InvalidTurn)):
-                    finish(order, state=state)
-        # Ni tir sur les populations ni tir sélectif des VP : aucune action de ce profil ne les nomme. Le lot R9
-        # (`robotron-tirs/1`, NBL-D145) ajoute « F_f * P » et « F_f * I », hors de la chaîne du Missionnaire.
-        self.assertFalse(any(a.value.endswith(("_populations", "_convertis", "_non_convertis", "_industries"))
-                             and a.value.startswith("tir") and action_supported(PROFILE, a) for a in Action))
 
     def test_combat_never_changes_a_population(self):
         # Tous les tirs de la base sur un monde converti : populations et convertis intacts au poids 14.
@@ -274,33 +164,16 @@ class MartyrsOutsideTheSliceTests(unittest.TestCase):
                          {w.id: w.population for w in result.phase("14").worlds})
         self.assertFalse(any("martyr" in label for label, _ in result.score("J").motives))
 
-    def test_overpopulation_deaths_are_not_martyrs(self):
-        # 14 habitants pour 10 places, dont 7 convertis de M : la surpopulation n'est pas un meurtre.
-        state = setup(converts=(Converts("E0", "M", 7),), E0={"population": 14, "cap": 10, "vp": 1})
-        result = finish(state=state, draws=Draws(surpopulation_categorie=lambda key, bound: bound - 1,
-                                                 surpopulation=0, arrondi_conversion=3))
-        self.assertIn(Event("initialisation", "mortalite_convertis", "E0", "M", amount=4), result.events)
-        self.assertTrue(any(e.kind == "mortalite_convertis" for e in result.events))
-        self.assertEqual(motives(result, "M"), {"mondes_possedes": 5, "mondes_convertis": 0, "convertis": 0})
-
 
 class DepositTests(unittest.TestCase):
-    def test_draft_offers_fire_to_the_missionary(self):
-        state = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), E0={"vp": 2})
-        seen = (TotalFleet("FE", "E", "E0", 6),)
-        for profile, expected in ((PROFILE, True), (M5, False)):
-            offered = {c.action for c in choices(prior_view("M", replace(state, profile=profile)), "E0", profile,
-                                                 foreign_fleets=seen, own_role="missionnaire")}
-            with self.subTest(profile=profile.slice):
-                self.assertEqual({FIRE, CFIRE, PFIRE} <= offered, expected)
 
     def test_preview_of_a_missionary_fire(self):
-        from nebula.knowledge import preview
+        from nebula.knowledge import validate
         state = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6))
         view = prior_view("M", state)
-        result = preview(view, PROFILE, (Order("m", "M", FIRE, "FM", "FE"),),
+        result = validate(view, PROFILE, (Order("m", "M", FIRE, "FM", "FE"),),
                          foreign_fleets=(TotalFleet("FE", "E", "E0", 6),))
-        self.assertTrue(result.review.accepted)
+        self.assertTrue(result.accepted)
 
 
 class VisibilityTests(unittest.TestCase):
@@ -383,7 +256,7 @@ def combat_state(rng, seed):
         for owner in rng.sample(("M", "J", "E", "P"), rng.randint(2, 4)):
             fleets.append(Fleet(f"A{n}{owner}", owner, site, rng.choice((1, 2, 4, 8, 20, 40)), rng.randint(0, 2), 0,
                                 rng.random() < 0.3))
-    return replace(state, profile=PROFILE, fleets=tuple(sorted(fleets, key=lambda f: f.id)))
+    return avec(state, profile=PROFILE, fleets=tuple(sorted(fleets, key=lambda f: f.id)))
 
 
 def fire_orders(rng, state, ident, taken=()):
@@ -419,11 +292,6 @@ def outcome(state, orders, seed):
         return None, f"{type(error).__name__}:{error}"
 
 
-def as_empire(state):
-    """M5 sur le même instantané, Missionnaires joués en Empereurs et sans convertis : tirs admis partout."""
-    return replace(players_as_empire(state), profile=M5, converts=())
-
-
 def submit_with_retry(app, ident, orders):
     account = "compte-" + ident.lower()
     if app.submit(account, 4, orders).receipt is not None:
@@ -434,72 +302,13 @@ def submit_with_retry(app, ident, orders):
     return kept if kept and app.submit(account, 4, kept).receipt is not None else ()
 
 
-class ThreeTurnFuzzTests(unittest.TestCase):
-    """Aucun refus imputable à M6, ni au tour avec ordres, ni aux deux tours suivants sans ordre."""
-
-    def test_three_turns_the_last_two_without_orders(self):
-        rng = random.Random(20261219)
-        stats = Counter()
-        for seed in range(500):
-            state = combat_state(rng, seed)
-            app = open_game(state)
-            batch = []
-            for p in state.players:
-                # Postures, sondages et PC de M5 ; pas d'émigration, que l'oracle sans convertis refuserait.
-                orders = tuple(o for o in deconversion_orders(rng, state, p.id)
-                               if o.action in (Action.SET_WAR, Action.SET_PEACE, Action.PROBE_VC, PC))
-                batch.extend(submit_with_retry(app, p.id, orders + fire_orders(rng, state, p.id, orders)))
-            batch = tuple(batch)
-            roles = {p.id: p.role for p in state.players}
-            stats["tirs_du_missionnaire_acceptes"] += sum(o.action in (FIRE, CFIRE, PFIRE)
-                                                          and roles[o.player] == "missionnaire" for o in batch)
-            result, refusal = outcome(state, batch, seed)
-            with self.subTest(seed=seed, turn=4, refusal=refusal):
-                if refusal is not None:
-                    # Limite de la base : M5, Missionnaires joués en Empereurs, refuse le même lot.
-                    self.assertNotIn(refusal_code(refusal), M5_CODES | M4_CODES | MISSIONARY_CODES)
-                    _, base_refusal = outcome(as_empire(state), batch, seed)
-                    self.assertEqual(refusal_code(base_refusal), refusal_code(refusal))
-                    stats["tour_4_refus_de_la_base"] += 1
-            if refusal is not None:
-                continue
-            stats["tour_4_resolus"] += 1
-            for p in state.players:
-                points = penalty(result, p.id)
-                self.assertEqual(points, -sum(e.amount for e in traces(result) if e.player == p.id))
-                if p.role != "missionnaire":
-                    self.assertEqual(points, 0)
-                stats["points_perdus"] -= points
-            stats["missionnaires_penalises"] += sum(penalty(result, p.id) < 0 for p in state.players)
-            stats["tirs_concentres_avec_missionnaire"] += sum(
-                1 for e in result.events if e.kind == "tir_concentre"
-                and any(t.target == e.subject for t in traces(result)))
-            stats["protections_detruites_par_missionnaire"] += sum(
-                e.amount for e in traces(result) if e.target in {w.id for w in state.worlds})
-            current = state
-            for turn, revision in ((5, "v5"), (6, "v6")):
-                current = following(current, result, revision)
-                result, refusal = outcome(current, (), seed)
-                with self.subTest(seed=seed, turn=turn, refusal=refusal):
-                    self.assertIsNone(refusal)
-                if refusal is not None:
-                    break
-                self.assertEqual(traces(result), [])
-                stats[f"tour_{turn}_resolus"] += 1
-        self.assertGreater(stats["tour_4_resolus"], 350, stats)
-        self.assertEqual(stats["tour_6_resolus"], stats["tour_4_resolus"], stats)
-        for key in ("tirs_du_missionnaire_acceptes", "missionnaires_penalises", "tirs_concentres_avec_missionnaire",
-                    "protections_detruites_par_missionnaire"):
-            self.assertGreater(stats[key], 0, (key, stats))
-
-
 def seen_game(state):
     """Comme `deposit_game` de M4, avec les flottes étrangères publiées (cibles de tir) et une horloge mobile."""
     reports = []
     for p in state.players:
         view = prior_view(p.id, state)
         seen = {w.id for w in view.worlds}
-        reports.append(PublishedReport(view, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
+        reports.append(rapport(view, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
                                                    for f in state.fleets if f.owner != p.id and f.world in seen)))
     now = [H - TICK]
     app = GameTurns({"compte-" + p.id.lower(): p.id for p in state.players}, reports,

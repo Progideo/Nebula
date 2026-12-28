@@ -6,12 +6,7 @@ from pathlib import Path
 from typing import Callable, Optional, Union
 
 from .coloniser import (
-    Converts, Profile, Snapshot, _check_snapshot, _combat_player_type, duel_supported, explorer_discovery_supported,
-    explorer_meva_mines_supported, explorer_meva_supported, missionary_converts_supported, missionary_jihad_supported,
-    BombLedger, convert_cargo_supported, robot_cargo_supported, population_cargo_supported, population_rights_supported, robotron_bomb_supported, robotron_robots_supported,
-    mp_loading_rights_supported, alliances_supported, retyped_world,
-    plunder_declarations_supported, published_names_supported, terminal_turn_supported,
-    treasure_empty_fleet_capture_supported, complete_supported,
+    Converts, Profile, Snapshot, _check_snapshot, ObservationResearchPlayer, BombLedger, retyped_world,
 )
 from .durable import DurableGame
 from ._jihad_turn import seed_jihad_ledger
@@ -39,34 +34,32 @@ def provision_pilot(
             or start.settings.rules != profile.rules or start.settings.chose != profile.chose):
         raise TurnFlowError("dossier_et_profil_incompatibles")
     if treasure_setup is not None:
-        if treasures is not None or not treasure_empty_fleet_capture_supported(profile):
+        if treasures is not None:
             raise TurnFlowError("placement_de_tresors_incompatible")
         treasures = place_treasures(treasure_setup, start)
     initial = pilot_snapshot(start, profile, revision, treasures)
     _check_snapshot(initial)
-    reports = pilot_reports(start, profile, initial)
+    reports = pilot_reports(start, initial)
     return DurableGame.create(path, dict(start.bindings), reports, clock=clock,
                               mode=start.settings.mode, administrators=administrators,
                               referee=referee, first_turn=(initial, deadline))
 
 
-def pilot_reports(start: StartDossier, profile: Profile, initial: Snapshot) -> tuple[PublishedReport, ...]:
+def pilot_reports(start: StartDossier, initial: Snapshot) -> tuple[PublishedReport, ...]:
     """Rapports du tour zéro du dossier, complétés selon le profil (rubrique des noms, indicateur E)."""
     reports = start.reports
-    if published_names_supported(profile):
-        # Le dossier de départ n'a ni rencontre ni annuaire. La rubrique
-        # officielle commence vide pour chacun, même si leurs comptes existent.
-        if (type(reports) is not tuple
-                or any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
-                       or report.knowledge.turn != 0 or report.knowledge.game != start.settings.game
-                       or report.knowledge.encounters or report.known_names is not None or report.known_military
-                       for report in reports)):
-            raise TurnFlowError("rapport_initial_de_noms_incompatible")
-        reports = tuple(replace(report, known_names=PublishedNames(
-            start.settings.game, 0, report.knowledge.player, (),
-        )) for report in reports)
-    if explorer_meva_supported(profile):
-        reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
+    # Le dossier de départ n'a ni rencontre ni annuaire. La rubrique
+    # officielle commence vide pour chacun, même si leurs comptes existent.
+    if (type(reports) is not tuple
+            or any(type(report) is not PublishedReport or type(report.knowledge) is not Knowledge
+                   or report.knowledge.turn != 0 or report.knowledge.game != start.settings.game
+                   or report.knowledge.encounters or report.known_names is not None or report.known_military
+                   for report in reports)):
+        raise TurnFlowError("rapport_initial_de_noms_incompatible")
+    reports = tuple(replace(report, known_names=PublishedNames(
+        start.settings.game, 0, report.knowledge.player, (),
+    )) for report in reports)
+    reports = tuple(_with_meva_indicator(report, initial.exploration) for report in reports)
     if type(start.settings) is ArchiveStartSettings:
         reports = tuple(_with_archive_home(report, initial) for report in reports)
     return reports
@@ -89,9 +82,9 @@ def _with_archive_home(report: PublishedReport, initial: Snapshot) -> PublishedR
         own_fleets=tuple(OwnPosturedFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp, postures[f.id]) for f in report.knowledge.own_fleets)))
 
 
-def _archive_homes(start: StartDossier, profile: Profile):
+def _archive_homes(start: StartDossier):
     """Mondes, convertis et robots d'ouverture des départs d'origine : mines possédées depuis zéro tour (NBL-D402)."""
-    if not complete_supported(profile) or not start.settings.home.mining:
+    if not start.settings.home.mining:
         raise TurnFlowError("departs_d_origine_incompatibles")
     roles = {player.id: player.role for player in start.players}
     worlds = tuple(world if world.owner is None else retyped_world(
@@ -109,43 +102,39 @@ def pilot_snapshot(start: StartDossier, profile: Profile, revision: str,
     Lot S1 (NBL-D277) : dans `complet/1`, tous les registres coexistent ; sans inventaire fourni, celui des
     trésors part vide (aucun trésor placé), au lieu d'un instantané invalide. Ailleurs, rien ne change.
     """
-    if treasures is None and complete_supported(profile):
+    if treasures is None:
         treasures = ()
     players = start.players
-    if duel_supported(profile):
-        player_type = _combat_player_type(profile)
-        players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
-    worlds, converts, robots = (_archive_homes(start, profile) if type(start.settings) is ArchiveStartSettings
+    player_type = ObservationResearchPlayer
+    players = tuple(player_type(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in players)
+    worlds, converts, robots = (_archive_homes(start) if type(start.settings) is ArchiveStartSettings
                                 else (start.worlds, (), ()))
     return Snapshot(
         start.settings.game, 1, revision, profile, start.final_turn, players, worlds, start.fleets,
-        plunder_grants=() if plunder_declarations_supported(profile) else None,
-        mp_loading_grants=() if mp_loading_rights_supported(profile) else None,
+        plunder_grants=(),
+        mp_loading_grants=(),
         treasures=treasures,
         # D33 : seul le dossier de départ fixe les départs et la mémoire initiale.
-        exploration=(seed_exploration_ledger(start.players, start.worlds, start.fleets, start.reports,
-                                             meva=explorer_meva_supported(profile),
-                                             mines=explorer_meva_mines_supported(profile))
-                     if explorer_discovery_supported(profile) else None),
+        exploration=seed_exploration_ledger(start.players, start.worlds, start.fleets, start.reports),
         # Lots M2 et M3 : M3 fait apparaître les convertis par conversion ; au départ, seulement ceux de NBL-D402.
-        converts=converts if missionary_converts_supported(profile) else None,
+        converts=converts,
         # Lot M7 (NBL-D65) : premiers propriétaires = mondes de départ, aucun compteur.
-        jihad=seed_jihad_ledger(start.worlds) if missionary_jihad_supported(profile) else None,
+        jihad=seed_jihad_ledger(start.worlds),
         # Lot R3 : monde robotisé au départ seulement avec NBL-D402 ou dans un instantané d'arbitre.
-        robots=robots if robotron_robots_supported(profile) else None,
+        robots=robots,
         # Lot R7 : aucune bombe ni monde bombé au départ.
-        bombs=BombLedger() if robotron_bomb_supported(profile) else None,
+        bombs=BombLedger(),
         # Lot C1 : aucune population transportée au départ.
-        population_cargo=() if population_cargo_supported(profile) else None,
+        population_cargo=(),
         # Lot C3 : aucun chargeur ni déchargeur de populations déclaré au départ (NBL-D120).
-        population_loading_grants=() if population_rights_supported(profile) else None,
-        population_unloading_grants=() if population_rights_supported(profile) else None,
+        population_loading_grants=(),
+        population_unloading_grants=(),
         # Lot C5 : aucun converti transporté au départ.
-        convert_cargo=() if convert_cargo_supported(profile) else None,
+        convert_cargo=(),
         # Lot R8 : aucun robot transporté au départ.
-        robot_cargo=() if robot_cargo_supported(profile) else None,
+        robot_cargo=(),
         # Lot « Alliances » (NBL-D171) : aucune alliance au départ ; tout autre joueur est ennemi (§ VII.3.1 p. 42).
-        alliance_grants=() if alliances_supported(profile) else None,
+        alliance_grants=(),
     )
 
 
@@ -172,8 +161,7 @@ def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:
         raise TurnFlowError("resultat_non_publie")
     original = turn.initial
     number = previous + 1
-    if number > original.final_turn or (number == original.final_turn
-                                        and not terminal_turn_supported(original.profile)):
+    if number > original.final_turn:
         raise TurnFlowError("tour_final_hors_tranche")
     return following_snapshot(original, app._publication._resolved[previous].result, revision)
 

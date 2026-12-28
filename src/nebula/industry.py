@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 
-TABLE_VERSION = "industries-r02/1"
 # Unité de production au poids 6, vaisseau industriel au poids 7.
 _COSTS = MappingProxyType({
     "empereur": (4, 4),

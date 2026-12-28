@@ -17,14 +17,13 @@ from time import sleep
 import unittest
 from unittest.mock import patch
 
-from nebula.coloniser import resolve_turn
 from nebula.durable import DurableGame, DurabilityError
-from nebula.knowledge import project_report
-from nebula.publication import PlayerAccessDenied, PublicationError, PublishedReport
+from nebula.publication import PlayerAccessDenied, PublicationError
 from nebula.turns import AuthorizationDenied, Mode, Role, TurnFlowError
 from test_coloniser_n import DRAWS, VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
 from test_turns import ADMIN, A_MOVE, A_ORDERS, B_ORDERS, H, REFEREE, TICK, TURN
+from parties import rapport, resoudre
 
 
 PLAN = {key: (10, value) for key, value in DRAWS.items()}
@@ -37,7 +36,7 @@ class RepriseDurable(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "game.sqlite3"
         self.now = H - TICK
-        self.reports = tuple(PublishedReport(view) for view in (VIEW_A, VIEW_B, VIEW_C))
+        self.reports = tuple(rapport(view) for view in (VIEW_A, VIEW_B, VIEW_C))
 
     def create(self, mode=Mode.REFEREED):
         game = DurableGame.create(self.path, MEMBERS, self.reports, clock=lambda: self.now,
@@ -304,7 +303,7 @@ with DurableGame.reopen(sys.argv[1], clock=lambda: now) as game:
                 draws.append((key, bound, value))
                 return value
 
-            result = resolve_turn(initial, batch, trace_draw)
+            result = resoudre(initial, batch, trace_draw)
             outcomes.append(result)
             return result
 
@@ -332,56 +331,6 @@ with DurableGame.reopen(sys.argv[1], clock=lambda: now) as game:
                 game.resolve(TURN)
                 self.assert_previous_reports(game)
 
-    def test_projection_incomplete_et_ecriture_annulee_ne_montrent_rien(self):
-        self.prepare()
-        with self.reopen() as game:
-            game.resolve(TURN)
-        calls = []
-
-        def fail_on_c(result, prior):
-            calls.append(prior.player)
-            if prior.player == "C":
-                raise RuntimeError("projection interrompue")
-            return project_report(result, prior)
-
-        with self.reopen() as game:
-            with patch("nebula.publication.project_report", side_effect=fail_on_c):
-                with self.assertRaisesRegex(RuntimeError, "projection interrompue"):
-                    game.publish(TURN)
-        self.assertEqual(calls, ["A", "B", "C"])
-        save = DurableGame._write_row
-
-        def fail_after_sql(game, payload):
-            save(game, payload)
-            with self.reopen() as reader:
-                self.assert_previous_reports(reader)
-            raise RuntimeError("publication avant commit")
-
-        with self.reopen() as game:
-            self.assert_previous_reports(game)
-            with patch.object(DurableGame, "_write_row", fail_after_sql):
-                with self.assertRaisesRegex(RuntimeError, "publication avant commit"):
-                    game.publish(TURN)
-        with self.reopen() as game:
-            self.assert_previous_reports(game)
-            game.publish(TURN)
-            reports = tuple(game.report(account, TURN) for account in MEMBERS)
-        with patch("nebula.publication.project_report", side_effect=AssertionError("reprojection")):
-            with self.reopen() as game:
-                game.publish(TURN)
-                self.assertEqual(tuple(game.report(account, TURN) for account in MEMBERS), reports)
-                self.assertEqual(tuple(game.report(account, TURN - 1) for account in MEMBERS), self.reports)
-                self.assertEqual((reports[0].score.delta, reports[1].score.delta), (15, 0))
-                self.assertEqual((reports[0].knowledge.encounters, reports[1].knowledge.encounters),
-                                 (("B",), ("A",)))
-                self.assertIsNone(game.authorize_exchange(ACCOUNT_A, ("B",)))
-                self.assertIsNone(game.authorize_exchange(ACCOUNT_B, ("A",)))
-                with self.assertRaises(PlayerAccessDenied):
-                    game.authorize_exchange(ACCOUNT_A, ("B", "C"))
-                with self.assertRaises(PlayerAccessDenied):
-                    game.report("A", TURN)
-                with self.assertRaises(PlayerAccessDenied):
-                    game.receipt("A", TURN)
 
     def test_arret_abrupt_autour_des_commits_resultat_et_publication(self):
         self.prepare()

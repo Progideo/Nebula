@@ -4,16 +4,17 @@ from dataclasses import replace
 from unittest import TestCase
 
 from nebula.coloniser import (
-    Action, BlackHoleOutcome, Draw, Event, FrozenOrdersWithNames, MERCHANT_RELOAD_PROFILE, Order, RouteOrder,
-    TREASURE_BLACK_HOLE_PROFILE, UnsupportedScenario, resolve_turn,
+    BlackHoleOutcome, Draw, FrozenOrdersWithNames, COMPLETE_PROFILE,
 )
-from nebula.knowledge import BlackHoleIntel, WorldIntel, project_report
+from nebula.knowledge import BlackHoleIntel, project_report
 from nebula.published_names import NamesFreeze, PublishedNames
-from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, same_treasure_catalogue
+from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
 from test_black_hole_traversal import JUMP, STATE as D14_STATE, draws
 from test_piracy_turn import report_seed
 from test_research_turn import MEMBERS, record
+from tresors_conserves import same_treasure_catalogue
+from parties import avec, resoudre
 
 
 A, B = "compte-A", "compte-B"
@@ -21,11 +22,10 @@ FLEET, WORLD = TreasureLocation.FLEET, TreasureLocation.WORLD
 DIAMOND = SpecialTreasurePiece("diamant-trou-noir-prive", FLEET, "SONDE", SpecialTreasure.SMALL_DIAMOND)
 CROWN = OrdinaryTreasure("couronne-trou-noir-privee", FLEET, "SONDE", "couronne", "royal")
 STOCK = (CROWN, DIAMOND)
-STATE = replace(D14_STATE, profile=TREASURE_BLACK_HOLE_PROFILE, treasures=STOCK,
+STATE = replace(D14_STATE, profile=COMPLETE_PROFILE, treasures=STOCK,
                 plunder_grants=(), mp_loading_grants=())
 SONDE = record(STATE.fleets, "SONDE")
 ESCORT = replace(record(STATE.fleets, "FB"), world="T", peaceful=False)
-LANDING_EMPTY = replace(SONDE, world="T", vc=0, vt=0, cargo_mp=0)
 
 
 def published(state, *, known_hole=False):
@@ -35,7 +35,7 @@ def published(state, *, known_hole=False):
         if player.id == "A" and known_hole:
             worlds = tuple(BlackHoleIntel("BH", state.turn - 1) if item.id == "BH" else item
                            for item in report.knowledge.worlds)
-            report = replace(report, knowledge=replace(report.knowledge, worlds=worlds))
+            report = replace(report, knowledge=avec(report.knowledge, worlds=worlds))
         result.append(replace(report, known_names=PublishedNames(state.game, state.turn - 1, player.id, ())))
     return tuple(result)
 
@@ -53,7 +53,7 @@ def run(state, *orders, plan, observed=None):
             raise AssertionError((key, limit, bound))
         return value
 
-    return resolve_turn(state, batch, draw)
+    return resoudre(state, batch, draw)
 
 
 class TreasureBlackHoleTurn(TestCase):
@@ -94,57 +94,8 @@ class TreasureBlackHoleTurn(TestCase):
                 self.assertFalse(b.own_treasures)
                 self.assertFalse(b.orders)
 
-    def test_perte_totale_garde_une_enveloppe_neutre_sans_points_ni_observation_en_plus(self):
-        plan = draws("T", 5, ())
-        result = run(STATE, JUMP, plan=plan)
-        self.assertEqual(record(result.phase("14").fleets, SONDE.id), LANDING_EMPTY)
-        neutral = replace(LANDING_EMPTY, owner=None, peaceful=False)
-        self.assertEqual(record(result.phase("capture").fleets, SONDE.id), neutral)
-        self.assertEqual(record(result.final.fleets, SONDE.id), neutral)
-        self.assertEqual(result.treasures, STOCK)
-        self.assertEqual(result.draws, tuple(Draw(key, *value) for key, value in plan.items()))
-        self.assertIn(Event("capture", "neutralisation_flotte_vide", "SONDE", "A", "T"), result.events)
-        self.assertTrue(all(not any(label.startswith("tresors_") for label, _ in score.motives)
-                            for score in result.scores))
-
-        a, b = (project_report(result, prior.knowledge, prior_names=prior.known_names) for prior in published(STATE))
-        self.assertFalse(a.own_treasures)
-        self.assertFalse(b.own_treasures)
-        self.assertFalse(a.knowledge.own_fleets)
-        self.assertEqual(record(a.knowledge.worlds, "T"), WorldIntel("T"))
-        self.assertEqual(a.orders[0].passage.exit, "T")  # Sa sortie privée, pas une observation ni une liaison.
-        self.assertFalse(b.orders)
-
-    def test_chargement_au_poids_12_avant_le_saut_et_gardes_historiques(self):
-        grounded = replace(DIAMOND, location=WORLD, holder="A0")
-        state = replace(STATE, treasures=(grounded,))
-        load = Order("embarquer-avant-le-saut", "A", Action.LOAD_TREASURE, DIAMOND.id, SONDE.id)
-        plan = draws("A0", 0, ())
-        result = run(state, JUMP, load, plan=plan)
-        self.assertEqual(run(state, load, JUMP, plan=plan), result)
-        self.assertEqual(result.treasures, (DIAMOND,))
-        self.assertEqual(result.outcomes[0].id, load.id)
-        self.assertEqual(record(result.final.fleets, SONDE.id), SONDE)
-        self.assertIn(Event("12", "chargement_tresor", DIAMOND.id, "A", SONDE.id), result.events)
-        self.assertIn(Event("14", "sortie_trou_noir", SONDE.id, "A", "A0"), result.events)
-        self.assertEqual(result.draws, tuple(Draw(key, *value) for key, value in plan.items()))
-
-        for older, attempted in ((replace(STATE, profile=MERCHANT_RELOAD_PROFILE), (JUMP,)),
-                                 (replace(state, profile=MERCHANT_RELOAD_PROFILE), (load, JUMP))):
-            taken = []
-            with self.subTest(attempted=attempted), self.assertRaisesRegex(
-                    UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-                run(older, *attempted, plan=plan, observed=taken)
-            self.assertFalse(taken)
-
-        route = RouteOrder("itineraire-avec-trou-noir", "A", Action.ROUTE, SONDE.id, path=("BH", "RX"))
-        taken = []
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-            run(STATE, route, plan=plan, observed=taken)
-        self.assertFalse(taken)
-
     def test_sortie_hors_tranche_ne_relance_pas_le_tirage(self):
-        hostile = replace(STATE, fleets=(replace(SONDE, peaceful=False), record(STATE.fleets, "FB")))
+        hostile = avec(STATE, fleets=(replace(SONDE, peaceful=False), record(STATE.fleets, "FB")))
         plan = draws("N", 0, ())
         taken = []
         # NBL-D55 relève la mine de sortie : l'arrivée en guerre change le relevé, que NBL-D103

@@ -9,15 +9,11 @@ import unittest
 
 from nebula import _checkpoint
 from nebula.arbitration_replay import capture_replay, replay
-from nebula.coloniser import (
-    ARMED_NEUTRALS_PROFILE, MP_LOADING_RIGHTS_PROFILE,
-    Action, Event, Fleet, InvalidTurn, Order, UnsupportedScenario,
-)
+from nebula.coloniser import COMPLETE_PROFILE, Action, Event, Fleet, Order
 from nebula.durable import DurableGame
-from nebula.knowledge import preview
 from nebula.local_pilot import next_snapshot, open_next
 from nebula.publication import PlayerAccessDenied
-from nebula.turns import GameTurns, Mode, TurnFlowError
+from nebula.turns import Mode, TurnFlowError
 from test_plunder_declarations_turn import MEMBERS, published, resolve
 from test_armed_neutrals_turn import orbit
 from test_radar_projection import change
@@ -31,7 +27,7 @@ GRANT = Order("autorise-B", "B", Action.GRANT_LOAD_MP, "B", "A")
 REVOKE = replace(GRANT, id="revoque-B", action=Action.REVOKE_LOAD_MP)
 PI = replace(GRANT, id="pilleur-B", action=Action.DECLARE_PLUNDERER)
 STATE = replace(change(orbit(A, owner="B"), "N", mp=6),
-                profile=MP_LOADING_RIGHTS_PROFILE, mp_loading_grants=())
+                profile=COMPLETE_PROFILE, mp_loading_grants=())
 
 
 class MpLoadingRightsTests(unittest.TestCase):
@@ -81,45 +77,7 @@ class MpLoadingRightsTests(unittest.TestCase):
         own = change(STATE, "N", owner="A")
         self.assertTrue(record(resolve(CARGO, initial=own).outcomes, CARGO.id).applied)
 
-    def test_deposit_uses_frozen_names_and_never_reads_the_private_permission(self):
-        now = H - TICK
-        reports = published(STATE)
-        previews = []
-        for state in (STATE, replace(STATE, mp_loading_grants=(("B", "A"),))):
-            app = GameTurns(MEMBERS, reports, clock=lambda: now, mode=Mode.AUTOMATED)
-            app.open(state, H)
-            load = app.submit("compte-A", 4, (CARGO,))
-            self.assertTrue(load.review.accepted)
-            previews.append(load.review)
-            with_clash = app.submit("compte-B", 4, (GRANT, REVOKE))
-            self.assertIsNone(with_clash.receipt)
-            self.assertIn("declarations_contradictoires", {d.code for d in with_clash.review.diagnostics})
-            for bad in ("B", "C", "inconnu"):
-                invalid = app.submit("compte-B", 4, (replace(GRANT, target=bad),))
-                self.assertIsNone(invalid.receipt)
-                self.assertEqual({d.code for d in invalid.review.diagnostics}, {"destinataire_non_autorise"})
-            self.assertTrue(app.submit("compte-B", 4, (GRANT, PI)).review.accepted)
-        self.assertEqual(*previews)
-        self.assertIn("autorisation_chargement_mp_a_verifier", {d.code for d in previews[0].diagnostics})
-        effect = preview(reports[0].knowledge, STATE.profile, (CARGO,)).conditional[0]
-        self.assertEqual(effect.conditions,
-                         ("possession_ou_autorisation_au_poids_13", "stock_et_place_au_poids_13"))
-        self.assertFalse(preview(reports[0].knowledge, ARMED_NEUTRALS_PROFILE, (CARGO,)).review.accepted)
 
-    def test_unpublished_declarations_and_older_profile_cannot_enable_loading(self):
-        sources = tuple(replace(r.known_names, names=()) for r in published(STATE))
-        denied = resolve(CARGO, GRANT, initial=STATE, sources=sources)
-        self.assertFalse(record(denied.outcomes, CARGO.id).applied)
-        self.assertFalse(record(denied.outcomes, GRANT.id).applied)
-        older = replace(STATE, profile=ARMED_NEUTRALS_PROFILE, mp_loading_grants=None)
-        legacy = resolve(CARGO, initial=older)
-        self.assertEqual(record(legacy.outcomes, CARGO.id).reason, "possession_requise")
-        with self.assertRaisesRegex(UnsupportedScenario, "ordre_hors_tranche"):
-            resolve(GRANT, initial=older)
-        with self.assertRaisesRegex(InvalidTurn, "declarations_chargeurs_mp_invalides"):
-            resolve(initial=replace(STATE, mp_loading_grants=(("B", "A"), ("B", "A"))))
-        self.assertNotIn("mp_loading_grants", _checkpoint._encode_extra(older))
-        self.assertNotIn("mp_loading_grants", _checkpoint._encode_extra(legacy))
 
     def test_private_state_persists_across_turns_and_replays_after_reopen(self):
         now = H - TICK

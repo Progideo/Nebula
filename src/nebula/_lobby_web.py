@@ -212,7 +212,7 @@ class LobbyPages:
                 raise PlayerAccessDenied()
             mine = self._lobby.plays(account, number) and game.shelved != ERASED
             gone = '<p class="muted">Cette partie a été supprimée : seul son classement est gardé.</p>' if game.shelved == ERASED else ""
-            return self._screen(account, game.label, game_body(game, final) + gone, None, "/historique", lead=game_facts(game, final),
+            return self._screen(account, game.label, game_body(final) + gone, None, "/historique", lead=game_facts(game, final),
                                 back=action_link(f"{self._home}/historique", "Toutes les parties terminées", "retour"),
                                 actions=action_link(f"{self._home}/partie/{number}/", "Revoir ma partie", "historique", "bouton principal") if mine else "")
         if path == "/admin" and not query:
@@ -237,7 +237,7 @@ class LobbyPages:
 
     def _post(self, environ, account: str):
         path = environ["PATH_INFO"]
-        fields = _body(environ, max_fields=12, allow_blank=True, limit=_BODY_LIMIT)
+        fields = _body(environ, max_fields=12, limit=_BODY_LIMIT)
         if not compare_digest(fields.pop("jeton", "").encode("utf-8"), self._token(account).encode("ascii")):
             raise PlayerAccessDenied()
         if path.startswith("/admin"):

@@ -23,7 +23,7 @@ corrige au dépôt le coût des industries quand le rapport ne publie pas la cla
 
 ## Méthode
 
-Le fuzz [`tests/parite_fuzz.py`](../../tests/parite_fuzz.py) tire, pour chaque
+Le fuzz `tests/parite_fuzz.py` tire, pour chaque
 profil, de petites galaxies de trois Empereurs : trois à cinq mondes en anneau,
 mines possédées ou neutres, protections, flottes en paix ou en guerre et
 parfois une enveloppe vide, selon ce que le profil admet. Il joue quatre tours :
@@ -575,7 +575,7 @@ Changements du moteur (`src/nebula/_blockade_turn.py`, `src/nebula/coloniser.py`
   piratage (D50, D55) est gardée, désormais redondante.
 - `emigration_et_blocage_hors_tranche` n’est plus levé dans ces profils.
 - `require_stable` et ce refus restent pour la seule mesure : `before_p2`
-  (`--avant-p2`) de [`tests/parite_fuzz.py`](../../tests/parite_fuzz.py) les rétablit ;
+  (`--avant-p2`) de `tests/parite_fuzz.py` les rétablit ;
   `before_p4` et `before_p1` retirent aussi P2. `compare_traces` admet qu’un refus
   de `P2_CODES` de la référence change.
 

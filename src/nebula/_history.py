@@ -130,7 +130,7 @@ def game_facts(game, final) -> str:
             f'{" / partie privée" if game.private else ""}')
 
 
-def game_body(game, final) -> str:
+def game_body(final) -> str:
     """Corps de la page d'une partie terminée : son classement, son vainqueur et les points tour après tour."""
     first = [r for r in final if r.position == 1]
     title = f"{escape(first[0].player)} remporte la partie" if len(first) == 1 else f"{escape(' et '.join(r.player for r in first))} gagnent ex æquo"

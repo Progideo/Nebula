@@ -5,7 +5,7 @@ from typing import Optional
 from urllib.parse import parse_qs
 
 from ._draft_route import RouteSelection, decode_path, route_origin
-from .coloniser import Action, Order, Profile, RouteOrder, WorldNameOrder, order_shape, treasure_web_supported
+from .coloniser import Action, Order, Profile, RouteOrder, WorldNameOrder, order_shape
 from .drafts import (
     DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS, TREASURE_ORDERS,
     DraftStorage, DraftUnavailable, ForeignFleet, choices, world_of,
@@ -32,7 +32,7 @@ def _number(value: str, *, digits: int = 18) -> int:
     return int(value)
 
 
-def _body(environ, *, max_fields: int = 10, allow_blank: bool = False, limit: int = 8192) -> dict[str, str]:
+def _body(environ, *, max_fields: int = 10, limit: int = 8192) -> dict[str, str]:
     content_type = environ.get("CONTENT_TYPE", "").partition(";")[0].strip().lower()
     if content_type != "application/x-www-form-urlencoded":
         raise ValueError
@@ -42,7 +42,7 @@ def _body(environ, *, max_fields: int = 10, allow_blank: bool = False, limit: in
     raw = environ["wsgi.input"].read(size)
     if len(raw) != size:
         raise ValueError
-    return _params(raw.decode("ascii"), limit, max_fields=max_fields, allow_blank=allow_blank)
+    return _params(raw.decode("ascii"), limit, max_fields=max_fields, allow_blank=True)
 
 
 def _order(view: Knowledge, profile: Profile, values: dict[str, str],
@@ -56,14 +56,14 @@ def _order(view: Knowledge, profile: Profile, values: dict[str, str],
     if action is Action.ROUTE:
         selection = RouteSelection(subject, decode_path(values["chemin"]))
         order = RouteOrder("en-attente", view.player, action, subject, path=selection.path)
-        if not order_shape(order) or route_origin(view, profile, selection, complete=True) is None:
+        if not order_shape(order) or route_origin(view, profile, selection) is None:
             raise DraftUnavailable()
         return order
     candidate = Order("en-attente", view.player, action, subject, values.get("cible"))
     if action in TREASURE_ORDERS:
-        if (not treasure_active or not treasure_web_supported(profile) or treasure_report is None
+        if (not treasure_active or treasure_report is None
                 or not order_shape(candidate) or not treasure_order_available(
-                    treasure_report, candidate, limited=treasure_transfer_limited(profile, own_role))):
+                    treasure_report, candidate, limited=treasure_transfer_limited(own_role))):
             raise DraftUnavailable()
         return candidate
     origin = world_of(view, candidate, (), foreign_fleets)

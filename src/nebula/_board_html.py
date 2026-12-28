@@ -281,7 +281,7 @@ def _on_fleet(action: Action) -> bool:
 
 
 def _treasure_forms(desk, piece, edit: Optional[Order], planned: frozenset = frozenset()) -> str:
-    limited = treasure_transfer_limited(desk.profile, desk.role)
+    limited = treasure_transfer_limited(desk.role)
     controls = _controls(desk.view, desk.draft, "ajouter" if edit is None else "modifier", edit.id if edit else None)
     forms = ""
     targets = treasure_destinations(desk.view, desk.report.foreign_fleets, piece, limited=limited)
@@ -521,7 +521,7 @@ def _fold(key: str, title: str, picture: str, body: str, more: str = "") -> str:
             f'<div>{body}</div></details>' + more)
 
 
-def map_tools(view, *, past: bool, rings: bool = True, more: str = "") -> str:
+def map_tools(*, past: bool, rings: bool = True, more: str = "") -> str:
     """Les réglages de la carte, rangés dans trois menus. `more` : commandes à ajouter aux options."""
     modes = "".join(f'<label><input type="radio" name="mode" id="mode-{key}"{" checked" if key == "general" else ""}><span><strong>{text}</strong>'
                     f'<small>{_MODE_FACTS[key]}</small></span></label>' for key, text in MODES.items())
@@ -613,7 +613,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
             more = action_link(desk.link(placer="oui"), "Déplacer les mondes", "carte", "bouton")
     if desk.shared_with or desk.sharers:
         more += action_link(f"{desk.base}/equipe", "Carte d’équipe", "population", "bouton")
-    tools = f'{search_box(desk, index)}{map_tools(view, past=bool(scene.past), more=f"<span id=\"placement\">{more}</span>")}<span id="fin-placement">{end}</span>'
+    tools = f'{search_box(desk, index)}{map_tools(past=bool(scene.past), more=f"<span id=\"placement\">{more}</span>")}<span id="fin-placement">{end}</span>'
     foot = f"{notice(code, what)}{unsent_notice(desk)}{next_world(desk, scene)}"
     body = (f'<body class="jeu">{header(desk, "carte", lambda turn: desk.link(tour=turn, monde=scene.selected))}<main class="plateau">{map_section(scene, href, tools, spot)}{SHEET}'
             f'<aside id="panneau" aria-label="Détails et ordres"><div class="onglets">{marks}{folds}</div>{past}'

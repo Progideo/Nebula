@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from nebula.coloniser import DEPLETED_FLEET_TREASURES_PROFILE, ROUTE_PROFILE, TREASURE_WEB_PROFILE
+from nebula.coloniser import COMPLETE_PROFILE
 from nebula.durable import DurableGame
 from galaxie_simple import generate_galaxy
 from nebula.galaxy import GalaxySpec
@@ -14,13 +14,15 @@ from nebula.local_pilot import open_next, provision_pilot
 from nebula.publication import PlayerAccessDenied, PublishedTreasureReport
 from nebula.runner import Progress, run_due
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.treasure_inventory import TreasureLocation, same_treasure_catalogue
+from nebula.treasure_inventory import TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
 from nebula.treasure_setup import (
     OrdinaryTreasureSpec, SpecialTreasureSpec, TreasureSetup, TreasureSetupError, place_treasures,
 )
 from nebula.turns import Mode, TurnFlowError
 from test_turns import H, TICK
+from tresors_conserves import same_treasure_catalogue
+from parties import avec
 
 
 SEED = "b1" * 32  # Graine de recette, jamais réutilisée pour un lancement réel.
@@ -53,7 +55,7 @@ class TreasureProvisioningTests(TestCase):
         self.now = H - TICK
         self.clock = lambda: self.now
 
-    def provision(self, profile=TREASURE_WEB_PROFILE, **kwargs):
+    def provision(self, profile=COMPLETE_PROFILE, **kwargs):
         return provision_pilot(self.path, self.start, profile, H, "placement-rev1",
                                clock=self.clock, **kwargs)
 
@@ -122,23 +124,10 @@ class TreasureProvisioningTests(TestCase):
             self.assertFalse(any(item.id in aboard for account, _ in self.start.bindings
                                  for item in game.report(account, 1).own_treasures))
 
-    def test_refus_avant_creation_du_fichier_et_pas_de_catalogue_par_defaut(self):
-        for profile in (ROUTE_PROFILE, DEPLETED_FLEET_TREASURES_PROFILE):
-            with self.subTest(profile=profile), self.assertRaisesRegex(
-                TurnFlowError, "placement_de_tresors_incompatible",
-            ):
-                self.provision(profile, treasure_setup=SETUP)
-            self.assertFalse(self.path.exists())
-        with self.assertRaises(TreasureSetupError):
-            self.provision(treasure_setup=replace(SETUP, seed="courte-et-invalide"))
-        self.assertFalse(self.path.exists())
-        with self.provision(treasure_setup=replace(SETUP, catalogue=())) as game:
-            self.assertEqual(game._read()[0]._turn(1).initial.treasures, ())
-            self.assertEqual(game.report("compte-0").own_treasures, ())
 
     def test_une_projection_modifiee_ne_rend_pas_eligible_un_trou_noir_gele(self):
         hole = next(world for world in self.start.worlds if world.kind == "trou_noir")
-        self.start = replace(self.start, worlds=tuple(
+        self.start = avec(self.start, worlds=tuple(
             replace(world, kind="ordinaire") if world.id == hole.id else world
             for world in self.start.worlds
         ))

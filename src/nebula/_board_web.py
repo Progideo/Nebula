@@ -30,7 +30,7 @@ from ._sheets import merged, on_map, origin, panel as sheet_panel, sendable, she
 from ._team import team_page
 from ._world_panel import world_panel
 from .annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
-from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder, treasure_web_supported
+from .coloniser import ALL_RESEARCH_ACTIONS, Action, Order, RouteOrder
 from .diplomacy import ConversationStorageError
 from .durable import DurabilityError
 from .drafts import (
@@ -208,7 +208,7 @@ class Desk:
     def exposures(self):
         if not self.review.accepted:
             return ()
-        return tuple(weight_one_exposure(self.view, self.profile, self.draft.orders, foreign_fleets=self.report.foreign_fleets,
+        return tuple(weight_one_exposure(self.view, self.draft.orders, foreign_fleets=self.report.foreign_fleets,
                                          own_role=self.role).values())
 
     @cached_property
@@ -665,7 +665,7 @@ class Board:
             return self._upload(environ, account, base)
         if path == "/messages":
             return self._messages(environ, self.desk(base, account), None, {})
-        form = _body(environ, max_fields=16, allow_blank=True, limit=32768)
+        form = _body(environ, max_fields=16, limit=32768)
         desk = self.desk(base, account)
         back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter", "/equipe/partager") else ""
         target = f"{base}{_RETURNS.get(back, '/carte')}"
@@ -702,7 +702,7 @@ class Board:
         return {"joueur": name, "voir": "partage" if "joueur" in form else "ordres"} if name in pages.known_players(desk) else {}
 
     def _treasures(self, desk: Desk) -> dict:
-        report = desk.report if treasure_web_supported(desk.profile) and type(desk.report) is PublishedTreasureReport else None
+        report = desk.report if type(desk.report) is PublishedTreasureReport else None
         return dict(foreign_fleets=desk.report.foreign_fleets, recipients=desk.recipients, treasure_report=report,
                     treasure_active=report is not None, own_role=desk.context.own_role)
 

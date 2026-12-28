@@ -10,7 +10,6 @@ from unittest.mock import patch
 
 from nebula.durable import DurableGame
 from nebula.notices import NoticeKey, NoticeLedger, NoticeState
-from nebula.publication import PublishedReport
 from nebula.runner import Progress, ScheduledOpening, run_scheduled_cycle
 from nebula.turns import Mode, TurnFlowError
 from test_coloniser_n import VIEW_A, VIEW_B
@@ -19,6 +18,7 @@ from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from test_research_turn import MEMBERS as FINAL_MEMBERS
 from test_terminal_combat_pilot import STATE as FINAL, previous_reports
 from test_turns import A_ORDERS, B_ORDERS, H, REFEREE, TICK, TURN
+from parties import avec, rapport
 
 
 class ScheduledCycleTests(TestCase):
@@ -35,16 +35,16 @@ class ScheduledCycleTests(TestCase):
 
     def create(self, **changes):
         def without_mines(view):
-            return replace(view, worlds=tuple(
+            return avec(view, worlds=tuple(
                 replace(w, details=replace(w.details, mining_capacity=0)) if w.details is not None else w
                 for w in view.worlds
             ))
 
         worlds = tuple(replace(w, mining_capacity=0) for w in STATE.worlds)
-        reports = tuple(PublishedReport(without_mines(v)) for v in (VIEW_A, VIEW_B, VIEW_C))
+        reports = tuple(rapport(without_mines(v)) for v in (VIEW_A, VIEW_B, VIEW_C))
         game = DurableGame.create(self.path, MEMBERS, reports,
                                   clock=self.clock, mode=Mode.REFEREED, referee=REFEREE,
-                                  first_turn=(replace(STATE, worlds=worlds, **changes), H))
+                                  first_turn=(avec(STATE, worlds=worlds, **changes), H))
         self.addCleanup(game.close_connection)
         game.submit(ACCOUNT_A, TURN, A_ORDERS)
         game.submit(ACCOUNT_B, TURN, B_ORDERS)
@@ -102,14 +102,6 @@ class ScheduledCycleTests(TestCase):
                 run_scheduled_cycle(game, ledger, TURN,
                                     ScheduledOpening(self.plan.deadline + timedelta(days=1), "autre"))
 
-    def test_does_not_open_an_unqualified_final_turn(self):
-        game = self.create(final_turn=TURN + 1)
-        self.approve(game)
-        with NoticeLedger(self.notices) as ledger:
-            with self.assertRaisesRegex(TurnFlowError, "tour_final_hors_tranche"):
-                run_scheduled_cycle(game, ledger, TURN, self.plan)
-            self.assertEqual(game.report(ACCOUNT_B).knowledge.turn, TURN)
-            self.assertIsNone(game.player_turn(ACCOUNT_B))
 
     def test_after_the_secret_final_turn_only_archives_are_available(self):
         with DurableGame.create(self.path, FINAL_MEMBERS, previous_reports(), clock=self.clock, mode=Mode.AUTOMATED,

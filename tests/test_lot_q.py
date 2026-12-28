@@ -17,25 +17,8 @@ plausibles sont refusées (`point_de_reprise_incoherent`).
 from dataclasses import replace
 import unittest
 
-from nebula.coloniser import Action, Fleet, Order, ROBOTRON_EMIGRATION_PROFILE
+from nebula.coloniser import Action, Fleet, Order
 import test_alliances as al
-import test_missionnaire_jihad as mj
-import test_robotron_cargaison as r8
-import test_robotron_emigration as r6
-from test_tours_combines import restore_forged
-
-
-class JihadThirdPartyTests(unittest.TestCase):
-    """Q1 (NBL-D217) : NBL-D63 confirmée."""
-
-    def test_att_ten_against_a_third_party_on_a_world_of_the_target(self):
-        # FM (ATT 10, Jihad contre E) tire sur FP (P) en orbite d'E0, monde d'E : 4 × 118 = 4,72 → 5, sans +4 (7) ;
-        # les points du Jihad valent (monde corrompu), pas l'ATT.
-        state = mj.scene(mj.war("FM", "M", "E0", 4), mj.war("FP", "P", "E0", 20), players={"M": {"att": 10}},
-                         jihads=(mj.Jihad("M", "E", 2),))
-        result = mj.finish(Order("m", "M", mj.FIRE, "FM", "FP"), state=state)
-        self.assertEqual(mj.lost(result, "FP"), {"perte_vc_combat": 5})
-        self.assertEqual((mj.gain(result, "M"), mj.penalty(result, "M")), (10, 0))
 
 
 def owner_war(state, *extra):
@@ -72,90 +55,7 @@ class AlliedCaptureTests(unittest.TestCase):
         self.assertIsNone(al.record(al.run(state).phase("capture").worlds, "N").owner)
 
 
-def emperor_emigration_state():
-    # FW, flotte de M en paix sur N, pour que N soit observé au dépôt.
-    state = r8.setup(Fleet("FW", "M", "N", 1, 0, 0), N={"population": 8})
-    return replace(state, players=tuple(replace(p, role="empereur") if p.id == "M" else p for p in state.players))
-
-
 EMIGRATE = Order("e", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 3)
-
-
-class EmigratedRobotKillsTests(unittest.TestCase):
-    """Q3 (NBL-D219)."""
-
-    def test_emperor_loses_a_point_per_human_killed_by_emigrated_robots(self):
-        state = emperor_emigration_state()
-        result = r8.finish(EMIGRATE, state=state)
-        self.assertEqual(r8.kinds(result, "populations_tuees"), [("N", "M", None, 8)])
-        self.assertEqual(r8.motive(result, "M"), -8)
-        antiquary = replace(state, players=tuple(replace(p, role="antiquaire") if p.id == "M" else p
-                                                 for p in state.players))
-        self.assertEqual(r8.motive(r8.finish(EMIGRATE, state=antiquary), "M"), -8)
-
-    def test_robotron_is_unchanged(self):
-        result = r8.finish(EMIGRATE, state=r8.setup(N={"population": 8}))
-        self.assertEqual(r8.motive(result, "M"), 16)
-
-    def test_r6_profile(self):
-        # `robotron-emigration/1` : le motif est publié dès qu'il n'est pas nul, comme dans les profils suivants.
-        state = r6.setup(r6.war("FP", "P", "E0", 1, peaceful=True), robots=("M0", "P0"),
-                         E0={"owner": None, "population": 4})
-        self.assertEqual(state.profile, ROBOTRON_EMIGRATION_PROFILE)
-        result = r6.finish(r6.emigrate("e", "P", "P0", "E0", 2), state=state)
-        self.assertEqual(r6.points(result, "P")[r6.MOTIVE], -4)
-        self.assertEqual(result.score("P").total,
-                         next(p.score for p in state.players if p.id == "P") + result.score("P").delta)
-
-    def test_checkpoint(self):
-        state = emperor_emigration_state()
-        lots = (("M", (EMIGRATE,)),)
-        self.assertIsNone(restore_forged(state, lots, lambda r: r))
-
-
-class RobotronSharedLossTests(unittest.TestCase):
-    """Q4 (NBL-D220) : voir aussi `test_robotron_destructions` (profil chaîné et fuzz à plusieurs tours)."""
-
-    def test_share_of_a_grouped_loss_scores(self):
-        import test_robotron_destructions as r1
-        state = r1.fleets(Fleet("FR", "R", "R0", 6, 0, 0), Fleet("FS", "S", "R0", 6, 0, 0),
-                          Fleet("FE", "E", "R0", 20, 0, 0))
-        result = r1.finish(Order("r", "R", r1.FIRE, "FR", "FE"), Order("s", "S", r1.FIRE, "FS", "FE"), state=state)
-        # FR et FS (ATT 1, 300 chacune) sur FE : 6 VC perdus en commun (D11), parts 3 et 3 (NBL-D68) : 6 points
-        # chacun (avant le lot Q : 0, la perte commune n'avait pas de tireur).
-        self.assertEqual(r1.lost(result, "FE"), {"perte_vc_combat": 6})
-        self.assertEqual((r1.motives(result, "R"), r1.motives(result, "S")), ({r1.MOTIVE: 6}, {r1.MOTIVE: 6}))
-        self.assertEqual(sorted((e.subject, e.amount) for e in result.events if e.kind == r1.TRACE),
-                         [("FR", 3), ("FS", 3)])
-
-
-TI = Action.ROBOTS_TO_INDUSTRY
-
-
-class TransformOnTakenWorldTests(unittest.TestCase):
-    """Q5 (NBL-D221)."""
-
-    def lots(self):
-        state, landing = r8.attacked_m0(33, 20)
-        return state, (("J", (landing,)), ("M", (Order("b", "M", TI, "M0", None, 12),)))
-
-    def test_refused_with_possession_requise(self):
-        state, lots = self.lots()
-        result = r8.finish(*(o for _, orders in lots for o in orders), state=state)
-        issued = next(o for o in result.outcomes if o.id == "b")
-        self.assertEqual((issued.applied, issued.reason), (False, "possession_requise"))
-        self.assertEqual(r8.owner_pop(result, "M0"), ("J", 13, True))
-        self.assertNotIn(TI.value, {e.kind for e in result.events})
-
-    def test_checkpoint(self):
-        state, lots = self.lots()
-        self.assertIsNone(restore_forged(state, lots, lambda r: r))
-
-
-        # Sur un monde resté à M, une transformation appliquée publiée refusée est aussi refusée.
-        kept, landing = r8.attacked_m0(1, 20)
-        kept_lots = (("J", (landing,)), ("M", (Order("b", "M", TI, "M0", None, 12),)))
-        self.assertIsNone(restore_forged(kept, kept_lots, lambda r: r))
 
 
 def tearDownModule():

@@ -38,6 +38,6 @@ Le brouillon groupe l’ordre sous le monde de départ. L’aperçu rappelle
 que les retraits précèdent les apports. Il ne garantit pas que la situation
 sera identique au poids 11. Le dépôt reste explicite. La composition des
 flottes ne change dans les rapports qu’après publication. Le
-[test WSGI/SQLite des transferts](../../tests/test_ordinary_transfers_web.py)
+test WSGI/SQLite des transferts
 vérifie notamment l’envoi à une flotte d’un autre joueur sans publier
 le détail des ordres de celui qui envoie.

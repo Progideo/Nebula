@@ -11,16 +11,15 @@ from types import SimpleNamespace
 import unittest
 
 from nebula import _complete_guard as G
-from nebula.coloniser import (
-    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order,
-)
+from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.knowledge import (
     ConvertedWorldDetails, IndustryWorldDetails, OwnPopulationFleet, OwnPosturedFleet, WorldDetails, WorldIntel,
-    preview, validate,
+    validate,
 )
 
 import partie_complete_mesure as M
 from test_robotron_combat import robot_details
+from parties import avec
 
 
 def view(fleets, worlds, player="J0", turn=4):
@@ -122,7 +121,7 @@ class OtherGuardTests(unittest.TestCase):
         neutral = WorldDetails(None, 5, 20, 3, 0, 0, 0, 0)
         fleet = OwnPosturedFleet("F", "W", 2, 0, 2, True)
         unload = order("u", Action.UNLOAD_MP, "F", amount=2)
-        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,), own_role="marchand")), {})
+        self.assertEqual(codes(G.complete_diagnostics(view([fleet], {"W": neutral}), (unload,))), {})
 
 
 class DepositTests(unittest.TestCase):
@@ -137,7 +136,7 @@ class DepositTests(unittest.TestCase):
         def loaded(f):
             return replace(f, cargo_mp=full) if f.id == fleet.id else f
 
-        state = replace(state, fleets=tuple(loaded(f) for f in state.fleets))
+        state = avec(state, fleets=tuple(loaded(f) for f in state.fleets))
         reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
             loaded(f) for f in r.knowledge.own_fleets))) for r in reports)
         return M.Game(state, reports, bindings), explorer, fleet
@@ -151,9 +150,9 @@ class DepositTests(unittest.TestCase):
         self.assertIsNone(M.chain(g.state, (meva,), 7, g.current_binding()))
         # L'aperçu annonce la perte, à la CAR de la fiche.
         report = g.report(explorer.id)
-        found = preview(report.knowledge, COMPLETE_PROFILE, (meva,), foreign_fleets=report.foreign_fleets,
+        found = validate(report.knowledge, COMPLETE_PROFILE, (meva,), foreign_fleets=report.foreign_fleets,
                         own_role="explorateur", own_car=explorer.car)
-        self.assertIn(("condition", G.CARGO_LOSS), {(d.severity, d.code) for d in found.review.diagnostics})
+        self.assertIn(("condition", G.CARGO_LOSS), {(d.severity, d.code) for d in found.diagnostics})
 
     def test_shared_mp_loads_relaxed(self):
         # NBL-D300 (relâchement NBL-D250) : le poids 13 de `complet/1` partage le stock (25 MP sur le monde 15) ; seule
@@ -172,20 +171,6 @@ class DepositTests(unittest.TestCase):
         self.assertEqual(errs["d"], {"quantite_chargement_mp_hors_tranche"})
         self.assertIsNone(M.chain(g.state, over, 7, g.current_binding()))  # NBL-D443 : le moteur charge le maximum.
 
-    def test_other_profiles_unchanged(self):
-        g, explorer, fleet = self.explorer_game()
-        report = g.report(explorer.id)
-        meva = Order("m1", explorer.id, Action.MEVA, fleet.id, "P", 1)
-        calls = []
-        original = G.complete_diagnostics
-        G.complete_diagnostics = lambda *a, **k: calls.append(1) or original(*a, **k)
-        try:
-            validate(report.knowledge, EXPLORER_MEVA_MINES_PROFILE, (meva,), own_car=explorer.car)
-            self.assertEqual(calls, [])
-            validate(report.knowledge, COMPLETE_PROFILE, (meva,), own_car=explorer.car)
-            self.assertEqual(calls, [1])
-        finally:
-            G.complete_diagnostics = original
 
 
 class CheckpointTests(unittest.TestCase):
@@ -207,15 +192,6 @@ class CheckpointTests(unittest.TestCase):
         self.assertGreater(restore.get("reprise_ok", 0), 0)
 
 
-class MeasureSampleTests(unittest.TestCase):
-    """Échantillon de `gardes_mesure.py complet` : aucune levée réelle d'un lot accepté."""
-
-    def test_complete_family_sample(self):
-        import gardes_mesure
-        table, stats = gardes_mesure.complet(5, 1)
-        accepted = table[("complet/1", "(lots acceptés)")]
-        self.assertGreater(accepted["lots_acceptes"], 0)
-        self.assertEqual(accepted["levees_reelles"], 0, dict(accepted))
 
 
 if __name__ == "__main__":

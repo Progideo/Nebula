@@ -84,14 +84,14 @@ def _remaining(original: NavalForce, damage: Damage) -> NavalForce:
                    cargo=original.cargo - damage.cargo_lost)
 
 
-def resolve_exchange(a: NavalForce, b: NavalForce, *, a_fires: bool, b_fires: bool,
-                     a_flees: bool = False, b_flees: bool = False) -> Duel:
+def resolve_exchange(a: NavalForce, b: NavalForce, *, b_fires: bool,
+                     b_flees: bool = False) -> Duel:
     """Un ou deux tirs, calculés sans jamais modifier les forces de départ."""
     _validate(a)
     _validate(b)
     no_damage = Damage(0, Fraction(0), 0, 0, 0)
-    at_a = _shot(b, a, fleeing=a_flees) if b_fires else no_damage
-    at_b = _shot(a, b, fleeing=b_flees) if a_fires else no_damage
+    at_a = _shot(b, a, fleeing=False) if b_fires else no_damage
+    at_b = _shot(a, b, fleeing=b_flees)
     return Duel(_remaining(a, at_a), _remaining(b, at_b), at_a, at_b)
 
 
@@ -103,26 +103,8 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
     return _remaining(target, damage), damage
 
 
-def resolve_concentrated_ambush(shooters: tuple[NavalForce, ...], target: NavalForce, *,
-                                each: bool = False) -> tuple[NavalForce, Damage]:
-    """Lot Q, bloc D (Q21, NBL-D243) : plusieurs auteures d'une embuscade sur un même monde (flottes, VI et VP).
-
-    Tir concentré (NBL-D11 : puissances exactes additionnées, un seul arrondi, une seule défense), CAtt doublé de
-    l'embuscade (R02 § VII.1.5 p. 40). Avec une seule auteure, le résultat est celui de `resolve_ambush_attack`.
-    `each` (NBL-D383, `complet/1`) : chaque auteure est arrondie à part.
-    """
-    if type(shooters) is not tuple or not shooters:
-        raise ValueError("tirs_concentres_invalides")
-    _validate(target)
-    for shooter in shooters:
-        _validate(shooter)
-    shots = tuple(2 * _attack_strength(shooter) for shooter in shooters)
-    damage = _damage_for_strength(sum(shots, Fraction(0)), target, shots=shots if each else ())
-    return _remaining(target, damage), damage
-
-
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
-                         fleeing: bool = False, each: bool = False) -> tuple[NavalForce, Damage]:
+                         fleeing: bool = False) -> tuple[NavalForce, Damage]:
     """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense.
 
     `fleeing` (lot P8, NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
@@ -134,13 +116,8 @@ def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *
     for shooter in shooters:
         _validate(shooter)
     shots = tuple(_attack_strength(shooter) for shooter in shooters)
-    damage = _damage_for_strength(sum(shots, Fraction(0)), target, fleeing=fleeing, shots=shots if each else ())
+    damage = _damage_for_strength(sum(shots, Fraction(0)), target, fleeing=fleeing, shots=shots)
     return _remaining(target, damage), damage
-
-
-def resolve_duel(a: NavalForce, b: NavalForce) -> Duel:
-    """Deux tirs simultanés, toujours calculés sur les flottes initiales."""
-    return resolve_exchange(a, b, a_fires=True, b_fires=True)
 
 
 class Fire(str, Enum):
@@ -160,12 +137,11 @@ class Attempt:
 
 
 def triggered_counterfires(
-    valid_orders: tuple[Attempt, ...], allies: Mapping[str, tuple[str, ...]], *, bombs: bool = False,
-) -> tuple[str, ...]:
+    valid_orders: tuple[Attempt, ...], allies: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]:
     """Ne considère que les agressions initiales validées par l'appelant.
 
     `bombs` (NBL-D353) : le largage d'une bombe en est une aussi (FAQ I05 et J02)."""
-    kinds = (Fire.DIRECT, Fire.ROBOTS, Fire.BOMB) if bombs else (Fire.DIRECT, Fire.ROBOTS)
+    kinds = (Fire.DIRECT, Fire.ROBOTS, Fire.BOMB)
     aggressive = {(o.actor, o.target, o.site) for o in valid_orders if o.kind in kinds}
     ready = []
     for reply in valid_orders:

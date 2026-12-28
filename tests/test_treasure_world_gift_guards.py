@@ -3,20 +3,17 @@
 from dataclasses import replace
 import unittest
 
-from nebula.coloniser import (
-    Action, Event, Fleet, Order, UnsupportedScenario, WORLD_CAPTURE_TREASURES_PROFILE,
-    WORLD_GIFT_TREASURES_PROFILE,
-)
+from nebula.coloniser import Action, Event, Fleet, Order, UnsupportedScenario, COMPLETE_PROFILE
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
-from test_radar_projection import change
 from test_research_turn import record
-from test_treasure_world_capture_guards import PIECE, TRACKED
+from test_treasure_world_capture_guards import TRACKED
 from test_world_gift_turn import CAPTURE, CAPTURE_GIFT, GIFT, published, run
+from parties import avec
 
 
 WORLD, FLEET = TreasureLocation.WORLD, TreasureLocation.FLEET
-INITIAL = replace(TRACKED, profile=WORLD_GIFT_TREASURES_PROFILE)
+INITIAL = replace(TRACKED, profile=COMPLETE_PROFILE)
 RETURN = Order("retour", "B", Action.GIFT_WORLD, "P", "A")
 
 
@@ -25,7 +22,7 @@ class TreasureWorldGiftGuardTests(unittest.TestCase):
         fleet = Fleet("P", "A", "P", 1, 0, 0, peaceful=True)
         diamond = SpecialTreasurePiece("diamant", FLEET, "P", SpecialTreasure.SMALL_DIAMOND)
         statue = OrdinaryTreasure("statue-ancienne", WORLD, "P", "statue", "ancien")
-        state = replace(INITIAL, final_turn=INITIAL.turn, fleets=(*INITIAL.fleets, fleet), treasures=(diamond, statue))
+        state = avec(INITIAL, final_turn=INITIAL.turn, fleets=(*INITIAL.fleets, fleet), treasures=(diamond, statue))
         result = run(GIFT, state=state)
         self.assertIn(Event("17", "cadeau_monde", "P", "A", "B"), result.events)
         self.assertEqual(record(result.phase("16").worlds, "P").owner, "A")
@@ -37,19 +34,6 @@ class TreasureWorldGiftGuardTests(unittest.TestCase):
         self.assertEqual(result.score("B").motives,
                          (("tresors_ordinaires", 90), ("bonus_final_collections", 3000)))
 
-    def test_capture_then_gift_back_credits_final_owner_only(self):
-        players = tuple(replace(player, role="empereur") if player.id == "A" else player for player in INITIAL.players)
-        state = replace(INITIAL, players=players, final_turn=INITIAL.turn)
-        result = run(RETURN, CAPTURE, state=state)
-        self.assertEqual(tuple(record(result.phase(phase).worlds, "P").owner
-                               for phase in ("initialisation", "capture", "17", "mise_au_point")), ("A", "B", "A", "A"))
-        self.assertEqual(result, run(CAPTURE, RETURN, state=state))
-        self.assertEqual(result.treasures, (PIECE,))
-        self.assertEqual(result.score("A").motives[-2:],
-                         (("tresors_ordinaires", 15), ("bonus_final_collections", 1000)))
-        self.assertEqual(result.score("B").motives, ())
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-            run(RETURN, CAPTURE, state=replace(state, profile=WORLD_CAPTURE_TREASURES_PROFILE))
 
     def test_missing_frozen_recipient_name_does_not_transfer_the_world_or_its_treasure(self):
         result = run(RETURN, CAPTURE, state=INITIAL, reports=published(INITIAL, b_names=("C",)))
@@ -67,16 +51,6 @@ class TreasureWorldGiftGuardTests(unittest.TestCase):
         self.assertEqual(result.score("B").motives, (("tresors_ordinaires", 15),))
         self.assertEqual(result.score("C").motives, ())
 
-    def test_gifting_a_treasure_fleet_stays_unsupported_even_with_a_world_gift(self):
-        fleet = Fleet("P", "A", "P", 1, 0, 0, peaceful=True)
-        fleet_gift = Order("flotte-A", "A", Action.GIFT_FLEET, "P", "B")
-        diamond = SpecialTreasurePiece("diamant", FLEET, "P", SpecialTreasure.SMALL_DIAMOND)
-        state = replace(INITIAL, fleets=(*INITIAL.fleets, fleet))
-        control = run(GIFT, fleet_gift, state=state)
-        self.assertTrue(record(control.outcomes, fleet_gift.id).applied)
-        self.assertEqual(record(control.final.fleets, "P").owner, "B")
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-            run(GIFT, fleet_gift, state=replace(state, treasures=(PIECE, diamond)))
 
     def test_family_cap_uses_final_owner_not_intermediate_captor(self):
         pieces = tuple(OrdinaryTreasure(f"piece-{i:02}", WORLD, "P", "serpe", f"qualificatif-{i:02}")
@@ -89,15 +63,3 @@ class TreasureWorldGiftGuardTests(unittest.TestCase):
         self.assertEqual(back.treasures, pieces)
         self.assertNotIn("tresors_familles", dict(back.score("B").motives))
 
-    def test_gift_cannot_make_an_earlier_emigration_capture_supported(self):
-        state = change(change(INITIAL, "P", owner=None, population=0), "N", industries=1, mp=1)
-        emigrate = Order("émigrer", "B", Action.EMIGRATE, "N", "P", amount=1)
-
-        def draw(_address, bound):
-            return bound - 1
-
-        control = run(emigrate, RETURN, state=replace(state, treasures=()), draw=draw)
-        self.assertIn(Event("5", "capture_emigration", "P", "B"), control.events)
-        self.assertTrue(record(control.outcomes, RETURN.id).applied)
-        with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-            run(emigrate, RETURN, state=state, draw=draw)

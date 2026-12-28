@@ -14,11 +14,11 @@ from nebula.notices import (
     REMINDER_H6, REMINDER_H48, NoticeKey, NoticeLedger, NoticeState,
     reconcile_order_reminders, reserve_order_reminder,
 )
-from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from test_turns import A_ORDERS, H, TICK, TURN
+from parties import rapport
 
 
 class OrderReminders(TestCase):
@@ -29,7 +29,7 @@ class OrderReminders(TestCase):
         self.ledger_path = self.game_path.with_name("avis.sqlite")
         self.now = H - timedelta(days=7)
         self.clock = lambda: self.now
-        reports = tuple(PublishedReport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
+        reports = tuple(rapport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
         self.game = DurableGame.create(
             self.game_path, MEMBERS, reports, clock=self.clock,
             mode=Mode.AUTOMATED, first_turn=(STATE, H),

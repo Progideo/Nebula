@@ -7,7 +7,6 @@ from typing import Mapping, Optional, Union
 
 from .coloniser import (
     DrawSource, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Resolution, Snapshot,
-    frozen_names_supported, terminal_turn_supported, treasure_web_supported,
 )
 from .espionage import OwnStatistics, PublishedSurvey
 from .fallback import resolve_turn
@@ -128,8 +127,6 @@ def treasure_report_matches(report, player, worlds, fleets, treasures) -> bool:
 
 def seed_treasure_reports(initial: Snapshot, reports: tuple[PublishedReport, ...]) -> tuple[PublishedReport, ...]:
     """Prépare l'amorce privée d'une partie neuve avant son premier enregistrement."""
-    if not treasure_web_supported(initial.profile):
-        return reports
     players = {player.id: player for player in initial.players}
     projected = []
     for report in reports:
@@ -305,11 +302,10 @@ class GamePublication:
                     raise PublicationError("tour_final_inchangeable")
             if {player.id for player in initial.players} != self._players:
                 raise PublicationError("participants_differents")
-            if frozen_names_supported(initial.profile):
-                if not isinstance(batch, FrozenOrdersWithNames) or type(batch.name_binding) is not NamesFreeze:
-                    raise PublicationError("noms_geles_requis")
-                if batch.name_binding.reports != self._previous_names_at(initial):
-                    raise PublicationError("noms_geles_differents_de_la_publication")
+            if not isinstance(batch, FrozenOrdersWithNames) or type(batch.name_binding) is not NamesFreeze:
+                raise PublicationError("noms_geles_requis")
+            if batch.name_binding.reports != self._previous_names_at(initial):
+                raise PublicationError("noms_geles_differents_de_la_publication")
             result = resolve_turn(initial, batch, draw)
             self._resolved[initial.turn] = _ResolvedTurn(initial, batch, result, local_order_ids)
 
@@ -455,7 +451,7 @@ class GamePublication:
         """À appeler sous verrou. Le calcul privé n'entraîne pas de fin visible."""
         last = next(reversed(self._published))
         pending = self._resolved.get(last)
-        if (pending is not None and terminal_turn_supported(pending.initial.profile)
+        if (pending is not None
                 and pending.initial.final_turn == last):
             return pending
         return None
