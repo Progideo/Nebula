@@ -94,7 +94,8 @@ def classify_ordinary_capture(
     plusieurs camps l'ont déclaré allié : seuls ses ennemis le lui disputent
     (§ VII.4 p. 44). Dès qu'un camp en guerre n'a pas déclaré le propriétaire
     allié, les alliés comptent comme tout autre camp dans « seul joueur à
-    avoir des vaisseaux en guerre » ; les enveloppes suivent la règle du profil.
+    avoir des vaisseaux en guerre » ;
+    une flotte sans vaisseau suit alors le seul joueur en guerre ou protégé sur le monde, s'il y en a un.
     """
     _check_inputs(site, fleets)
     owner = site.owner if site.population else None

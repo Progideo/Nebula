@@ -17,7 +17,7 @@ from .state import (
     BombLedger, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer, Player, PlunderedWorld, Snapshot, World,
 )
 from .treasure_inventory import TreasureLocation, collection_outside_slice, valid_inventory
-from .world_phase import valid_world_name
+from .world_phase import PLUNDER_RECOVERY, valid_world_name
 
 _checked_snapshots = WeakValueDictionary()  # id → état admis ; l'entrée disparaît avec lui, l'id ne ressert donc pas.
 
@@ -125,7 +125,7 @@ def check_world_history(world) -> None:
         if world.kind != "ordinaire":
             raise UnsupportedScenario("historique_de_pillage_hors_tranche")
         if (not _natural(world.plunder_count) or not world.plunder_count
-                or not _natural(world.plunder_countdown) or world.plunder_countdown > 4):
+                or not _natural(world.plunder_countdown) or world.plunder_countdown > PLUNDER_RECOVERY):
             raise InvalidTurn("historique_de_pillage_invalide")
     if isinstance(world, NamedWorld):
         if world.kind != "ordinaire":

@@ -3,7 +3,7 @@
 from dataclasses import dataclass, fields as dataclass_fields
 from typing import Optional, Union
 
-from nebula.regles.world_phase import valid_world_name
+from nebula.regles.world_phase import PLUNDER_RECOVERY, valid_world_name
 
 
 @dataclass(frozen=True)
@@ -314,7 +314,7 @@ class PlunderedWorldIntel(WorldIntel):
     def __post_init__(self):
         if (type(self.seen_turn) is not int or self.seen_turn < 0 or self.details is None
                 or type(self.plunder_count) is not int or self.plunder_count < 1
-                or type(self.plunder_countdown) is not int or not 0 <= self.plunder_countdown <= 4):
+                or type(self.plunder_countdown) is not int or not 0 <= self.plunder_countdown <= PLUNDER_RECOVERY):
             raise ValueError("pillage_de_monde_non_observe")
 
 

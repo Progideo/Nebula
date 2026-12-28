@@ -2,7 +2,7 @@
 
 **Révision 1.0 · acceptée le 6 décembre 2026.** Ce document fixe le socle du jeu et les choix de la refonte web. Il ne décrit ni du code existant ni des tests exécutés. Voir le [registre des décisions](../decisions/README.md).
 
-> **Les décisions plus récentes l'emportent sur ce document**, en premier NBL-D436 : le code source d'origine fait foi.
+> **Ce document n'est plus à jour.** Il garde les sources et les choix de départ. Ce qui se joue aujourd'hui est dans [les règles en vigueur](README.md).
 
 ## 1. Sources et périmètre
 

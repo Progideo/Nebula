@@ -2,8 +2,8 @@
 
 ## Avant de coder
 
-1. Lire la règle dans [la référence](../regles/reference-jeu-2002.md), puis les [décisions du thème](../decisions/README.md). Une décision plus récente
-   l’emporte sur la référence. Le code source du jeu d’origine départage les cas douteux (NBL-D436).
+1. Lire la règle dans [les règles en vigueur](../regles/README.md), puis les [décisions du thème](../decisions/README.md) pour savoir pourquoi.
+   La décision la plus récente l’emporte. Le code source du jeu d’origine départage les cas douteux (NBL-D436).
 2. Écrire un exemple chiffré : l’état de départ, les ordres, le résultat attendu.
 
 ## Où intervenir
@@ -11,17 +11,22 @@
 | Changement | Fichiers de `src/nebula/` |
 | --- | --- |
 | Effet d’un ordre pendant le tour | `regles/resolution.py` (l’ordre des phases), puis le fichier de la phase dans `regles/phases/` |
-| Barème ou formule | Un petit module par sujet : `regles/world_phase.py` (pillage), `regles/population.py`, `regles/mining.py`, `regles/industry.py`, `regles/research.py`, `regles/meva.py`, `regles/duel.py`, `regles/destruction_scores.py`, `regles/treasure_scores.py` |
-| Refus d’un ordre avant l’envoi | `partie/order_review/` (d’après son rapport), `partie/deposit_guard.py` (d’après sa fiche) |
+| Barème ou formule | Un petit module par sujet : `regles/world_phase.py` (pillage), `regles/population.py`, `regles/mining.py` et `regles/phases/upkeep.py` (extraction), `regles/industry.py`, `regles/research.py`, `regles/meva.py`, `regles/duel.py`, `regles/destruction_scores.py`, `regles/treasure_scores.py` |
+| Refus d’un ordre avant l’envoi | `partie/order_review/` (d’après son rapport), `partie/deposit_guard.py` et `partie/cargo_guard.py` (d’après sa fiche) ; `partie/deposit_review.py` les réunit |
 | Ce qu’un joueur voit de l’effet | `partie/projection.py` |
 | Texte du compte rendu | `partie/turn_account.py`, `ecrans/account_html.py` |
 | Formulaire d’un ordre | `partie/order_choices.py`, `ecrans/world_panel.py`, `ecrans/draft_html.py` ; son libellé : `ecrans/order_labels.py` ; son aide : `ecrans/order_help.py` |
 | Message d’un refus ou d’une condition | `ecrans/diagnostic_texts.py` |
 | Couleurs, tailles, disposition des pages | `ecrans/charte/`, un fichier par sujet |
-| Création des parties | `creation/launch.py`, `creation/archive_galaxy.py` |
+| Relire et envoyer ses ordres | `ecrans/board_pages.py` (`send_page`) ; le bouton de l’en-tête : `ecrans/board_header.py`. Le style `.principal` est commun à tous les boutons principaux |
+| Création des parties | `creation/launch.py`, puis `archive_galaxy.py` (univers), `start_setup.py` et `start_cruel.py` (départs), `start_balance.py`, `treasure_setup.py` |
 
-Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique,
-et d’un cas dans `action_supported`, qui dit dans quelles parties il existe.
+Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique
+(et dans `DIPLOMATIC_ACTIONS` s’il n’existe pas en CRUEL), puis d’un contrôle du moteur (`regles/order_shape.py`, `CHECKS` dans `regles/control.py`), d’un contrôle à l’envoi
+(`partie/order_review/`), d’un libellé, d’une aide, et de `regles/order_fit.py` s’il dépense quelque chose.
+
+**Les parties commencées.** Il n’existe pas de variante pour elles : une règle modifiée vaut pour leur prochain tour. Les tours déjà joués ne sont jamais
+recalculés. Le signaler au propriétaire avant la mise en ligne, car des joueurs ont pu compter sur l’ancienne règle.
 
 Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, appliqué par `regles/phases/conquest.py` et fixé par NBL-D459.
 
@@ -35,6 +40,8 @@ Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, app
    PYTHONHASHSEED=0 PYTHONPATH=src python3 -m tests.aides.parties_entieres_mesure 11 20
    ```
 
+   Ajouter `--cruel` pour jouer des parties CRUEL.
+
 4. Les parties témoins (`tests/aides/parties_temoins.py`) signalent chaque tour dont le résultat a changé. Si c’est voulu, les mettre à jour :
 
    ```sh
@@ -46,4 +53,7 @@ Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, app
 
 ## Terminer
 
-Consigner le choix dans la page du thème s’il interprète une règle, puis mettre à jour la page « Aide » (`ecrans/help.py`) si le joueur doit le savoir.
+1. Mettre à jour la page de [docs/regles/](../regles/README.md) qui décrit la règle, et l’aide du joueur : la page « Aide » (`ecrans/help.py`) et le texte
+   sous chaque ordre (`ecrans/order_help.py`). `tests/regles/test_pages_de_regles.py` ne compare au moteur que certains tableaux : relire les phrases.
+2. Consigner le choix dans la page de décisions du thème s’il interprète une règle.
+3. Retirer l’ancien comportement : code, essais, textes.

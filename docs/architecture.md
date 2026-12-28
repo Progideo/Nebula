@@ -25,6 +25,7 @@ Un courriel interrompu en plein envoi n’est pas refait : mieux vaut en perdre 
 
 Tout le code est dans `src/nebula/`, un dossier par domaine. Un dossier n’importe que lui-même et ceux qui sont **au-dessus de lui** dans
 ce tableau ; `outils/controle_lisibilite.py` le vérifie. Les tests sont rangés dans les mêmes dossiers, sous `tests/`.
+Leurs aides, parties tirées au sort et situations de départ, sont dans `tests/aides/`. Ce que calcule `regles/` est décrit dans [les règles en vigueur](regles/README.md).
 
 | Dossier | Rôle | Modules à lire d’abord |
 | --- | --- | --- |

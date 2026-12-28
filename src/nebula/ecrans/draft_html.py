@@ -157,8 +157,8 @@ def _mp_loading(view, choice):
 
 
 def _population_unloading(view, choice):
-    yield (f"Phase 5 · {_where(choice)}, avant tout déplacement. Les populations déchargées comptent comme des "
-           "émigrés : au plus 10 au-delà de la limite. Laissez vide pour tout décharger.")
+    yield (f"Phase 5 · {_where(choice)}, avant tout déplacement. Le déchargement s’arrête à 10 au-delà de la "
+           "limite de population, émigrés du tour compris. Laissez vide pour tout décharger.")
     if choice.vacant_world:
         yield ("Le monde est pris s’il est encore sans population à cette phase et si vous y amenez le plus de "
                "populations ce tour ; à égalité, il reste neutre.")
@@ -180,8 +180,9 @@ def _robot_unloading(view, choice):
 
 def _population_loading(view, choice):
     where = "Depuis le monde d’un autre joueur" if choice.conditional_loading else "Depuis votre propre monde"
-    yield (f"Phase 13 · {where}, après les matières premières : chaque VC porte 1, chaque VT autant que votre niveau "
-           "CAR. Un monde vidé devient neutre. Laissez vide pour charger le plus possible.")
+    yield (f"Phase 13 · {where}, dans la place restante : les ordres de chargement se servent dans l’ordre de "
+           "saisie. Chaque VC porte 1, chaque VT autant que votre niveau CAR. Un monde vidé devient neutre. Laissez "
+           "vide pour charger le plus possible.")
     if choice.conditional_loading:
         yield ("L’ordre dépend de la déclaration de chargeur de populations du propriétaire, en vigueur à cette phase. "
                "Plusieurs flottes se servent l’une après l’autre, dans l’ordre de saisie.")

@@ -51,7 +51,7 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 
 | Mot | Sens | Dans le code |
 | --- | --- | --- |
-| Poids | Rang d’une phase du tour, de 1 à 17. Le [déroulement complet](regles/reference-jeu-2002.md) est dans la référence ; les combats sont au poids 14 | `Rule.phase` |
+| Poids | Rang d’une phase du tour, de 1 à 17. Le [tableau des phases](regles/deroulement.md#les-phases-du-tour) les donne tous ; les combats sont au poids 14 | `Rule.phase` |
 | Mise au point | Fin du tour : naissances, extraction, points | dernière phase |
 | Dépôt | Envoi des ordres au serveur | `submit` |
 | Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |

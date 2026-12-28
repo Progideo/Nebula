@@ -14,22 +14,25 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 ## Écrire pour une personne
 
 - Une fonction fait une chose et tient sur un écran : 50 lignes visées, 100 au plus, cinq paramètres au plus.
-- Un fichier porte un sujet : 500 lignes au plus. Des fichiers plus anciens dépassent et sont en cours de découpage : ne pas les allonger (`outils/ecarts_toleres.json`).
+- Un fichier porte un sujet : 500 lignes au plus. Quelques fichiers de tests dépassent encore : ne pas les allonger. Les fonctions encore trop longues sont listées dans `outils/ecarts_toleres.json`.
 - Le code est rangé par domaine (`docs/architecture.md`). Un dossier n'importe que ceux qui le précèdent, et aucun import n'est circulaire.
 - Préférer le code simple et direct. Pas d'option « au cas où », pas de dépendance sans besoin.
 - Un nom dit ce que fait la chose, avec les mots du lexique. Jamais un numéro de lot, de tâche ou de version dans un nom.
 - Un commentaire explique pourquoi : la règle du jeu (chapitre et page), une contrainte ou un piège. Il se comprend sans ouvrir un autre fichier.
   Le numéro de décision vient après l'explication, jamais à sa place.
-- Ne pas raconter l'histoire du code : Git la garde.
+- Ne pas raconter l'histoire du code (« avant », « désormais », « depuis le lot… ») : Git la garde.
+- Un fichier d'essai porte le nom de la règle qu'il vérifie et commence par une phrase qui le dit. Une situation de départ partagée va dans `tests/aides/`.
 
 ## Remplacer, ne pas empiler
 
 - Chercher l'existant avant d'ajouter une fonction, un fichier ou une page.
-- Quand un comportement change, supprimer l'ancien dans le même lot : code, tests et documentation. Garder l'ancien demande l'accord du propriétaire.
-- Une partie commencée garde ses règles et reste lisible : prévoir et tester la reprise.
+- Quand un comportement change, supprimer l'ancien dans le même lot : code, essais, aides d'essai et documentation. Pas de variante pour garder l'ancien ; il n'existe que deux jeux de règles, `complet/1` et `cruel/1`. En ajouter un demande l'accord du propriétaire.
+- Une partie commencée reste lisible : tester la reprise quand le format enregistré change. Une règle modifiée vaut pour son prochain tour ; ses tours joués ne sont jamais recalculés. Le dire au propriétaire.
 
 ## Règles du jeu
 
+- Les règles en vigueur sont dans [docs/regles/](docs/regles/README.md). Une règle qui change met à jour sa page et l'aide du joueur (`ecrans/help.py`, `ecrans/order_help.py`) dans le même lot.
+- Une question que ces pages et le code laissent ouverte se tranche dans cet ordre : la décision la plus récente, le programme d'origine (NBL-D436), le règlement de 2002.
 - Relier chaque règle à sa source, à son interprétation et à un test. Distinguer règle attestée, variante et choix du projet.
 - Le moteur ne connaît ni les écrans, ni le stockage, ni l'horloge. Même entrée et même graine : même résultat.
 - Trois calculs restent séparés : contrôler la saisie, simuler avec ce que le joueur sait, résoudre le tour officiel.
@@ -52,6 +55,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 
 ## Travailler par lots
 
+- Un lot, un sujet, une pull request. Un rangement ne change aucun comportement ; un changement de règle ne range rien.
 - Fixer le résultat attendu et la façon de le vérifier avant de coder. Couvrir le nouveau comportement par un test dans le même lot.
 - Tester aussi les échéances, les absences et les pannes quand le lot y touche.
 
@@ -63,6 +67,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 
 ## Avant de terminer un lot
 
-- Relire en se demandant : un nouveau développeur comprendrait-il, sans aide ?
+- Relire en se demandant : un nouveau développeur comprendrait-il, sans aide ? Faire relire un lot important par quelqu'un qui ne l'a pas écrit.
+- Lancer toute la suite et le contrôle de lisibilité.
 - Ne pas relever un seuil ni ajouter une exception pour passer un contrôle.
 - Dire ce qui a été vérifié, et ce qui ne l'a pas été. Ne jamais déclarer réussi un test qui n'a pas tourné.

@@ -15,7 +15,7 @@ from ..piracy_turn import plan_piracy
 from ..state import MiningWorld, retyped_world
 from ..treasure_inventory import TreasureLocation
 from ..world_gifts import apply_world_gifts
-from ..world_phase import WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points
+from ..world_phase import PLUNDER_RECOVERY, WorldAtWeight16, ordinary_plunder_loss, pirate_plunder_points
 from .cargo import trim_cargo
 from .mines import follow_mines, remove_mine_possession, with_owner
 
@@ -152,7 +152,7 @@ def plunder_refusal(turn, order):
     opening = {before.id: before.owner for before in turn.state.worlds}
     facts = WorldAtWeight16(opening[world.id], world.owner)
     # L'ancien propriétaire peut piller s'il est déclaré pilleur, quelle que soit sa classe (NBL-D453).
-    allowed = {"is_pirate": True, "effective_pi": frozenset(turn.plunderers)}
+    allowed = {"effective_pi": frozenset(turn.plunderers)}
     if not facts.may_plunder(order.player, **allowed):
         return "pillage_monde_non_possede"
     countdown = getattr(world, "plunder_countdown", 0)
@@ -172,7 +172,7 @@ def plunder(turn, order) -> None:
             turn.converts[world.id] = (faith, converted)
     count = getattr(world, "plunder_count", 0) + 1
     turn.worlds[world.id] = retyped_world(world, plundered=True, population=world.population - lost,
-                                          plunder_countdown=4, plunder_count=count)
+                                          plunder_countdown=PLUNDER_RECOVERY, plunder_count=count)
     turn.plundered.add(world.id)
     # Les autres classes perdent la moitié de ce que gagne un Pirate (NBL-D459).
     points = pirate_plunder_points(count)

@@ -5,6 +5,7 @@ from types import MappingProxyType
 from .errors import InvalidTurn, UnsupportedScenario
 from .order_shape import _natural
 from .state import ConvertCargo, Converts, PopulationCargo, RobotCargo
+from .world_phase import PLUNDER_RECOVERY
 
 ANY_OWNED = "tout_monde_possede"
 
@@ -36,7 +37,7 @@ def check_converts(converts, players, worlds, *, released=frozenset()) -> dict[s
 
 
 def may_wait_for_capture(world, released) -> bool:
-    just_plundered = getattr(world, "plunder_countdown", 0) == 4
+    just_plundered = getattr(world, "plunder_countdown", 0) == PLUNDER_RECOVERY
     given = world.owner is not None and (released is ANY_OWNED or world.id in released)
     return just_plundered or given
 

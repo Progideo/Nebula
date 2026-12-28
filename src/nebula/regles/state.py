@@ -87,7 +87,10 @@ class NamedWorld(World):
 
 @dataclass(frozen=True)
 class PlunderedWorld(World):
-    """Historique du monde, distinct de l'ancienneté d'un propriétaire."""
+    """Historique du monde, distinct de l'ancienneté d'un propriétaire.
+
+    Tant que `plunder_countdown` dépasse 1, le monde n'extrait rien et ne peut pas être pillé de nouveau.
+    """
 
     plunder_count: int = 0
     plunder_countdown: int = 0

@@ -77,7 +77,7 @@ def check_robot_load(lot, order, fleet):
     elif not robotized(details):
         yield refuse("aucun_robot_sur_monde_humain", order)
     else:
-        yield warn("robots_apres_les_mp_et_les_non_convertis_au_poids_13", order)
+        yield warn("robots_dans_la_place_restante_au_poids_13", order)
         yield warn("chargement_peut_vider_le_monde", order)
         if details.owner != lot.view.player:
             yield warn("autorisation_chargement_populations_a_verifier", order)
