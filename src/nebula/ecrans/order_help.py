@@ -37,7 +37,8 @@ HELP = {
     ),
     Action.DECLARE_JIHAD: (
         "Phase 1 · Actif aussitôt, il remplace le Jihad précédent. Seul un joueur déjà rencontré peut être visé ; "
-        "votre classe et le délai entre deux changements sont vérifiés au dépôt.",
+        "votre classe et le délai entre deux changements sont vérifiés au dépôt. "
+        "Votre compte rendu et la fiche d’un monde signalent les mondes vus ce tour que la cible a corrompus.",
     ),
     Action.PROBE_VC: (
         "Phase 2 · Consomme un VC. Aucun déplacement ni nouvelle rencontre.",

@@ -170,7 +170,9 @@ def _topics(role, cruel: bool, diplomacy: bool) -> tuple[tuple[str, str, str], .
          '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
          + ("" if not diplomacy else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
          '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
-         '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if not diplomacy else ", sauf s’il vous a déclaré allié.</li>") +
+         '<li>Traverser un monde expose à une <strong>embuscade</strong>, de force doublée. '
+         'Les flottes en guerre des autres joueurs y tirent, et aussi les VI et les VP du monde, même neutre. '
+         + ("Un joueur qui vous a déclaré allié ne tire pas.</li>" if diplomacy else "Aucune alliance n’est possible.</li>") +
          '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul>')),
         ("echanger", "Échanger", "" if not diplomacy else topic("Échanger avec les autres", '<ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
          '<li>Sur la fiche d’un monde, « Envoyer la fiche » lui transmet ce que votre rapport en dit. Il peut l’ajouter à sa carte ; il ne peut ni la modifier, ni la renvoyer.</li>'

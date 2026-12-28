@@ -7,7 +7,7 @@
 - L’univers est tiré au hasard, à raison de 21 mondes par joueur (de 16 à 30, au choix, dans une partie privée). Ses bords se rejoignent. Un monde a de 1 à 8 liaisons ; certains sont des trous noirs.
 - Chacun part avec cinq flottes vides, en guerre, et un monde : 50 populations pour 100 places, 30 industries, 30 MP, 2 de capacité minière, 1 VI et 1 VP.
   Le Robotron a 40 robots au lieu des 50 populations ; celles du Missionnaire sont toutes converties.
-- Le dernier tour est la moyenne des vœux des inscrits (de 10 à 40), arrondie au plus proche, la demie au nombre pair (NBL-D466). Il reste secret jusqu’à la fin.
+- Le dernier tour est la moyenne des vœux des inscrits (de 10 à 40), arrondie au plus proche, la demie au nombre pair (NBL-D466). Un absent n’y compte pas (NBL-D512). Il reste secret jusqu’à la fin.
 - Le plus grand score au dernier tour gagne. À égalité, les joueurs sont ex æquo.
 
 Fichiers : `creation/launch.py`, `creation/archive_galaxy.py`, `site/departures.py`.

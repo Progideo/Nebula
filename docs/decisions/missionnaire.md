@@ -710,12 +710,6 @@ pas de premier propriétaire à la mise au point ; le preneur suivant le
 deviendra (`settle_counters`). Recommandation retenue selon la consigne du
 propriétaire du projet du 12 décembre 2026.
 
-Le champ `jihad` des rapports (`PlayerReport`, `PublishedReport`) suit leurs
-champs historiques et précède, par héritage, l’inventaire propre des rapports à
-trésors (`own_treasures`, `museum_worlds`) : Python 3.9 n’a pas `kw_only`.
-Ces champs se passent par mot-clé ; un inventaire passé par position tombe dans
-`jihad` et le rapport est refusé (`jihad_publie_invalide`,
-`jihad_publie_hors_profil`), aucun profil à trésors n’ayant de Jihad.
 Voir [le Missionnaire](../archives/missionnaire.md#m7--profil-missionnaire-jihad1).
 
 ## NBL-D130 — Lot C5 : nouveau profil `missionnaire-cargaison/1` (acceptée le 14 décembre 2026)
@@ -1001,3 +995,12 @@ le poids 14 (§ VIII.1 p. 47).
   (NBL-D334).
 - **Pas repris** : un monde neutre dont les convertis arrivés égalent par hasard la population d'avant leur arrivée passe aussitôt à leur Foi dans l'original. C'est jugé comme un défaut du programme.
 - **Tests** : `tests/regles/test_regles_code_source.py` (`FaithTests`).
+
+## NBL-D511 — Le Missionnaire voit les mondes corrompus (acceptée le 28 décembre 2026)
+
+- **Contexte** : NBL-D65 prévoit que le Missionnaire en Jihad voie les mondes corrompus par sa cible ; son compte rendu ne les donnait pas.
+- **Décision** : son rapport porte sa cible, le tour de la déclaration, celui où il peut en changer, et les mondes décrits ce tour que la cible a
+  corrompus. Le compte rendu les liste ; la fiche du monde le dit aussi. La simulation en tient compte.
+- **Raison** : R02 § VI.4.1 p. 29, « indiqué clairement dans le CR du joueur juste en-dessous du nom du monde ».
+- **Conséquence** : personne d'autre ne l'apprend. Les rapports déjà publiés ne changent pas ; le prochain tour joué porte l'indication.
+- **Tests** : `tests/regles/test_missionnaire_jihad.py` (`PublicationTests`), `tests/partie/test_simulation_et_relecture.py`.

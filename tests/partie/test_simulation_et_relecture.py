@@ -20,6 +20,8 @@ from nebula.partie.known_fleets import DetailedFleet, TotalFleet
 from nebula.partie.known_treasures import project_own_treasures, treasure_piece
 from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
 from nebula.partie.own_fiche import own_fiche
+from nebula.partie.player_report import JihadIntel
+from nebula.regles.jihad_turn import Jihad
 from nebula.regles.orders import Action, Order, RouteOrder
 from nebula.regles.state import World
 from nebula.regles.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
@@ -131,6 +133,18 @@ class ForecastTests(PlayedGame):
                 hidden += 1
         self.assertGreater(scored, 20)
         self.assertGreater(hidden, 0)
+
+    def test_un_monde_corrompu_le_reste_dans_la_simulation(self):
+        """Le rapport dit au Missionnaire quels mondes sa cible a corrompus : le tour simulé ne l'oublie pas (NBL-D511)."""
+        turn, player, report, profile, fiche, _, real = next(
+            case for case in self.cases() if case[4].player.role == "missionnaire" and case[0] > 1)
+        target = next(p.id for p in real.players if p.id != player)
+        own = next(w.id for w in report.knowledge.worlds if w.details is not None and w.details.owner == player)
+        fiche = replace(fiche, jihad=Jihad(player, target, 1))
+        for corrupted in ((), (own,)):
+            told = replace(report, jihad=JihadIntel(target, 1, 6, corrupted))
+            found = forecast(told, profile, fiche, (), {}).report.jihad
+            self.assertEqual((found.target, own in found.corrupted), (target, bool(corrupted)))
 
     def test_ordres_de_tresor(self):
         """Charger puis décharger ; vers un autre joueur, seulement si sa classe est notée."""

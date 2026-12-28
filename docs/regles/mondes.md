@@ -14,6 +14,8 @@ industries bloquées. Le compte se fait à la fin du tour précédent : c’est 
 | Une industrie | 5 UP ; 4 pour l’Empereur |
 | Une industrie faite de VI (poids 7) | 6 VI ; 5 pour le Missionnaire, 4 pour l’Empereur ; aucune UP |
 
+Un robot construit arrive au poids 5 : il ne se transforme pas en VC, VI ou VP et n’émigre pas le même tour (NBL-D443).
+
 Chaque UP consomme une MP. Un monde peut construire des VC et des VT pour toute flotte en orbite, même neutre ou celle d’un autre joueur (NBL-D384).
 
 **Blocage.** Les VC en guerre bloquent des industries, ceux du neutre compris, sauf ceux d’un joueur qui a déclaré le propriétaire allié. Chaque VC au-delà de la défense en bloque une. La

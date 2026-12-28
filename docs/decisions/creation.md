@@ -164,3 +164,12 @@ est une convention du projet.
 - **Arbitre** : sans diplomatie, un joueur peut lui écrire le premier, puisqu'il n'a personne d'autre à qui écrire. Sans arbitre, l'écran n'est pas proposé. « Mes parties » compte les messages que l'arbitre n'a pas lus ; aucun courriel ne lui est envoyé. Complète NBL-D500.
 - **Code** : `variants` du profil porte l'écart à l'usage (`sans-diplomatie` ou `avec-diplomatie`) ; les profils d'avant ne changent pas. En ligne de commande : `--diplomatie oui` ou `non`.
 - **Tests** : `tests/site/test_diplomatie_au_choix.py`.
+
+## NBL-D512 — Durée d'une partie avec des absents (acceptée le 28 décembre 2026)
+
+- **Contexte** : NBL-D466 arrondit la moyenne des vœux, la demie au nombre pair. Le vœu prêté aux absents arrondissait déjà cette moyenne, la demie
+  vers le haut : la partie pouvait durer un tour de trop.
+- **Décision** : les deux arrondis suivent la même règle, et tombent donc sur le même tour.
+- **Exemple** : trois vœux de 20, trois de 21 et un absent. La moyenne est 20,5 : la partie dure 20 tours, et non 21.
+- **Conséquence** : une partie déjà lancée garde sa durée.
+- **Test** : `tests/site/test_lobby.py` (`test_dernier_tour_sans_effet_des_absents`).
