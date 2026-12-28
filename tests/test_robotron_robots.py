@@ -8,23 +8,20 @@ les robots), § VI.5 p. 31 (20 points par tour par monde robotisé possédé), �
 NBL-D72 à NBL-D76. Base `robotron-combat/1` (NBL-D67 à NBL-D71).
 """
 
-from collections import Counter
-from dataclasses import asdict, fields, replace
+from dataclasses import asdict, replace
 from datetime import timedelta
-import random
 import unittest
 
 import nebula.coloniser as engine
 from nebula import _checkpoint
-from nebula._combat_guard import combat_guard
 from nebula._report_html import _MOTIVES, _report
 from nebula.coloniser import (
-    ROBOTRON_COMBAT_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, Fleet, FrozenOrders, InvalidTurn, MiningWorld,
-    Order, Profile, Snapshot, UnsupportedScenario, World, action_supported, resolve_turn,
+    ROBOTRON_COMBAT_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, InvalidTurn, MiningWorld,
+    Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
     world_plunder_supported,
 )
 from nebula.knowledge import (
-    RobotIndustryWorldDetails, RobotWorldDetails, WorldDetails, project_report, robotized, robots_report_matches,
+    RobotIndustryWorldDetails, RobotWorldDetails, project_report, robotized, robots_report_matches,
 )
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode, TurnFlowError

@@ -1219,7 +1219,6 @@ def oracle_points(state, result):
         r = records.get(site)
         return r is not None and (r.first_owner == aim or dict(r.possession).get(aim, 0) >= CORRUPTION_TURNS)
 
-    emptied = {e.subject for e in result.events if e.kind == "monde_vide_apres_tir"}
     found = []  # (auteur, nature, victime, monde, nombre)
     grouped, shooters, step = {}, defaultdict(list), None
     for e in result.events:

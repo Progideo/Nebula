@@ -20,7 +20,7 @@ from ._jihad_turn import (
     is_corrupted, jihad_awards, jihad_conflicts, jihad_targets, settle_counters,
 )
 from ._combat_turn import (
-    IDLE_SHOOTER, CombatOutsideSlice, attack_power, firing_orders, jihad_bonus, resolve_combat_shots,
+    IDLE_SHOOTER, CombatOutsideSlice, attack_power, jihad_bonus, resolve_combat_shots,
     split_grouped_loss, split_mixed_loss, valid_combat_levels, with_neutral,
 )
 from ._industry_turn import INDUSTRY_ROLES, industry_cost
@@ -4720,7 +4720,7 @@ def _landing_room(world, incoming, robotized=frozenset()) -> int:
 
 
 def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outcome, events, grants=None, *,
-                        capture=False, mines=False) -> set:
+                        capture=False, mines=False) -> None:
     """Lot C1, poids 5 : « F_f D (x) N », compté comme une émigration (NBL-D110).
 
     Lot C3 : aussi sur le monde d'un joueur qui a déclaré l'auteur déchargeur (« DP : j »), où les non-convertis
@@ -4729,9 +4729,8 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
     Lot C4 (`capture`, NBL-D125, NBL-D126) : aussi sur un monde neutre sans population au poids 5, lue avant
     toute arrivée de ce poids (émigrations et déchargements sont simultanés) ; les non-convertis rejoignent les
     arrivées et la résolution de l'émigration attribue le monde. Un monde neutre peuplé : refus motivé
-    `dechargement_sur_monde_neutre_peuple`. Rend les mondes où des non-convertis ont été déchargés.
+    `dechargement_sur_monde_neutre_peuple`.
     """
-    landed = set()
     for o in orders:
         if o.action is not Action.UNLOAD_POPULATION:
             continue
@@ -4770,10 +4769,8 @@ def _unload_populations(orders, worlds, fleets, cargo, robotized, incoming, outc
         # § VIII.1 p. 46 : « Les populations et robots déchargés par les flottes sont comptées comme des
         # populations émigrées » ; même limite d'arrivée (§ IV.6 p. 21, plafond + 10).
         incoming[world.id][o.player] += amount
-        landed.add(world.id)
         outcome(o)
         events.append(Event("5", "dechargement_populations", fleet.id, o.player, world.id, amount))
-    return landed
 
 
 def _load_populations(orders, worlds, fleets, players, cargo, owners, robotized, outcome, events, *,
@@ -5837,9 +5834,9 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
         _unload_missionary_cargo(orders, worlds, fleets, population_cargo, aboard, incoming, arriving, outcome, events)
     elif cargo_enabled:
         capture_enabled = population_capture_supported(state.profile)
-        landed = _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
-                                     frozenset(population_grants[1]) if rights_enabled else None,
-                                     capture=capture_enabled)
+        _unload_populations(orders, worlds, fleets, population_cargo, robotized, incoming, outcome, events,
+                            frozenset(population_grants[1]) if rights_enabled else None,
+                            capture=capture_enabled)
         if robot_enabled:
             # Lot R8 (NBL-D138) : robots déchargés, comptés comme des robots émigrés de l'auteur.
             _unload_robots(orders, worlds, fleets, robot_cargo, robots_in, robot_sender, robot_landings, outcome,

@@ -14,7 +14,7 @@ from nebula import _checkpoint
 from nebula._draft_html import render_draft
 from nebula._report_html import _world_details, meva_indicator
 from nebula.coloniser import (
-    EXPLORER_DISCOVERY_PROFILE, EXPLORER_MEVA_PROFILE, Action, CombatPlayer, Fleet, Order, Snapshot,
+    EXPLORER_DISCOVERY_PROFILE, EXPLORER_MEVA_PROFILE, Action, CombatPlayer, Fleet, Snapshot,
 )
 from nebula.drafts import DraftStore, choices, meva_places, world_of
 from nebula.durable import DurableGame

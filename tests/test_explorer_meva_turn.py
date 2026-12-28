@@ -275,7 +275,6 @@ class ExplorerMevaDurableTests(unittest.TestCase):
                 game.authorize(REFEREE, batch.reference, "Recette fictive")
                 game.resolve(1)
                 _, _, payload = game._read()
-                result = game._read()[0]._turn(1)
                 parsed = json.loads(payload)
                 self.assertEqual(parsed["turns"][0]["result"]["exploration"]["growth"], [[fleet.world, 1]])
                 game.publish(1)

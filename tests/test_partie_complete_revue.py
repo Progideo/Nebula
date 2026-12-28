@@ -49,15 +49,14 @@ from dataclasses import replace
 import random
 import unittest
 
-from nebula import _checkpoint, _complete_guard as G
+from nebula import _checkpoint
 from nebula import destruction_scores as B
 import nebula.turns as T
-from nebula._jihad_turn import WorldRecord
 from nebula.coloniser import (
     COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order, PopulationCargo, World, _check_snapshot,
 )
 from nebula.replay_verification import Divergence, TurnStatus, _verify_turn
-from nebula.knowledge import BlackHoleIntel, OwnPopulationFleet, OwnPosturedFleet, Review, WorldIntel, validate
+from nebula.knowledge import BlackHoleIntel, OwnPopulationFleet, Review, WorldIntel
 
 import partie_complete_mesure as M
 import robotron_mi_partie as rm
@@ -612,7 +611,6 @@ class PlunderReviewTests(unittest.TestCase):
 
     def test_reprise_refuse_un_monde_bombe_reste_pille(self):
         # Contrefaçon : le monde bombé garde son historique de pillage dans les cadres du résultat.
-        from nebula.coloniser import PlunderedWorld
         b = self.bench
         fleet, home = b.fleet(self.E), self.home(self.A)
         g = b.scene({fleet.id: (home.id, {"vc": 40, "peaceful": True})})
@@ -816,7 +814,6 @@ class PlunderReviewTests(unittest.TestCase):
 
     def test_reprise_refuse_des_convertis_epargnes_par_le_pillage(self):
         # Contrefaçon : le registre final garde les convertis que le prorata retire.
-        from nebula.coloniser import Converts
         b = self.bench
         home = replace(self.home(self.P), population=30, cap=60)
         g = self.game((home,), ((home.id, self.Mi, 15),))
@@ -970,7 +967,7 @@ class AnchorReviewTests(unittest.TestCase):
         # Sans aucun ordre : l'historique d'un monde pillé ne s'efface pas, son rang ne change pas, son délai baisse
         # de 1 au cadre final ; un monde jamais pillé ne reçoit pas d'historique.
         b = self.bench
-        home, other = self.pillaged(self.home(self.P), 3, 3), self.home(self.A)
+        home, _ = self.pillaged(self.home(self.P), 3, 3), self.home(self.A)
         ready = self.pillaged(self.home(self.E), 2, 0)
         real, verdict = b.cycle(b.scene({}, worlds=(home, ready)), {})
         self.assertIsNone(verdict(real))

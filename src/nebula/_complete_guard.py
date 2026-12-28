@@ -84,7 +84,7 @@ def complete_diagnostics(view, orders, *, own_role=None, own_car=None):
 
     Rend une liste de (gravité, code, ordres) ; `knowledge.validate` les convertit en diagnostics.
     """
-    from .knowledge import BlackHoleIntel, carried_converts, carried_population, carried_robots, robotized
+    from .knowledge import BlackHoleIntel, carried_converts, carried_population, carried_robots
     fleets = {f.id: f for f in view.own_fleets}
     worlds = {w.id: w for w in view.worlds}
 

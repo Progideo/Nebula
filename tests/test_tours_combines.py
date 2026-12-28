@@ -12,7 +12,6 @@ joueurs. La base résout désormais les deux classes les plus fréquentes :
 Chaque tour nouvellement résolu passe par le point de reprise.
 """
 
-from collections import Counter
 from dataclasses import replace
 import unittest
 

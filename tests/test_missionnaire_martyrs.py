@@ -36,11 +36,11 @@ from nebula.knowledge import TotalFleet, project_report
 from nebula.local_pilot import next_snapshot, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from test_missionnaire_conversion import (
-    MISSIONARY_CODES, Draws, converts, final, following, motives, open_game, players_as_empire, prior_view,
+    MISSIONARY_CODES, Draws, following, motives, open_game, players_as_empire, prior_view,
     refusal_code, seeded_draws, setup as m3_setup, war,
 )
 from test_missionnaire_deconversion import (
-    M5_CODES, PC, STATE as M5_STATE, cargo, deconversion_orders, deconversion_state, finish as m5_finish,
+    M5_CODES, PC, STATE as M5_STATE, deconversion_orders, deconversion_state, finish as m5_finish,
 )
 from test_missionnaire_emigration import M4_CODES
 from nebula.publication import PublishedReport

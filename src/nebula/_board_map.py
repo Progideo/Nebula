@@ -371,7 +371,7 @@ def render_map(scene: Scene, href: Callable[[str], str], spot: Optional[Callable
             continue
         wrapped |= {(one, other), (other, one)}
         for start, end in ((one, other), (other, one)):
-            (x, y), (gx, gy), (hx, hy) = places[start], grid[start], grid[end]
+            x, y = places[start]
             # Sans la taille du tore, deux mondes publiés reliés de loin se touchent par le bord : l'amorce part à l'opposé.
             short = [d if size or abs(d) < 2 or not {one, other} <= exact else -d
                      for d, size in zip(gap(grid[start], grid[end], sizes), sizes)]

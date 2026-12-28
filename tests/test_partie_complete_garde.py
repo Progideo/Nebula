@@ -12,7 +12,7 @@ import unittest
 
 from nebula import _complete_guard as G
 from nebula.coloniser import (
-    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order, RouteOrder, UnsupportedScenario,
+    COMPLETE_PROFILE, EXPLORER_MEVA_MINES_PROFILE, Action, Order,
 )
 from nebula.knowledge import (
     ConvertedWorldDetails, IndustryWorldDetails, OwnPopulationFleet, OwnPosturedFleet, WorldDetails, WorldIntel,

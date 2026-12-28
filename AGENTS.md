@@ -8,12 +8,13 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 
 - Tests : `PYTHONPATH=src python3 -m unittest discover -s tests`
 - Un seul fichier : `PYTHONPATH=src:tests python3 -m unittest test_board_web`
+- Lisibilité (demande `pip install ruff==0.17.8`) : `python3 outils/controle_lisibilite.py`
 - Partie fictive : `PYTHONPATH=src:tests python3 -u tests/browser/ecran_de_jeu_fixture.py`
 
 ## Écrire pour une personne
 
-- Une fonction fait une chose et tient sur un écran : 50 lignes visées.
-- Un fichier porte un sujet : 500 lignes au plus. Des fichiers plus anciens dépassent et sont en cours de découpage : ne pas les allonger.
+- Une fonction fait une chose et tient sur un écran : 50 lignes visées, 100 au plus, cinq paramètres au plus.
+- Un fichier porte un sujet : 500 lignes au plus. Des fichiers plus anciens dépassent et sont en cours de découpage : ne pas les allonger (`outils/ecarts_toleres.json`).
 - Préférer le code simple et direct. Pas d'option « au cas où », pas de dépendance sans besoin.
 - Un nom dit ce que fait la chose, avec les mots du lexique. Jamais un numéro de lot, de tâche ou de version dans un nom.
 - Un commentaire explique pourquoi : la règle du jeu (chapitre et page), une contrainte ou un piège. Il se comprend sans ouvrir un autre fichier.

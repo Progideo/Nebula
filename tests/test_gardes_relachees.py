@@ -9,7 +9,7 @@ from collections import Counter
 import unittest
 
 from nebula.coloniser import (
-    HIDDEN_BUDGET_REFUSAL, MINING_CONVENTIONS_PROFILE, ROBOTRON_COMBAT_PROFILE, Action, Order,
+    HIDDEN_BUDGET_REFUSAL, MINING_CONVENTIONS_PROFILE, Action, Order,
 )
 from nebula.knowledge import validate
 import gardes_mesure

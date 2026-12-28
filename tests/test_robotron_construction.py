@@ -17,8 +17,8 @@ import unittest
 import nebula.coloniser as engine
 from nebula import _checkpoint
 from nebula.coloniser import (
-    ROBOT_ACTIONS, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, InvalidTurn, MiningWorld, Order,
-    Profile, UnsupportedScenario, action_supported, resolve_turn,
+    ROBOT_ACTIONS, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, Order,
+    Profile, action_supported, resolve_turn,
 )
 from nebula.knowledge import preview, robotized
 from nebula.turns import TurnFlowError

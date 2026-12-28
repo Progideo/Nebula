@@ -20,7 +20,7 @@ from nebula.knowledge import Knowledge, OwnFleet, WorldIntel, project_report
 from nebula.local_pilot import next_snapshot
 from nebula.publication import PublishedReport
 from nebula.report_mentions import report_mentions
-from nebula.turns import GameTurns, Mode, TurnFlowError
+from nebula.turns import Mode, TurnFlowError
 from test_turns import H, TICK
 
 

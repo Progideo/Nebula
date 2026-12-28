@@ -13,7 +13,6 @@ les flottes vides sont capturées). NBL-D114 à NBL-D118.
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import timedelta
-import random
 import unittest
 
 import nebula.coloniser as engine
@@ -272,7 +271,6 @@ def check_turn(stats, state, result, app):
             f is None or f.cargo_mp + count > f.vc + f.vt * cars[f.owner])
     owners = {f.id: f.owner for f in result.final.fleets}
     roles = {p.id: p.role for p in state.players}
-    bombs = Counter(e.player for e in result.events if e.kind == "largage_bombe")
     bomb_humans = Counter()
     for e in result.events:
         if e.kind == "populations_tuees_par_bombe":

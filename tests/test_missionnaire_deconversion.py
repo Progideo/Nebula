@@ -30,7 +30,7 @@ from test_missionnaire_conversion import (
     motives, open_game, prior_view, refusal_code, report_worlds, seeded_draws, setup as m3_setup, war,
 )
 from test_missionnaire_emigration import (
-    EC, EN, EP, INDUSTRIAL, M4_CODES, deposit_game, emigration_orders, emigration_state,
+    EC, INDUSTRIAL, M4_CODES, deposit_game, emigration_orders, emigration_state,
 )
 from test_missionnaire_possession import DurableGame_reopen, dossier
 from test_turns import H, REFEREE, TICK

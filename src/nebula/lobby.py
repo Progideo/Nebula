@@ -287,12 +287,12 @@ class Lobby:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             count, forced, closing, shelved, thing) in db.execute(_GAME + where, values).fetchall():
+             joined, forced, closing, shelved, thing) in db.execute(_GAME + where, values).fetchall():
             waiting = private != _PRIVATE and state == State.OPEN
             if waiting:
                 days = rules.turn_days
                 low, high = (CRUEL_PLAYERS,) * 2 if private == _CRUEL else (rules.minimum, rules.maximum)
-            games.append(Game(number, label, private == _PRIVATE, State(state), _date(opened), days, low, high, worlds, count,
+            games.append(Game(number, label, private == _PRIVATE, State(state), _date(opened), days, low, high, worlds, joined,
                               rules.delay_days if waiting and private == _PUBLIC else None, turn, None if deadline is None else _date(deadline),
                               bool(forced), closing, shelved, bool(thing), private == _CRUEL))
         return games

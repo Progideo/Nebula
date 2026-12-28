@@ -10,7 +10,7 @@ seul (NBL-D70) ; le tour combiné levait `emigrations_robots_concurrentes_hors_t
 from dataclasses import replace
 import unittest
 
-from nebula.coloniser import Action, Event, Order, UnsupportedScenario
+from nebula.coloniser import Action, Order, UnsupportedScenario
 import test_robotron_cargaison as r8
 from test_missionnaire_conversion import war
 from test_tours_combines import restore_forged

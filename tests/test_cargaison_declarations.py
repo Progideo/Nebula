@@ -12,7 +12,6 @@ appartient pas, il faut que le propriétaire du monde vous ait déclaré chargeu
 from collections import Counter
 from dataclasses import asdict, replace
 from datetime import timedelta
-import random
 import unittest
 
 import nebula.coloniser as engine
@@ -23,7 +22,6 @@ from nebula.coloniser import (
 )
 from nebula.drafts import choices, published_recipients
 from nebula.knowledge import carried_population
-from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode, TurnFlowError
 import test_cargaison_populations as c1
 import test_robotron_combat as r2
