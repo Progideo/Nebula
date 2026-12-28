@@ -12,7 +12,7 @@ from nebula.partie.order_review.review import validate
 from nebula.partie.send_checks import reminders_of
 from nebula.regles.orders import Action, Order, Profile
 from .board_paths import world_order
-from .draft_html import _label
+from .order_labels import order_label
 
 LIMIT = 12
 
@@ -58,7 +58,7 @@ def suggest(view: Knowledge, profile: Profile, orders: tuple[Order, ...], *, for
         if len(found) >= LIMIT:
             return False
         order = Order("idee", view.player, action, subject, target, amount)
-        item = Suggestion(order, world, reason, _label(view, order) + (f" · Quantité {amount}" if amount else ""))
+        item = Suggestion(order, world, reason, order_label(view, order) + (f" · Quantité {amount}" if amount else ""))
         if world not in offers:
             offers[world] = choices(view, world, profile, foreign_fleets=foreign_fleets, recipients=recipients,
                                     own_role=own_role)

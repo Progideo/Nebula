@@ -1,6 +1,7 @@
 """Cadre commun des écrans : en-tête à menus et onglets sans script (NBL-D492)."""
 
 from html import escape
+from urllib.parse import urlencode
 
 from .board_icons import icon
 
@@ -75,3 +76,17 @@ def tabs(name: str, items, active: str, *, side: bool = False) -> str:
                     f'<label for="{name}-{key}">{escape(title)}{unread(*new) if new else ""}</label>' for key, title, _, *new in items)
     folds = "".join(f'<div class="volet">{item[2]}</div>' for item in items)
     return f'<div class="onglets generaux{" lateraux" if side else ""}">{marks}{folds}</div>'
+
+
+def hidden(name: str, value) -> str:
+    """Un champ que le formulaire renvoie sans le montrer."""
+    return f'<input type="hidden" name="{name}" value="{escape(str(value))}">'
+
+
+def plural(count: int, word: str) -> str:
+    return f"{count} {word}{'s' if count > 1 else ''}"
+
+
+def url(route: str, **values) -> str:
+    kept = {key: value for key, value in values.items() if value is not None}
+    return escape(f"{route}?{urlencode(kept)}" if kept else route)

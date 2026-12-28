@@ -12,13 +12,14 @@ from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_fleets import BombDetailedFleet, DetailedFleet, carries_bomb
 from nebula.partie.known_worlds import BlackHoleIntel, NamedWorldIntel
 from nebula.partie.publication import PublishedReport
-from .board_html import SHEET, header, map_section, map_tools, notice, plural
+from .board_header import header
 from .board_icons import icon
 from .board_map import Scene
 from .board_paths import dangers, world_order
-from .board_style import page
-from .draft_html import _hidden
-from .page_frame import action_link, chip
+from .map_frame import SHEET, map_section, map_tools
+from .notices import notice
+from .page_frame import action_link, chip, hidden, plural
+from .page_shell import page
 from .player_map import world_status
 from .report_html import foreign_fleet_text, own_fleet_text, world_facts
 
@@ -70,8 +71,8 @@ def share_form(desk, name: str, back: str) -> str:
     if not shared and (name not in desk.view.encounters or desk.archive is not None or desk.cruel):
         return ""
     text = f"Ne plus montrer ma carte à {escape(name)}" if shared else f"Montrer ma carte à {escape(name)}"
-    return (f'<form method="post" action="{desk.base}/equipe/partager">{_hidden("jeton", desk.ticket("equipe"))}{_hidden("joueur", name)}'
-            f'{_hidden("operation", "arreter" if shared else "montrer")}{_hidden("retour", back)}<button class="action">{icon("carte")}{text}</button></form>')
+    return (f'<form method="post" action="{desk.base}/equipe/partager">{hidden("jeton", desk.ticket("equipe"))}{hidden("joueur", name)}'
+            f'{hidden("operation", "arreter" if shared else "montrer")}{hidden("retour", back)}<button class="action">{icon("carte")}{text}</button></form>')
 
 
 def _choices(desk, mates: tuple[str, ...]) -> str:

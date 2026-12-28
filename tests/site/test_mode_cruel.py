@@ -18,7 +18,7 @@ from nebula.regles.orders import (
 )
 from nebula.site.game_folder import _ACCESS, _GAME
 from nebula.site.game_source import GameSource
-from nebula.site.lobby import State
+from nebula.site.lobby_records import State
 from nebula.site.site import Site
 from tests.site import test_lobby
 

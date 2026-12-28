@@ -16,7 +16,8 @@ from nebula.partie.durable_conversations import DurableConversations
 from nebula.partie.send_checks import Reminder
 from nebula.site.game_folder import _ACCESS
 from nebula.site.game_source import GameSource
-from nebula.site.lobby import Lobby, LobbyError, Rules, State
+from nebula.site.lobby import Lobby
+from nebula.site.lobby_records import LobbyError, Rules, State
 from nebula.site.site import Site
 from tests.ecrans import test_board_web
 from tests.site import test_lobby

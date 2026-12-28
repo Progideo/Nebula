@@ -29,8 +29,10 @@ from .game_folder import (
     _ACCESS, _GAME, RETRY_EVERY, Settings, _now, advance, arbiter_app, game_app, run_clock, with_health, write_game,
 )
 from .game_source import GameSource
-from .lobby import ERASED, Game, Lobby, State
-from .lobby_web import LobbyPages, openings
+from .lobby import Lobby
+from .lobby_frame import openings
+from .lobby_records import ERASED, Game, State
+from .lobby_web import LobbyPages
 
 _LOG = logging.getLogger("nebula")
 _SITE, _GAMES = "site.json", "parties"

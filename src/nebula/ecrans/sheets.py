@@ -11,10 +11,9 @@ from html import escape
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_worlds import BlackHoleIntel, NamedWorldIntel
 from nebula.partie.publication import PublishedReport
-from .board_html import plural
 from .board_paths import world_order
 from .deposit_html import _time
-from .draft_html import _hidden
+from .page_frame import hidden, plural
 from .player_map import world_status
 from .report_html import bombed_mark, foreign_fleet_text, world_facts
 from .team import _shown
@@ -95,8 +94,8 @@ def _title(world) -> str:
 
 
 def _keep_form(desk, sheet: Sheet) -> str:
-    return (f'<form method="post" action="{desk.base}/messages/fiche">{_hidden("jeton", desk.ticket("fiche"))}{_hidden("fiche", sheet.id)}'
-            f'{_hidden("operation", "retirer" if sheet.kept else "ajouter")}'
+    return (f'<form method="post" action="{desk.base}/messages/fiche">{hidden("jeton", desk.ticket("fiche"))}{hidden("fiche", sheet.id)}'
+            f'{hidden("operation", "retirer" if sheet.kept else "ajouter")}'
             f'<button>{"Retirer de ma carte" if sheet.kept else "Ajouter à ma carte"}</button></form>')
 
 
@@ -133,7 +132,7 @@ def send_form(desk, world) -> str:
     fleets = sum(f.world == world.id for f in desk.report.foreign_fleets)
     more = f", avec {plural(fleets, 'flotte')} d’autres joueurs ou neutres vue{'s' if fleets > 1 else ''} ici" if fleets else ""
     start = "La fiche lui dira aussi que c’est votre monde de départ. " if world.id == desk.start else ""
-    return (f'<form method="post" class="note" action="{desk.base}/carte/envoyer">{_hidden("jeton", desk.ticket("fiche"))}{_hidden("monde", world.id)}'
+    return (f'<form method="post" class="note" action="{desk.base}/carte/envoyer">{hidden("jeton", desk.ticket("fiche"))}{hidden("monde", world.id)}'
             f'<label>À qui ? <select name="joueur">{options}</select></label><button>Envoyer cette fiche</button></form>'
             f'<p class="muted">Ce joueur recevra dans ses messages ce que votre rapport du tour {desk.view.turn:02d} dit de ce monde{more}, avec votre nom. '
             f'{start}Vos propres flottes et votre classe n’y figurent pas. Un envoi ne se reprend pas.</p>')

@@ -1,8 +1,6 @@
 """Point d'entrée HTTP d'une partie : contrôle de la méthode et du joueur, en-têtes de sécurité, pages d'erreur."""
 
-from base64 import b64encode
 from datetime import datetime
-from hashlib import sha256
 from typing import Callable, Optional
 from urllib.parse import quote_from_bytes
 
@@ -12,12 +10,10 @@ from nebula.partie.drafts import DraftStorage, DraftStorageError, DraftUnavailab
 from nebula.partie.durable import DurabilityError
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.turn_records import AuthorizationDenied
-from .board_style import POLICY, page as board_page
 from .board_web import PATHS, Board
-from .report_html import STYLE, shell
+from .page_shell import BASE_POLICY, POLICY, page as board_page, shell
 
 
-_STYLE_HASH = b64encode(sha256(STYLE.encode("utf-8")).digest()).decode("ascii")
 _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h1></main>")
 
 
@@ -31,9 +27,7 @@ def _response(start_response, status: str, page: str, *, method: str,
         ("Cache-Control", "private, no-store"),
         ("Referrer-Policy", "no-referrer"),
         ("X-Content-Type-Options", "nosniff"),
-        ("Content-Security-Policy", policy or
-         f"default-src 'none'; style-src 'sha256-{_STYLE_HASH}'; "
-         f"base-uri 'none'; form-action {form_action}; frame-ancestors 'none'"),
+        ("Content-Security-Policy", policy or BASE_POLICY.format(forms=form_action)),
     ]
     if status == "405 Method Not Allowed":
         headers.append(("Allow", "GET, HEAD, POST" if forms else "GET, HEAD"))

@@ -19,8 +19,8 @@ from nebula.partie.turn_account import TurnAccount
 from nebula.partie.turn_records import PlayerTurn
 from nebula.regles.orders import ALL_RESEARCH_ACTIONS, Action, Order
 from nebula.regles.research import ResearchOutsideSlice, allocate_research
-from . import board_html as html
 from .board_paths import world_order
+from .page_frame import url
 from .suggestions import owned_worlds, suggest
 
 
@@ -137,7 +137,7 @@ class Desk:
         values.setdefault("tour", None if self.current else self.view.turn)
         if values["tour"] is not None and self.current and values["tour"] == self.view.turn:
             values["tour"] = None
-        return html.url(f"{self.base}/carte", **values)
+        return url(f"{self.base}/carte", **values)
 
     @cached_property
     def recipients(self) -> tuple[str, ...]:

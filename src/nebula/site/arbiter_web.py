@@ -12,14 +12,13 @@ from secrets import token_bytes
 from urllib.parse import urlencode
 
 from nebula.comptes.access import AccessStorageError
-from nebula.ecrans.board_html import NOTICES, plural
 from nebula.ecrans.board_icons import icon
-from nebula.ecrans.board_style import POLICY, page
 from nebula.ecrans.deposit_html import _time
 from nebula.ecrans.diplomacy_html import referee_thread
-from nebula.ecrans.draft_html import _hidden
 from nebula.ecrans.draft_web import _body, _params
-from nebula.ecrans.page_frame import banner, heading, sign_out, top_bar, unread
+from nebula.ecrans.notices import NOTICES
+from nebula.ecrans.page_frame import banner, heading, hidden, plural, sign_out, top_bar, unread
+from nebula.ecrans.page_shell import POLICY, page
 from nebula.ecrans.replay_web import replay_screen
 from nebula.ecrans.web import _base, _response
 from nebula.partie.annexes import MAX_TEXT, AnnexError, Annexes
@@ -150,7 +149,7 @@ class ArbiterPages:
 
     def _writing(self, base: str, account: str, game: str, title: str, to: tuple[str, str], said: str, letters, name: str, told: str) -> str:
         return (f'<section class="conversation"><h2>{escape(title)}</h2>{said}{referee_thread(letters, name)}'
-                f'<form method="post" action="{base}/messages">{_hidden("jeton", self._token(account, game))}{_hidden(*to)}'
+                f'<form method="post" action="{base}/messages">{hidden("jeton", self._token(account, game))}{hidden(*to)}'
                 f'<label>Votre message à {escape(name)} <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
                 f'<div class="fin-formulaire"><button class="principal">{icon("envoyer")}Envoyer à {escape(name)}</button></div></form><p class="muted">Signé « Arbitre », jamais de votre nom ni de votre adresse. {told}</p></section>')
 

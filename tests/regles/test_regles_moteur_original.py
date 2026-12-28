@@ -4,7 +4,7 @@ import json
 import unittest
 from dataclasses import replace
 
-from nebula.ecrans.draft_html import _form
+from nebula.ecrans.draft_html import order_form
 from nebula.ecrans.draft_web import _order
 from nebula.partie.checkpoint_format import encode_record, read_value
 from nebula.partie.drafts import Draft
@@ -421,7 +421,7 @@ class LateFindingsTests(OriginalCase):
                       report.foreign_fleets, (self.robotron,), None, False)
         self.assertEqual((line.subject, line.target), (self.raider, self.robotron))
         self.assertEqual(world_of(report.knowledge, line, (), report.foreign_fleets), self.near)
-        self.assertIn("si vous la prenez", _form("/", report.knowledge, Draft(0, (), None, "x", 1),
+        self.assertIn("si vous la prenez", order_form("/", report.knowledge, Draft(0, (), None, "x", 1),
                                                  choice, None))
 
     def test_deux_cadeaux_en_chaine_se_jugent_au_debut_du_poids_17(self):
@@ -459,7 +459,7 @@ class DepositTests(OriginalCase):
                                          own_role=role)
                       if c.action is order.action and c.subject == order.subject)
         self.assertTrue(order.target is None or order.target in choice.targets)
-        return _form("/", report.knowledge, Draft(0, (), None, "x", 1), choice, None)
+        return order_form("/", report.knowledge, Draft(0, (), None, "x", 1), choice, None)
 
     def test_le_formulaire_dit_qu_un_chargement_peut_vider_le_monde(self):
         state = self.build({}, Fleet(self.guard, self.empire, self.home, 0, 40, 0, True))

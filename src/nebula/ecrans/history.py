@@ -8,11 +8,10 @@ from dataclasses import dataclass
 from html import escape
 from typing import Optional
 
-from .board_html import plural
 from .board_icons import planet
 from .board_pages import _rank, progress_table, standings_table, winners
 from .deposit_html import _time
-from .page_frame import banner, tabs
+from .page_frame import banner, plural, tabs
 
 TOP = 10
 SHOWN = 100  # Parties terminées listées, les plus récentes d'abord.

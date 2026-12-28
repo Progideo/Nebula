@@ -7,6 +7,8 @@
 !src/nebula/partie/*.py
 !src/nebula/creation/*.py
 !src/nebula/ecrans/*.py
+!src/nebula/ecrans/charte/*.css
+!src/nebula/ecrans/charte/*.js
 !src/nebula/comptes/*.py
 !src/nebula/site/*.py
 !src/nebula/comptes/mots-de-passe-courants.txt

@@ -13,18 +13,22 @@ from nebula.regles.duel import NavalForce, resolve_ambush_attack, resolve_exchan
 from nebula.regles.orders import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action
 from nebula.regles.research import CLASSES
 from .account_html import account_body
-from .board_html import SHEET, header, map_section, map_tools, notice, order_list, order_row, plural, reminder_list, url
+from .board_header import header
 from .board_icons import icon, planet
 from .board_map import Scene
 from .board_paths import dangers, world_order
-from .board_style import page
 from .deposit_html import _time
 from .diplomacy_html import _conversation, _label as _room_label, _room_link, _start, initial, referee_thread
-from .draft_html import _ACTIONS, _controls, _hidden, _message
+from .draft_html import diagnostic_item, draft_fields
+from .draft_list import order_list, order_row, reminder_list
 from .faith_odds import section as conversion_section
 from .forecast_html import forecast_body
 from .help import help_body
-from .page_frame import action_link, banner, chip, heading, tabs, unread
+from .map_frame import SHEET, map_section, map_tools
+from .notices import notice
+from .order_labels import ACTIONS
+from .page_frame import action_link, banner, chip, heading, hidden, plural, tabs, unread, url
+from .page_shell import page
 from .player_map import world_status
 from .report_html import foreign_fleet_text, own_fleet_text, world_facts
 from .rival_html import first_meetings, grant_fields, rival_body
@@ -143,8 +147,10 @@ def _outcome(desk, count: int, rejected) -> str:
     receipt = desk.context.receipt
     kept = "" if receipt is None else f"l’envoi de la version {receipt.revision} ({plural(receipt.order_count, 'ordre')})"
     if rejected is not None:
-        return ('<div class="avis blocking" role="alert">' + icon("alerte") + '<div><strong>Envoi refusé</strong><p>Votre envoi précédent, s’il existe, reste valable.</p>'
-                f'<ul>{"".join(_message(d) for d in rejected.diagnostics if d.severity == "erreur")}</ul></div></div>')
+        errors = "".join(diagnostic_item(d) for d in rejected.diagnostics if d.severity == "erreur")
+        return (f'<div class="avis blocking" role="alert">{icon("alerte")}<div><strong>Envoi refusé</strong>'
+                '<p>Votre envoi précédent, s’il existe, reste valable.</p>'
+                f'<ul>{errors}</ul></div></div>')
     if not desk.open:
         return banner("archive", f"Tour {desk.context.number:02d} clos", "Les ordres ne peuvent plus changer. " + (f"C’est {kept} qui compte." if kept else "Vous n’avez rien envoyé."))
     if receipt is None:
@@ -172,8 +178,8 @@ def send_page(desk, code: Optional[str], rejected=None) -> str:
         empty = "" if count else '<label><input type="checkbox" name="confirmer_vide" value="oui" required> Je veux envoyer zéro ordre</label>'
         warn = f'<p class="blocking">{plural(len(errors), "problème")} à corriger avant l’envoi : voir les ordres marqués Bloquant.</p>' if errors else ""
         again = desk.sent == "a-jour"
-        send = (f'{warn}{trial}<form method="post" class="send-orders" action="{desk.base}/envoi">{_hidden("rapport", desk.view.turn)}'
-                f'{_hidden("tour", context.number)}{_hidden("revision", draft.revision)}{_hidden("jeton", draft.token)}{empty}'
+        send = (f'{warn}{trial}<form method="post" class="send-orders" action="{desk.base}/envoi">{hidden("rapport", desk.view.turn)}'
+                f'{hidden("tour", context.number)}{hidden("revision", draft.revision)}{hidden("jeton", draft.token)}{empty}'
                 f'<button class="{"action" if again else "principal"}"{" disabled" if errors else ""}>{icon("envoyer")}{"Renvoyer" if again else "Envoyer"} {plural(count, "ordre")}</button></form>'
                 '<p class="muted">Vous pourrez modifier puis renvoyer vos ordres jusqu’à l’échéance. Le dernier envoi compte.</p>')
     budget = "".join(f'<li class="condition">Monde {escape(i.world)} : au pire {i.lowest} UP pour {i.required} demandées. Des '
@@ -210,7 +216,7 @@ def _player_note(desk, name: str) -> str:
     roles = "".join(f'<option value="{r}"{" selected" if r == note.role else ""}>{r.capitalize()}</option>' for r in sorted(CLASSES))
     guess = f'<label>Classe supposée <select name="classe"><option value="">inconnue</option>{roles}</select></label>'
     trust = "".join(f'<option value="{key}"{" selected" if key == note.trust else ""}>{text}</option>' for key, text in TRUST.items())
-    return (f'<form method="post" class="notes-joueur" action="{desk.base}/joueurs/note">{_hidden("jeton", desk.ticket("note"))}{_hidden("joueur", name)}'
+    return (f'<form method="post" class="notes-joueur" action="{desk.base}/joueurs/note">{hidden("jeton", desk.ticket("note"))}{hidden("joueur", name)}'
             f'<div class="champs"><label>Confiance <select name="confiance">{trust}</select></label>{"" if desk.cruel else guess}'
             f'{_level_field("att", "ATT estimée", note.attack)}{_level_field("def", "DEF estimée", note.defence)}'
             f'<label class="large">Note privée <textarea name="texte" rows="3" maxlength="2000">{escape(note.text)}</textarea></label>'
@@ -222,14 +228,14 @@ def _declarations(desk, name: str) -> str:
     offers = [c for c in desk.offers(None) if name in c.targets] if desk.open else []
     if not offers:
         return ""
-    common = _hidden("retour", "joueurs") + _hidden("cible", name)
-    options = "".join(f'<option value="{c.action.value}">{escape(_ACTIONS[c.action])}</option>' for c in offers)
-    parts = [f'<form method="post" class="order-form" action="{desk.base}/carte">{_controls(desk.view, desk.draft, "ajouter")}'
-             f'{_hidden("sujet", desk.view.player)}{common}<label>Déclaration <select name="action">{options}</select></label>'
+    common = hidden("retour", "joueurs") + hidden("cible", name)
+    options = "".join(f'<option value="{c.action.value}">{escape(ACTIONS[c.action])}</option>' for c in offers)
+    parts = [f'<form method="post" class="order-form" action="{desk.base}/carte">{draft_fields(desk.view, desk.draft, "ajouter")}'
+             f'{hidden("sujet", desk.view.player)}{common}<label>Déclaration <select name="action">{options}</select></label>'
              '<button>Ajouter</button></form>']
     if {c.action for c in offers} >= set(DECLARE_ALL):
-        parts.append(f'<form method="post" action="{desk.base}/joueurs/declarer">{_hidden("jeton", desk.ticket("declarer"))}'
-                     f'{_hidden("joueur", name)}<button>Tout déclarer à {escape(name)}</button> '
+        parts.append(f'<form method="post" action="{desk.base}/joueurs/declarer">{hidden("jeton", desk.ticket("declarer"))}'
+                     f'{hidden("joueur", name)}<button>Tout déclarer à {escape(name)}</button> '
                      '<small>Chargeur de MP, chargeur et déchargeur de populations.</small></form>')
     fleets = "".join(f'<option value="{escape(f.id)}">Flotte {escape(f.id)} · {own_fleet_text(f)}</option>'
                      for f in sorted(desk.view.own_fleets, key=lambda f: world_order(f.id)))
@@ -238,8 +244,8 @@ def _declarations(desk, name: str) -> str:
         for action, subjects in ((Action.GIFT_FLEET, fleets), (Action.GIFT_WORLD, worlds)):
             if subjects:
                 parts.append(f'<form method="post" class="order-form" action="{desk.base}/carte">'
-                             f'{_controls(desk.view, desk.draft, "ajouter")}{_hidden("action", action.value)}{common}'
-                             f'<label>{escape(_ACTIONS[action])} <select name="sujet">{subjects}</select></label><button>Ajouter</button></form>')
+                             f'{draft_fields(desk.view, desk.draft, "ajouter")}{hidden("action", action.value)}{common}'
+                             f'<label>{escape(ACTIONS[action])} <select name="sujet">{subjects}</select></label><button>Ajouter</button></form>')
     return "".join(parts)
 
 
@@ -248,9 +254,9 @@ def _general_orders(desk) -> str:
     rest = [o for o in desk.draft.orders if o.action in GENERAL_ORDERS and o.target is None] if desk.draft is not None else []
     if not offers and not rest:
         return ""
-    forms = "".join(f'<form method="post" action="{desk.base}/carte">{_controls(desk.view, desk.draft, "ajouter")}'
-                    f'{_hidden("action", c.action.value)}{_hidden("sujet", c.subject)}{_hidden("retour", "joueurs")}'
-                    f'<button>{escape(_ACTIONS[c.action])}</button> <small>{escape(CATALOGUE[c.action].historical)}, pour ce tour '
+    forms = "".join(f'<form method="post" action="{desk.base}/carte">{draft_fields(desk.view, desk.draft, "ajouter")}'
+                    f'{hidden("action", c.action.value)}{hidden("sujet", c.subject)}{hidden("retour", "joueurs")}'
+                    f'<button>{escape(ACTIONS[c.action])}</button> <small>{escape(CATALOGUE[c.action].historical)}, pour ce tour '
                     'seulement.</small></form>' for c in offers if not rest)
     return _fold("Ordres généraux", f'{"".join(order_row(desk, o, "joueurs") for o in rest)}{forms}', opened=bool(rest))
 
@@ -316,7 +322,7 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
 def _referee_letters(desk) -> str:
     """Les messages de l'arbitre, et la réponse (NBL-D500)."""
     return (f'<section><h2>Messages de l’arbitre</h2>{referee_thread(desk.referee)}'
-            f'<form method="post" action="{desk.base}/messages/arbitre">{_hidden("jeton", desk.ticket("arbitre"))}'
+            f'<form method="post" action="{desk.base}/messages/arbitre">{hidden("jeton", desk.ticket("arbitre"))}'
             f'<label>Votre réponse <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
             f'<button class="principal">{icon("envoyer")}Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
 
@@ -342,7 +348,7 @@ def messages_page(desk, code: Optional[str], opened: str):
                            for m in desk.anonymous)
         options = "".join(f'<option value="{escape(peer)}">{escape(peer)}</option>' for peer in peers)
         form = "" if not peers else (
-            f'<form method="post" action="{desk.base}/messages/anonyme">{_hidden("jeton", desk.ticket("anonyme"))}'
+            f'<form method="post" action="{desk.base}/messages/anonyme">{hidden("jeton", desk.ticket("anonyme"))}'
             f'<label>Destinataire <select name="destinataire">{options}</select></label>'
             '<label>Message anonyme <textarea name="message" rows="3" maxlength="2000" required></textarea></label>'
             f'<button class="principal">{icon("envoyer")}Envoyer sans mon nom</button></form><p class="muted">Le destinataire ne voit pas qui écrit et ne peut pas '
@@ -417,11 +423,11 @@ def files_page(desk, files, code: Optional[str]) -> str:
     rows = "".join(
         f'<li>{icon("dossier")}<div><strong>{escape(f.name)}</strong><small>{_KINDS.get(f.kind, f.kind.upper())} · chargé le {_time(f.at)}</small></div>'
         f'<a class="lien" href="{url(f"{desk.base}/fichiers/voir", id=f.id)}">Consulter</a><form method="post" action="{desk.base}/fichiers/retirer">'
-        f'{_hidden("jeton", desk.ticket("fichier"))}{_hidden("id", f.id)}<button class="effacer">Supprimer</button></form></li>' for f in files)
+        f'{hidden("jeton", desk.ticket("fichier"))}{hidden("id", f.id)}<button class="effacer">Supprimer</button></form></li>' for f in files)
     return _screen(desk, "fichiers", "Fichiers Nebutil", (
         f'<div class="deux large"><section><h2>Mes fichiers</h2>{f"<ul class=\"fichiers\">{rows}</ul>" if rows else "<p class=\"muted\">Aucun fichier chargé.</p>"}</section>'
         f'<section><h2>Charger un fichier</h2><p class="muted">NBT (votre tour), NBA (archive d’une partie) ou TXT (compte rendu) · 1 Mo au plus</p>'
-        f'<form method="post" enctype="multipart/form-data" class="gros-boutons" action="{desk.base}/fichiers">{_hidden("jeton", desk.ticket("fichier"))}'
+        f'<form method="post" enctype="multipart/form-data" class="gros-boutons" action="{desk.base}/fichiers">{hidden("jeton", desk.ticket("fichier"))}'
         '<label>Fichier de l’ancien Nebula <input type="file" name="fichier" accept=".nbt,.nba,.txt" required></label><button class="principal">Charger</button></form>'
         f'<p>{chip("Fichier importé · Lecture seule", "cruel", "cadenas")}</p><p class="muted">Les adresses de courriel sont retirées avant l’enregistrement, ainsi que les noms réels '
         'et les mots de passe d’un NBT ou d’un NBA.</p></section></div>'), code, above=_tools(desk, "fichiers"), lead="Ces fichiers restent privés et ne changent rien à votre partie.")

@@ -7,7 +7,8 @@ de Bob. C est voisin de A et jamais visité. FV est une flotte vide d'Ana, au-de
 import unittest
 from dataclasses import replace
 
-from nebula.ecrans.draft_html import _label, weight_one_notice
+from nebula.ecrans.draft_html import weight_one_notice
+from nebula.ecrans.order_labels import order_label
 from nebula.partie.order_review.exposure import WeightOneExposure
 from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, Profile, RouteOrder
@@ -124,7 +125,7 @@ class LibellesTests(unittest.TestCase):
             (ordre(Action.ROBOTS_TO_VC, "A", "FA", 4), "de A vers la flotte FA · 4 robots"),
         ):
             with self.subTest(text=text):
-                self.assertIn(text, _label(view, order))
+                self.assertIn(text, order_label(view, order))
 
     def test_budget_au_pire(self):
         self.assertEqual(weight_one_notice(WeightOneExposure("A", 10, 4, 9, ("o",))),

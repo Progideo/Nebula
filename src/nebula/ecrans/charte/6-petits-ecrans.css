@@ -1,0 +1,76 @@
+@media (max-width: 85rem) {
+  #entete nav a .icone, .menu-outils > summary > .icone:not(.chevron) { display: none; }
+  .menu-outils > div a .icone { display: block !important; }
+  .envoyer { flex: 0 1 auto; min-width: 0; }  /* Avec une police large, son texte passe à la ligne au lieu d'élargir l'écran. */
+  .barre { gap: .4rem 1.2rem; } #entete nav { gap: 0 1.1rem; } .marque { font-size: 1.3rem; }
+  .bandeau { gap: .2rem 1rem; font-size: .9rem; } .tour-lu { gap: .5rem; } .retour + .partie { padding-left: 1rem; }
+  .onglets > label { margin-right: 1.1rem; }
+}
+@media (max-width: 68rem) { .bandeau .qui { display: none; } #entete nav { gap: 0 .85rem; } .barre { gap: .4rem .9rem; } .sortir button { padding: .3rem .8rem; } }
+@media (min-width: 60.01rem) { #menu, .plateau > .bascule { display: none; } }  /* Sans effet ici : le clavier ne s'y arrête pas. */
+@media (max-width: 60rem) {
+  /* Téléphone et petite tablette : le menu se replie ; la fiche devient une feuille sous la carte. */
+  .barre { min-height: 3.9rem; gap: .6rem; } .marque { margin-right: auto; min-width: 0; } .marque span { overflow: hidden; text-overflow: ellipsis; } .ouvrir-menu { flex: none; }
+  .ouvrir-menu { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 1px solid #46607a; border-radius: .55rem; background: var(--tile); cursor: pointer; order: 3; }
+  #entete nav { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; padding: .5rem 1rem 1rem; background: var(--panel); border-bottom: 1px solid var(--border);
+    box-shadow: 0 1rem 2rem #000a; }
+  #entete nav { max-height: calc(100vh - 3.9rem); max-height: calc(100dvh - 3.9rem); overflow-y: auto; } #entete nav > * { flex: none; }
+  #menu:checked ~ nav { display: flex !important; } #menu:checked + .ouvrir-menu { background: var(--active); color: var(--accent); }
+  #menu:focus-visible + .ouvrir-menu { outline: 3px solid #ffc478; }
+  #entete nav a, .menu-outils > summary { min-height: 3rem; border: 0; } #entete nav a .icone, .menu-outils > summary > .icone { display: block !important; }
+  .menu-outils { display: block; } .menu-outils > div { position: static; border: 0; box-shadow: none; background: none; padding: 0 0 0 1.4rem; }
+  .bandeau { min-height: 2.6rem; font-size: .87rem; gap: .2rem .9rem; } .bandeau .qui, .ordres-du, .rapport-lu { display: none; } nav .qui.replie { display: block; order: -1; padding: .5rem 0; border-bottom: 1px solid var(--border); }
+  .rapport-lu:last-of-type { display: inline-flex; } .tour-lu .icone.fleche { display: none; }
+  .bandeau > .tour-lu { flex: none; gap: .4rem; margin: 0 !important; } .bandeau > .etat time { overflow: hidden; text-overflow: ellipsis; }
+  .bandeau .partie { overflow: hidden; text-overflow: ellipsis; } .bandeau > .retour { flex: none; } .bandeau > .partie { flex: 0 20 auto; min-width: 2.5rem; } .bandeau > .etat { flex: 0 1 auto; min-width: 0; }
+  .bandeau .sortir { display: none; } .sortir.replie { display: block; padding-top: .4rem; } #entete nav > .rentrer { display: flex; }
+  /* En partie, le nom de la partie prend la place du logo ; l'échéance et le rapport restent dessous. */
+  .partie-etroite { display: block; order: 1; flex: 0 20 auto; margin: 0 auto 0 0; min-width: 0; overflow: hidden; line-height: 1.25; } .partie-etroite strong { display: block; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .partie-etroite small { color: var(--muted); }
+  .barre:has(.partie-etroite) .ouvrir-menu { order: 0; border: 0; background: none; } .barre:has(.partie-etroite) :is(.marque), #entete:has(.partie-etroite) .bandeau > :is(.retour, .partie) { display: none; } .barre:has(.partie-etroite) .envoyer { order: 2; min-width: min-content; }
+  #entete:has(.partie-etroite) .bandeau { justify-content: space-between; flex-wrap: nowrap; } #entete:has(.partie-etroite) .bandeau > .etat { order: -1; flex: 0 1 auto; } #entete:has(.partie-etroite) .tour-lu > :not(.rapport-lu) { display: none; }
+  body.jeu { min-height: 0; }
+  .plateau { display: flex; flex-direction: column; gap: 0; padding: 0; }
+  #carte { flex: 1 1 0; border: 0; border-radius: 0; position: relative; } #dessin { min-height: 0; }
+  #panneau { flex: 0 0 auto; height: 50%; border-width: 1px 0 0; border-radius: 0; padding: 0 1rem; }
+  #panneau > .onglets > .volet, .pied-panneau { margin-inline: -1rem; padding-inline: 1rem; } #panneau > .onglets > .volet { flex-basis: calc(100% + 2rem); }
+  #reglages { flex-wrap: nowrap; padding: .55rem .7rem; padding-right: 7rem; gap: .5rem; } #reglages > .menu-carte, #reglages > .tout-voir { display: none; }
+  .recherche kbd { display: none; }
+  .petits-outils { display: flex; gap: .4rem; position: absolute; z-index: 2; right: 0; top: 0; padding: .55rem .7rem .3rem 0; }
+  .petits-outils .outil { width: 2.75rem; height: 2.75rem; background: var(--tile); border: 1px solid #46607a; border-radius: .55rem; } .petits-outils .bascule:checked + .outil { background: var(--active); color: var(--accent); border-color: var(--accent); }
+  #carte:has(#voir-reglages:checked) #reglages { flex-wrap: wrap; } #carte:has(#voir-reglages:checked) .recherche { flex-basis: 100%; }
+  #carte:has(#voir-reglages:checked) :is(#reglages > .menu-carte, #reglages > .tout-voir) { display: block; } #carte:has(#voir-reglages:checked) #reglages > .tout-voir { display: flex; } #carte:has(#voir-reglages:checked) #reglages { margin-right: 0; }
+  #carte:has(.menu-carte[open]) { overflow: visible; z-index: 3; } .menu-carte { position: static; } .menu-carte > div { left: .7rem !important; right: .7rem !important; top: auto; max-height: 60vh; overflow: auto; }
+  .legende-guide > div { bottom: .7rem; width: auto; }
+  #legende { display: none; } #carte:has(#voir-legende:checked) #legende { display: block; }
+  .reperes-bord { inset: .5rem; } .zoom { right: .8rem; bottom: .8rem; }
+  .poignee { display: flex; gap: .4rem; justify-content: center; background: var(--panel); border-top: 1px solid var(--border); padding: .4rem .6rem 0; }
+  .poignee label { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.6rem; border-radius: .5rem; background: var(--tile); font-size: .9rem; font-weight: 600; cursor: pointer; }
+  .poignee .icone { width: 1.1rem; height: 1.1rem; }
+  #feuille-basse:checked ~ .poignee .vers-basse, #feuille-mi:checked ~ .poignee .vers-mi, #feuille-haute:checked ~ .poignee .vers-haute { display: none; }
+  .bascule:focus-visible ~ .poignee { outline: 3px solid #ffc478; outline-offset: -3px; }
+  #feuille-basse:checked ~ #panneau { display: none; }
+  #feuille-basse:checked ~ .poignee { padding-bottom: .4rem; }
+  .plateau:has(#feuille-haute:checked) #carte { display: none; } #feuille-haute:checked ~ #panneau { flex: 1 1 0; min-height: 0; }
+  .deux { grid-template-columns: minmax(0, 1fr); }
+  /* La fiche d'un monde relu se colle au bas de l'écran : la carte reste visible au-dessus. */
+  .relecture.ouverte { grid-template-columns: minmax(0, 1fr); } #fiche { position: sticky; bottom: 0; z-index: 2; max-height: 48vh; box-shadow: 0 -.6rem 1.5rem #000a; }
+  /* Une liste d'utilisateurs se lit en fiches : les actions ne sortent jamais de l'écran. */
+  .en-fiches thead { display: none; } .en-fiches :is(table, tbody, tr) { display: block; } .en-fiches tr { border-top: 1px solid var(--border); padding: .6rem 0; }
+  .en-fiches td { display: inline-block; border: 0; padding: .15rem .7rem .15rem 0; } .en-fiches :is(td:first-child, td:last-child) { display: block; }
+  .en-fiches td[data-titre]::before { content: attr(data-titre) " "; color: var(--muted); }
+  .deux.choisi > .liste { display: none; } .vers-liste { display: inline-block; } .deux:not(.choisi) > .detail-joueur { display: none; }
+}
+@media (max-width: 60rem) and (max-height: 30rem) and (orientation: landscape) {
+  /* Téléphone couché : la carte et la fiche côte à côte. */
+  .bandeau { display: none; } .plateau { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 45%); }
+  .poignee, .plateau > .bascule { display: none; } #panneau, .plateau #panneau { display: block !important; height: auto; border-width: 0 0 0 1px; } .plateau #carte { display: flex !important; }
+}
+@media (max-width: 30rem) {
+  .marque { font-size: 1.15rem; gap: .5rem; } .logo { width: 2.3rem; } #entete:has(.envoyer) .marque span, .bandeau .retour span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .retour { min-width: 1.6rem; min-height: 2.4rem; } .bandeau { gap: .3rem; } .etat { gap: .3rem; } .bandeau > .partie { border: 0; padding: 0; } .envoyer { gap: .5rem; min-height: 2.9rem; padding: .25rem .7rem; font-size: .92rem; } .envoyer .chevron { display: none; } .envoyer small { font-size: .78rem; }
+  .bandeau { justify-content: space-between; font-size: .82rem; } .bandeau > .etat, .bandeau > .etat * { white-space: normal; } .jusque { display: none; }
+  .monde-tete { gap: .4rem; } .monde-tete h2 { font-size: 1.35rem !important; } .planete { width: 3.4rem; height: 3.4rem; }
+  .sous-onglets label { margin-right: 1.1rem; } .onglets > label { margin-right: 1.2rem; }
+  .tuile { min-height: 4rem; padding: .45rem .6rem; column-gap: .55rem; } .exemples.map { grid-template-columns: 1fr 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) { .map .monde { transition: opacity .15s; } }

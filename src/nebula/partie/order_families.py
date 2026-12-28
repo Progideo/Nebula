@@ -50,6 +50,10 @@ DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | OPTIONAL_QUANTITY | froze
                  | BATTERY_FIRES
                  | {Action.DROP_BOMB, Action.BUILD_BOMB})
 
+# Ordres dont la cible est un monde, choisi sur la carte.
+WORLD_AIMING = CONVERT_EMIGRATIONS | frozenset(WORLD_PROBES) | {
+    Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.PROBE_VC}
+
 
 def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = (),
              foreign_fleets: tuple[ForeignFleet, ...] = ()) -> Optional[str]:
