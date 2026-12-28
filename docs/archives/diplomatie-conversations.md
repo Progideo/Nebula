@@ -55,6 +55,6 @@ Une panne SQLite ne crée ni fil partiel ni message visible et se traduit
 par une indisponibilité neutre.
 
 Ce stockage n'active aucun transport externe ni sauvegarde automatique.
-Les [tests](../../tests/test_durable_conversations.py) couvrent publication
+Les [tests](../../tests/partie/test_durable_conversations.py) couvrent publication
 préalable, reprise WSGI, séparation des comptes et des parties,
 concurrence et retour arrière.

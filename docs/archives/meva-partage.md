@@ -28,7 +28,7 @@ Dans l’exemple R02, E1 sacrifie 4 VC en CM et E2 2 VC en P
 et 3 VC en CM. Avec six places, tous les 9 VC sont perdus.
 E1 marque 53 points et E2 67. Les tirages peuvent donner
 6 CM ou 4 CM et 2 P, sans modifier les pertes ni les points.
-La [recette](../../tests/test_meva.py) vérifie ces deux issues,
+La [recette](../../tests/regles/test_meva.py) vérifie ces deux issues,
 les bornes de tirage, D05 et le rejeu.
 
 Le dépassement par un seul joueur ou sans place suit D35
@@ -52,7 +52,7 @@ Ce compteur peut être fourni ensuite aux premières observations
 de D30. Deux nouvelles observations marquent alors zéro point
 chacune et portent E à 10. Au prochain poids 12, cela donne
 zéro place, sans écraser le compteur brut. La
-[recette](../../tests/test_meva.py) exerce les deux calculs dans
+[recette](../../tests/regles/test_meva.py) exerce les deux calculs dans
 cet ordre, sans les raccorder à la résolution officielle,
 le dépassement sans place suivant D35.
 
@@ -63,7 +63,7 @@ Au-delà des places, seul ou à plusieurs, tous les VC engagés sont
 perdus et les points et effets sont limités aux places. À deux places,
 un Explorateur seul engageant 3 VC CM marque 40 points et produit
 2 effets CM. Sans place, les VC sont perdus sans point, effet ni
-tirage. La [recette](../../tests/test_meva.py) couvre ces cas et la
+tirage. La [recette](../../tests/regles/test_meva.py) couvre ces cas et la
 suite D31 où E dépasse 8.
 
 ## T09z-c — Raccord au tour

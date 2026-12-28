@@ -1,4 +1,10 @@
 *
 !deploy/requirements.txt
-!src/nebula/*.py
-!src/nebula/mots-de-passe-courants.txt
+!src/nebula/service.py
+!src/nebula/regles/*.py
+!src/nebula/partie/*.py
+!src/nebula/creation/*.py
+!src/nebula/ecrans/*.py
+!src/nebula/comptes/*.py
+!src/nebula/site/*.py
+!src/nebula/comptes/mots-de-passe-courants.txt

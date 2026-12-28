@@ -11,8 +11,8 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
-from nebula.service import Settings, build_site, create_game, entry_link
-from test_board_web import PLAYERS
+from nebula.site.game_folder import Settings, build_site, create_game, entry_link
+from tests.ecrans.test_board_web import PLAYERS
 
 
 HOST = "127.0.0.1"

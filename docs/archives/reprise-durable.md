@@ -109,7 +109,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p test_durable.py -v
 
 ## Preuves locales
 
-La [recette durable](../../tests/test_durable.py) a été écrite avant l'adaptateur.
+La [recette durable](../../tests/partie/test_durable.py) a été écrite avant l'adaptateur.
 Elle a d'abord échoué à son import. Après implémentation, elle vérifie les
 attendus suivants sur des bases et des comptes fictifs.
 

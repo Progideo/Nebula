@@ -14,7 +14,7 @@ La [FAQ historique](https://nebula.ludimail.net/FAQ.html), R‑C01 et R‑L02, c
 
 La primitive refuse toute alliance pertinente et le cas d’une flotte neutre déjà armée. Elle refuse également le résultat complet si une enveloppe vide coexiste avec plusieurs camps en guerre, une protection neutre, un prétendant sur un monde sans population, ou appartient à un tiers sur un monde protégé. Les textes retenus ne fixent pas le sort de l’enveloppe dans toutes ces configurations. Par exemple, sur un monde de P doté d’un VI où A a un VT en guerre, le monde reste à P. Pour une enveloppe vide appartenant à D, les sources ne départagent pas maintien, neutralisation ou prise. Ce point devra être fixé avant un élargissement du domaine.
 
-`classify_ordinary_capture` ne modifie rien. L’appelant doit fournir les forces réellement présentes après les autres phases, déclarer les alliances locales pertinentes et ne pas l’utiliser pour les mondes spéciaux ou les effets de classe. Le résultat ne décide ni l’attitude ultérieure d’une flotte ni les conséquences économiques de la capture. Mines et compteurs, rapports, pillages, cadeaux et rejeu d’un tour ne sont pas raccordés. Les [oracles unitaires](../../tests/test_ordinary_capture.py) vérifient les cas admis, les refus, l’absence de mutation et l’indépendance de l’ordre des flottes.
+`classify_ordinary_capture` ne modifie rien. L’appelant doit fournir les forces réellement présentes après les autres phases, déclarer les alliances locales pertinentes et ne pas l’utiliser pour les mondes spéciaux ou les effets de classe. Le résultat ne décide ni l’attitude ultérieure d’une flotte ni les conséquences économiques de la capture. Mines et compteurs, rapports, pillages, cadeaux et rejeu d’un tour ne sont pas raccordés. Les [oracles unitaires](../../tests/regles/test_ordinary_capture.py) vérifient les cas admis, les refus, l’absence de mutation et l’indépendance de l’ordre des flottes.
 
 ## M09b — Raccordement limité à la résolution
 
@@ -26,7 +26,7 @@ Les interactions non calculées gardent des refus visibles au niveau moteur. Pou
 
 Les captures ordinaires paraissent uniquement dans la liste des mondes que le rapport autorise déjà à observer. Un ancien propriétaire sans observation actuelle garde son souvenir daté et n’obtient pas de détail nouveau. Les archives antérieures ne changent pas. L’aperçu valide la possession de la flotte d’après le rapport et présente la posture comme une intention sans promettre de capture, de renseignement ou de succès. Aucun formulaire nouveau, aucune publication de posture supplémentaire et aucun changement de format d’un ancien profil.
 
-Les [tests M09b](../../tests/test_capture_turn.py) couvrent la capture après arrivée, la protection, la neutralité sans population, le blocage et ses gardes, la séparation des vues avant et après publication et le rejeu d’un dossier publié après réouverture SQLite.
+Les [tests M09b](../../tests/regles/test_capture_turn.py) couvrent la capture après arrivée, la protection, la neutralité sans population, le blocage et ses gardes, la séparation des vues avant et après publication et le rejeu d’un dossier publié après réouverture SQLite.
 
 ## M09e — Posture propre dans la fiche et le brouillon
 

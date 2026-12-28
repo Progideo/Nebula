@@ -66,9 +66,9 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Demeure** : un tour enregistré n'est jamais recalculé par une lecture ou une reprise. La vérification par rejeu
   (NBL-D329) refait la partie à la demande et détecte un résultat qui s'écarte des règles.
 - **Remplace** les parties « point de reprise » des décisions antérieures qui citent une fonction `_valid_*` de
-  `_checkpoint.py`, dont NBL-D162, NBL-D186 à D190, NBL-D225 à D232, NBL-D249, NBL-D267, NBL-D297, NBL-D309 à D312, NBL-D324
+  `partie/checkpoint.py`, dont NBL-D162, NBL-D186 à D190, NBL-D225 à D232, NBL-D249, NBL-D267, NBL-D297, NBL-D309 à D312, NBL-D324
   à D328, NBL-D331 et NBL-D332, et la part « reprise » de NBL-D333, NBL-D334 et NBL-D337. Leurs règles de jeu ne changent pas.
-- **Tests** : `tests/test_durable.py`, `tests/test_partie_complete_rejeu.py`, `tests/test_partie_complete_garde.py`.
+- **Tests** : `tests/partie/test_durable.py`, `tests/partie/test_partie_complete_rejeu.py`, `tests/partie/test_partie_complete_garde.py`.
 
 ## NBL-D403 — Une partie rouverte ne relit que ce qui a changé (acceptée le 24 décembre 2026)
 
@@ -78,7 +78,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
   instantané déjà admis n'est pas contrôlé une seconde fois. L'empreinte du fichier est toujours vérifiée en entier.
 - **Plusieurs parties** (NBL-D404) : le processus garde ainsi quatre parties, les dernières lues.
 - **Sans effet** sur le format du fichier, les règles et la reprise après redémarrage, qui relit tout une fois.
-- **Tests** : `tests/test_reprise_partielle.py`.
+- **Tests** : `tests/partie/test_reprise_partielle.py`.
 
 ## NBL-D417 — Copie quotidienne et alerte de tour en panne (acceptée le 25 décembre 2026)
 
@@ -89,7 +89,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
   tour ; de même une fois par jour si la copie échoue. Les joueurs ne sont pas prévenus : le site réessaie seul.
 - **Limites** : la copie reste sur le même disque ; la sortir du serveur est une tâche de l'hébergeur (`docs/hebergement.md`).
   Une partie seule, sans administrateur, n'a que le journal. Une panne qui arrête tout le service n'envoie rien.
-- **Tests** : `tests/test_lobby.py` (`test_copie_du_jour`, `test_deux_parties_avancent_et_une_panne_ne_bloque_pas_l_autre`).
+- **Tests** : `tests/site/test_lobby.py` (`test_copie_du_jour`, `test_deux_parties_avancent_et_une_panne_ne_bloque_pas_l_autre`).
 
 ## NBL-D422 — Alerte si aucune copie ne quitte le serveur (acceptée le 25 décembre 2026)
 
@@ -102,7 +102,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
   aucune alerte : un serveur qui n'envoie rien ailleurs n'est pas en panne.
 - **Limites** : l'alerte suit la boucle des copies, donc pas si `NEBULA_SAUVEGARDES=0`. Elle dit que l'envoi a réussi, pas que la copie
   distante se restaure. Un témoin effacé arrête la surveillance.
-- **Tests** : `tests/test_lobby.py` (`test_copie_externe_en_retard`, `test_la_boucle_des_copies_surveille_les_envois`).
+- **Tests** : `tests/site/test_lobby.py` (`test_copie_externe_en_retard`, `test_la_boucle_des_copies_surveille_les_envois`).
 
 ## NBL-D431 — Une page ne redemande plus l'empreinte du fichier (acceptée le 26 décembre 2026)
 
@@ -110,7 +110,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Cause** : l'empreinte est rangée après tout l'état. SQLite parcourt donc le fichier pour la lire, et une page la demandait une quarantaine de fois.
 - **Décision** : une connexion gardée ouverte demande à SQLite si une autre connexion a écrit (`PRAGMA data_version`). L'empreinte n'est lue que dans ce
   cas. Un fichier remplacé est reconnu à son identité sur le disque.
-- **Tests** : `tests/test_board_web.py` (`test_une_page_relit_la_partie_seulement_apres_une_ecriture`).
+- **Tests** : `tests/ecrans/test_board_web.py` (`test_une_page_relit_la_partie_seulement_apres_une_ecriture`).
 
 ## NBL-D432 — Mémoire d'une longue partie (acceptée le 26 décembre 2026)
 
@@ -119,7 +119,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
   `1` et `true`. Le texte exact des tours (NBL-D403) est gardé
   compressé, et la lecture et l'écriture ne recopient plus l'état entier entre chaque étape. Le conteneur limite les réserves de mémoire du système (`MALLOC_ARENA_MAX=2`).
 - **Sans effet** sur le format du fichier ni sur les contrôles de la reprise.
-- **Tests** : `tests/test_reprise_partielle.py`.
+- **Tests** : `tests/partie/test_reprise_partielle.py`.
 
 ## NBL-D434 — Une seule relecture de partie à la fois (acceptée le 26 décembre 2026)
 
@@ -129,4 +129,4 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Décision** : le processus ne relit ou n'écrit qu'une partie à la fois, et ne garde que l'empreinte du texte après l'avoir lu. Les envois attendent ainsi
   leur tour dans le processus, sans tomber sur le délai de trente secondes de SQLite. Une page déjà à jour ne relit rien et n'attend pas.
 - **Sans effet** sur le format du fichier et les contrôles.
-- **Tests** : `tests/test_durable.py` (`test_une_seule_relecture_entiere_a_la_fois`).
+- **Tests** : `tests/partie/test_durable.py` (`test_une_seule_relecture_entiere_a_la_fois`).

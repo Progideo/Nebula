@@ -22,7 +22,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Courriels** (`nebula.courier`) : lien de connexion, rapport disponible, rappel d'ordres. Ni contenu de partie, ni nom de
   joueur. Un refus certain du serveur est réessayé ; un envoi dont l'issue est inconnue ne l'est pas, pour éviter un
   doublon. Un rappel ne part plus après la clôture. Aucun envoi réel sans l'accord du propriétaire.
-- **Tests** : `tests/test_access.py`, `tests/test_courier.py`.
+- **Tests** : `tests/comptes/test_access.py`, `tests/comptes/test_courier.py`.
 
 ## NBL-D345 — Service d'une partie (acceptée le 24 décembre 2026)
 
@@ -36,7 +36,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   que son courriel ; un refus définitif l'abandonne. Aucun courriel ne part
   plus de sept jours après sa mise en file.
 - **Exploitation** : `docs/hebergement.md`. Aucun déploiement ni envoi réel sans l'accord du propriétaire.
-- **Tests** : `tests/test_service.py`.
+- **Tests** : `tests/site/test_service.py`.
 
 ## NBL-D404 — Site à inscriptions, avec toujours une partie ouverte (acceptée le 24 décembre 2026)
 
@@ -51,7 +51,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Classes** : R02, formulaire d'inscription, « L'arbitre essayera […] de donner le premier choix à chaque joueur ». Choix du projet : un
   pseudonyme, trois classes par préférence, un tour final. Les sept classes sont présentes et réparties à une près, au plus près
   des préférences ; les égalités sont tirées au sort.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D405 — Départ d'une partie publique (acceptée le 24 décembre 2026)
 
@@ -68,7 +68,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Réglages généraux** : durée d'un tour, délai, nombre de joueurs. Ils valent pour la partie ouverte ; une partie commencée garde les siens.
 - **Courriels** : inscription, délai passé, report, départ, retrait, puis rapport de chaque tour, rappels et fin de partie. Un rappel part
   48 heures avant la clôture, ou à mi-tour si le tour dure moins de trois jours, puis six heures avant.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D406 — Parties privées et administration (acceptée le 24 décembre 2026)
 
@@ -80,7 +80,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Retrait** : l'administrateur retire un inscrit de toute partie non commencée. Le joueur est prévenu et ne peut pas s'y réinscrire,
   sauf s'il est de nouveau autorisé ou invité.
 - **Administrateur** : le premier est désigné à l'ouverture du site, par la commande `ouvrir` ; les autres, selon NBL-D407.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D407 — Autres administrateurs et adresses bloquées (acceptée le 24 décembre 2026)
 
@@ -95,7 +95,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Limites** : un administrateur ne se bloque pas sans perdre d'abord ce droit. Le blocage vise une adresse exacte, pas la personne,
   qui peut revenir avec une autre. Débloquer ne rend pas les inscriptions perdues.
 - **Base existante** : la table des adresses bloquées s'ajoute à la réouverture.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D408 — Départ forcé et tours clos par un administrateur (acceptée le 25 décembre 2026)
 
@@ -111,7 +111,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   ne donne jamais d'ordres et ne reçoit rien. Pour le reste, c'est un joueur comme un autre : il a son départ, compte dans la partie et
   peut être attaqué. Aucune règle du moteur ne change.
 - **Dernier tour** : la moyenne des inscrits, sans que les absents la déplacent.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D412 — Qui a rendu ses ordres, avant de clore un tour (acceptée le 25 décembre 2026)
 
@@ -119,7 +119,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   rendu leurs ordres ou non. »
 - **Écran** : la page d'administration d'une partie lancée de force liste les joueurs, ceux qui n'ont rien rendu d'abord, avec le nombre et
   l'heure du dernier envoi. La confirmation rappelle combien n'ont rien rendu. Le contenu des ordres et les brouillons ne sont jamais montrés.
-- **Tests** : `tests/test_lobby.py`.
+- **Tests** : `tests/site/test_lobby.py`.
 
 ## NBL-D418 — Demandes de lien protégées et suppression de compte (acceptée le 25 décembre 2026)
 
@@ -143,7 +143,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Accessibilité** : la question demande un petit calcul, sans autre voie ; une personne que le calcul gêne doit se faire aider ou
   demander un lien à un administrateur (`lien`). À revoir si un joueur le signale. Un joueur retiré d'une partie par l'administrateur
   peut supprimer son compte et en recréer un : pour l'écarter, l'administrateur bloque son adresse.
-- **Tests** : `tests/test_access.py` (question, champ piège, limite, visiteur), `tests/test_lobby.py` (`test_supprimer_son_compte`,
+- **Tests** : `tests/comptes/test_access.py` (question, champ piège, limite, visiteur), `tests/site/test_lobby.py` (`test_supprimer_son_compte`,
   `test_mon_compte_et_sa_suppression`).
 
 ## NBL-D419 — Fin de partie : classement complet, courriel final, résultats gardés (acceptée le 25 décembre 2026)
@@ -160,7 +160,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   l'historique et aux statistiques. Un compte supprimé y laisse son pseudonyme, détaché du compte (NBL-D418).
 - **Limites** : la carte entière de l'univers et la relecture tour par tour ne sont pas dans ce lot. Les adresses de courriel ne
   figurent jamais au classement.
-- **Tests** : `tests/test_lobby.py` (`test_fin_de_partie`).
+- **Tests** : `tests/site/test_lobby.py` (`test_fin_de_partie`).
 
 ## NBL-D424 — Connexion par mot de passe et courriels plafonnés (acceptée le 26 décembre 2026)
 
@@ -185,7 +185,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Limites** : un attaquant patient peut encore atteindre le plafond de 60 créations et fermer les inscriptions jusqu'au lendemain ; les
   joueurs inscrits et les invitations n'en souffrent pas. Qui connaît l'adresse d'un joueur peut suspendre sa connexion par des essais
   faux ; « Mot de passe oublié » la rétablit. Les essais sont comptés en mémoire : un redémarrage les oublie.
-- **Tests** : `tests/test_access.py`, `tests/test_lobby.py` (`test_creations_de_compte_limitees`, `test_invitations_plafonnees`,
+- **Tests** : `tests/comptes/test_access.py`, `tests/site/test_lobby.py` (`test_creations_de_compte_limitees`, `test_invitations_plafonnees`,
   `test_entrer_par_une_invitation`, `test_compte_d_avant_les_mots_de_passe`).
 
 ## NBL-D428 — Archiver ou supprimer une partie terminée (acceptée le 26 décembre 2026)
@@ -202,7 +202,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   redevient visible, une partie supprimée y paraît annulée.
 - **Limites** : les sauvegardes déjà faites contiennent encore une partie supprimée, jusqu'à leur propre effacement ; remettre une telle
   sauvegarde la fait revenir. Aucun courriel ne prévient les joueurs.
-- **Tests** : `tests/test_lobby.py` (`ShelfTests`).
+- **Tests** : `tests/site/test_lobby.py` (`ShelfTests`).
 
 ## NBL-D433 — Envois rapprochés dans une grande partie (acceptée le 26 décembre 2026)
 
@@ -211,7 +211,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Décision** : le début de l'empreinte d'un lot, qui ne dépend que de l'instantané, ne se calcule qu'une fois par instantané. Un tour inchangé est reconnu
   à la taille et à l'empreinte SHA-256 de son texte, au lieu d'une comparaison caractère par caractère (NBL-D403).
 - **Sans effet** sur les empreintes elles-mêmes, le format du fichier et les contrôles.
-- **Tests** : `tests/test_reprise_partielle.py`.
+- **Tests** : `tests/partie/test_reprise_partielle.py`.
 
 ## NBL-D490 — Page des utilisateurs (acceptée le 27 décembre 2026)
 
@@ -222,7 +222,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Rôles** : lecture retenue, les deux rôles existants, joueur et administrateur. Aucun rôle nouveau. Les règles de NBL-D407 ne changent pas.
 - **Déplacé** : les sections « Administrateurs » et « Adresses bloquées » quittent `/admin` pour cette page.
 - **Traces** : chaque changement de rôle ou blocage est écrit dans le journal du service, par numéros de compte. La recherche part en POST pour que l'adresse cherchée n'entre pas dans les journaux d'accès.
-- **Tests** : `tests/test_lobby.py` (`test_liste_et_fiche_des_utilisateurs`, `test_administrateurs_et_blocage_par_les_ecrans`).
+- **Tests** : `tests/site/test_lobby.py` (`test_liste_et_fiche_des_utilisateurs`, `test_administrateurs_et_blocage_par_les_ecrans`).
 
 ## NBL-D495 — Débloquer et changer un rôle depuis la liste (acceptée le 27 décembre 2026)
 
@@ -230,7 +230,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Liste** : un bouton débloque, un autre rend administrateur ou redonne le rôle de joueur, et ramène à la liste. Bloquer passe par la fiche, qui dit d'abord ce qui arrivera dans chaque partie de la personne.
 - **Inchangé** : personne ne change son propre rôle, et les droits se vérifient sur le serveur à chaque demande.
 - **Téléphone** : chaque utilisateur se lit en fiche, ses actions toujours à l'écran.
-- **Tests** : `tests/test_lobby.py` (`test_debloquer_et_changer_de_role_depuis_la_liste`).
+- **Tests** : `tests/site/test_lobby.py` (`test_debloquer_et_changer_de_role_depuis_la_liste`).
 
 ## NBL-D499 — Un arbitre par partie (acceptée le 27 décembre 2026)
 
@@ -243,7 +243,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Jouer et arbitrer** s'excluent : un arbitre qui s'inscrit cède sa place. Si tous les administrateurs sont inscrits, la partie se joue sans arbitre et l'administration le signale.
 - **Ce qu'il voit** : les tours joués, comme dans NBL-D498. Jamais les ordres du tour ouvert, ni les messages entre joueurs, ni les notes, ni les brouillons. Les joueurs en sont prévenus à l'inscription et dans « Mon compte ».
 - **Technique** : pages à part (`/arbitre/N/`), droit vérifié à chaque demande ; table `referee` à part, sans effet sur une version antérieure.
-- **Tests** : `tests/test_arbitre_et_historique.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`.
 
 ## NBL-D500 — Messages de l'arbitre (acceptée le 27 décembre 2026)
 
@@ -251,7 +251,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Écran** : l'arbitre choisit un joueur et lui écrit. Le joueur le lit dans « Messages », onglet « Arbitre », même en mode CRUEL et une fois la partie finie. Le message est signé « Arbitre », sans nom ni adresse.
 - **Réponse** : le joueur peut répondre, sans pouvoir ouvrir la conversation lui-même ; 20 réponses en 24 heures au plus.
 - **Courriel** : aucun ; remplacé par NBL-D501.
-- **Tests** : `tests/test_arbitre_et_historique.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`.
 
 ## NBL-D501 — Courriel et envoi à tous de l'arbitre (acceptée le 27 décembre 2026)
 
@@ -260,4 +260,4 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Tous les joueurs** : première ligne de la liste. Chacun reçoit le message dans sa propre conversation et peut y répondre ; tous le reçoivent, ou aucun.
 - **Second clic** : un message identique, déjà le dernier envoyé à ce joueur depuis moins de dix minutes, ne repart pas.
 - **Panne de l'envoi** : le message reste remis sur le site, et l'arbitre en est averti. Il l'est aussi quand le joueur n'a plus de compte où écrire.
-- **Tests** : `tests/test_arbitre_et_historique.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`.

@@ -1,4 +1,4 @@
-"""Vérifie que le code reste lisible : tailles, complexité, code inutile et imports circulaires.
+"""Vérifie que le code reste lisible : tailles, complexité, code inutile et sens des imports.
 
     python3 outils/controle_lisibilite.py                # échoue si le code a empiré quelque part
     python3 outils/controle_lisibilite.py --actualiser   # après un progrès, abaisse la liste des écarts tolérés
@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = Path(__file__).with_name("ecarts_toleres.json")
 MAX_FILE_LINES = 500
 MAX_FUNCTION_LINES = 100
+# Un dossier de src/nebula n'importe que lui-même et ceux qui le précèdent ici.
+FOLDERS = ("regles", "partie", "creation", "ecrans", "comptes", "site")
 THRESHOLDS = {"fichier trop long": MAX_FILE_LINES, "fonction trop longue": MAX_FUNCTION_LINES}
 
 
@@ -33,7 +35,11 @@ def measure(root):
         for name, length in function_lengths(tree):
             if length > MAX_FUNCTION_LINES:
                 found.setdefault("fonction trop longue", {})[f"{place}:{name}"] = length
-    circular = circular_modules(imports(trees, root / "src"))
+    graph = imports(trees, root / "src")
+    upward = upward_imports(graph)
+    if upward:
+        found["import qui remonte"] = {link: 1 for link in upward}
+    circular = circular_modules(graph)
     if circular:
         found["import circulaire"] = {module: 1 for module in circular}
     return found
@@ -93,6 +99,18 @@ def imported(node, package):
             base = ".".join(parents[:len(parents) - node.level + 1] + ([base] if base else []))
         yield base
         yield from (f"{base}.{alias.name}" for alias in node.names)
+
+
+def upward_imports(graph):
+    """Les imports d'un dossier vers un autre qui ne doit pas lui servir, par exemple des règles vers les écrans."""
+    return sorted(f"{module} vers {target}" for module, targets in graph.items() for target in targets
+                  if folder_rank(target) > folder_rank(module))
+
+
+def folder_rank(module):
+    """Rang du dossier dans FOLDERS ; ce qui n'est dans aucun dossier peut tout importer."""
+    folder = module.split(".")[1] if module.count(".") > 1 else ""
+    return FOLDERS.index(folder) if folder in FOLDERS else len(FOLDERS)
 
 
 def circular_modules(graph):

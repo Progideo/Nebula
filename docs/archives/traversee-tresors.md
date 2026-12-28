@@ -27,5 +27,5 @@ Le rapport du joueur ne montre que son passage et ses inventaires
 propres. Les anciens profils et les trajets à plusieurs sauts
 incluant un trou noir ne changent pas.
 
-La [recette](../../tests/test_treasure_black_hole_turn.py) vérifie
+La [recette](../../tests/regles/test_treasure_black_hole_turn.py) vérifie
 les pertes, les rapports distincts et le rejeu du tour.

@@ -15,7 +15,7 @@ Le radar garde son propre périmètre. Un ancien rapport mémorisé
 ne donne pas accès à une nouvelle observation et un trou noir
 identifié n’est pas oublié.
 
-La [recette](../../tests/test_explorer_detection.py) sépare un
+La [recette](../../tests/regles/test_explorer_detection.py) sépare un
 simple signalement, une nouvelle identification à partir d’un
 monde vu et le rapport d’un autre joueur. Pour le rapport de
 mise au point, elle teste une projection synthétique. Le moteur

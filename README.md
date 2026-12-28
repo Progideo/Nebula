@@ -11,7 +11,7 @@ qu’il a le droit de voir.
 Python 3.12 ou plus récent suffit, sans rien installer. Depuis la racine du dépôt, cette commande sert une partie fictive :
 
 ```sh
-PYTHONPATH=src:tests python3 -u tests/browser/ecran_de_jeu_fixture.py
+PYTHONPATH=src:. python3 -u tests/browser/ecran_de_jeu_fixture.py
 ```
 
 Elle affiche un lien et une adresse de courriel. Ouvrir le lien, choisir un mot de passe, puis se connecter avec cette adresse. Aucun courriel ne part.
@@ -20,11 +20,11 @@ Fermer l’entrée standard (`Ctrl+D`) arrête tout.
 ## Tester
 
 ```sh
-PYTHONPATH=src python3 -m unittest discover -s tests          # toute la suite, environ dix minutes
-PYTHONPATH=src:tests python3 -m unittest test_board_web -v    # un seul fichier
+PYTHONPATH=src python3 -m unittest discover -s tests -t .       # toute la suite, environ dix minutes
+PYTHONPATH=src python3 -m unittest tests.ecrans.test_board_web -v    # un seul fichier
 ```
 
-Un contrôle signale le code qui devient moins lisible : fonction ou fichier trop long, code inutile, imports circulaires.
+Un contrôle signale le code qui devient moins lisible : fonction ou fichier trop long, code inutile, import dans le mauvais sens.
 Il demande `ruff` :
 
 ```sh

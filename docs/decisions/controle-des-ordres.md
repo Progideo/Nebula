@@ -106,7 +106,7 @@ pire cas pour ce qu’il ignore :
   le propriétaire publié, l’admet).
 
 Mesures sur les vrais rapports publiés, après la seconde revue (générateur
-`fuzz_state`/`fuzz_orders` de `tests/test_robotron_combat.py`, élargi : jusqu’à
+`fuzz_state`/`fuzz_orders` de `tests/regles/test_robotron_combat.py`, élargi : jusqu’à
 quatre ordres par flotte et trois par monde, DEP 3 à 7 avec crédit et trajets
 jusqu’à DEP + 2, mondes possédés en surpopulation, mines possédées protégées) :
 graines 4 à 12, 400 parties chacune, 5 841 lots acceptés, résolus seuls puis
@@ -119,7 +119,7 @@ Après la troisième revue (trajet aller-retour oublié à la capture, mondes de
 plafond insuffisant qui redeviennent neutres à l’ouverture, prise d’un monde
 neutre industriel refusée sans témoin, contrôle de capture non incrémental),
 trois générateurs, code final : générateur de mi-partie du réviseur
-(`tests/robotron_mi_partie.py`, repris de `gen3.py` : vraie galaxie, 5 à 10
+(`tests/aides/robotron_mi_partie.py`, repris de `gen3.py` : vraie galaxie, 5 à 10
 tours d’amorce scriptés, puis 5 tours d’ordres tirés du seul rapport publié),
 graines 11 à 40, 250 parties chacune : 146 520 lots acceptés, résolus seuls puis
 suivis de trois tours sans ordre, 0 levée d’un lot seul hors monde non observé
@@ -261,7 +261,7 @@ Lectures écartées :
 
 - **Publier `own_role` dès le rapport du tour zéro** : nouveau format du rapport de
   départ, rapports déjà publiés différents de ceux d’une partie rejouée ;
-- **Contrôle dans la seule garde du Robotron** (`_combat_guard`) : laisse l’Antiquaire, le
+- **Contrôle dans la seule garde du Robotron** (`deposit_guard`) : laisse l’Antiquaire, le
   Marchand, le Missionnaire et le Pirate lever au tour gelé, et double un contrôle que
   `validate` sait déjà faire ;
 - **Le plus haut coût des classes** quand le rapport se tait : refuserait des lots
@@ -433,7 +433,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   CAR (NBL-D157) : il acceptait un lot que le dépôt refusait.
 - **Décision** : `PlayerTurn` porte `fiche_role` et `fiche_car` (fiche du joueur, données propres, dans tout
   profil ; `own_role` reste limité aux profils qui l’offraient) ; `knowledge.preview(own_role=, own_car=)` les passe à
-  `validate`, comme le dépôt ; le brouillon (`_draft_html.render_draft`, `_draft_web`, `web.py`, `_deposit_web.py`)
+  `validate`, comme le dépôt ; le brouillon (`draft_html.render_draft`, `_draft_web`, `ecrans/web.py`, `ecrans/deposit_web.py`)
   les transmet. Aucun affichage nouveau.
 - **Reste** : l’aperçu ne lit toujours pas le crédit de recherche (NBL-D252, NBL-D255) : ces refus n’apparaissent
   qu’au dépôt.
@@ -471,7 +471,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
   autres ordres se créeront sur l’écran de la carte.
 - **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`_send_checks`).
-- **Lien** : `tests/test_lot_q_interface.py` (`Q40InventoryTests`).
+- **Lien** : `tests/ecrans/test_lot_q_interface.py` (`Q40InventoryTests`).
 
 ## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
 
@@ -523,7 +523,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   (trésor, posture, déclaration, cadeau) n'est pas ajouté une seconde fois : l'écran dit qu'il est déjà dans la liste. Les ordres avec
   quantité s'additionnent toujours. « Émigrer » (E x N) devient « Émigrer des non-convertis » et E x P « Émigrer des populations,
   converties ou non ».
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D411 — Ordres préparés mais pas envoyés (acceptée le 25 décembre 2026)
 
@@ -531,4 +531,4 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 - **Avant la clôture** : la carte prévient dès qu'un ordre est au brouillon sans envoi, ou que le brouillon a changé depuis l'envoi.
 - **Après** : le compte rendu dit qu'aucun ordre n'avait été envoyé et liste les ordres restés au brouillon. L'envoi reste volontaire : un
   brouillon ne part jamais seul.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.

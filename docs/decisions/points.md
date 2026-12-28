@@ -105,7 +105,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
   plusieurs joueurs mêlés, Q16) n'ont pas de victime nommée, donc pas de +2 de Jihad ; le monde corrompu est lu, pour
   toutes les destructions du tour (poids 5 compris), sur les compteurs d'ouverture et les propriétaires du poids 14,
   comme les tirs (NBL-D64).
-- **Lien** : `tests/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
+- **Lien** : `tests/regles/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
 
 ## NBL-D283 — Lot S1-b, bloc 5 : points des embuscades (acceptée le 19 décembre 2026)
 

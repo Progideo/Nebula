@@ -68,7 +68,7 @@ A a 11 VC et B a 2 VT et 4 MP. Les résultats sont les mêmes dans
 l’ordre inverse. Un tir direct de A avec un conditionnel de B
 donne le même résultat, alors que deux conditionnels restent inactifs.
 
-Les [tests T06b](../../tests/test_combat_tour.py) vérifient aussi la
+Les [tests T06b](../../tests/regles/test_combat_tour.py) vérifient aussi la
 riposte au niveau du joueur, les refus de périmètre, la validation
 et la visibilité A/B. Le format des anciens `Player` est inchangé.
 Seul `CombatPlayer` apporte deux champs de niveau. La réouverture

@@ -26,7 +26,7 @@ place dans le déplacement, après les tirs et avant la capture.
   l'étend pas aux flottes vidées par une embuscade. Les profils
   antérieurs gardent leurs refus.
 
-Dans [les oracles](../../tests/test_ambush_turn.py), 3 VC à attaque 50 et un
+Dans [les oracles](../../tests/regles/test_ambush_turn.py), 3 VC à attaque 50 et un
 VT à attaque 30 doublent une puissance de 1,8. Les 4 touches après
 arrondi causent 8 pertes à la flotte de 12 VC dont la cargaison vaut
 10 MP. Il reste 4 VC et 4 MP à l’arrivée. Un saut direct au même monde

@@ -65,7 +65,7 @@ seulement, sans créer de présence ni de rencontre officielle.
 
 ## Recette
 
-Les [tests T03](../../tests/test_sondage_vc.py) fixent les résultats attendus
+Les [tests T03](../../tests/regles/test_sondage_vc.py) fixent les résultats attendus
 avant lecture du moteur. En phase 2, A perd son dernier VC et B n’a pas
 encore construit. La construction de B est pourtant visible dans le
 rapport de fin de tour de A. Le rapport de B est identique à celui du
@@ -87,7 +87,7 @@ CAR en vigueur à cet instant. Seul le dépassement est perdu. La
 construction et la recherche du poids 3 ne recréent pas la cargaison.
 Les anciens profils conservent leur borne conservatrice.
 
-Dans [les oracles D10](../../tests/test_probe_surplus_turn.py), 2 VC, 1 VT
+Dans [les oracles D10](../../tests/regles/test_probe_surplus_turn.py), 2 VC, 1 VT
 à CAR 2 et 4 MP deviennent 1 VC, 1 VT et 3 MP après un sondage. Avec
 deux sondages il reste 2 MP, même après amélioration de CAR et ajout
 d'un VC au poids 3. Une cargaison qui tient encore n'est pas touchée.

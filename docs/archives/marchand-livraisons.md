@@ -57,7 +57,7 @@ déduction, seules les livraisons nettes des marchands sur un monde
 adverse entrent dans le plafond de deux MP par industrie et le
 barème de sept points par MP.
 
-La [recette](../../tests/test_merchant_reload_turn.py) compare le stock
+La [recette](../../tests/regles/test_merchant_reload_turn.py) compare le stock
 existant, les chargements aboutis et les scores individuels. Elle
 ne change ni les marchés admissibles, ni la garde sur les demandes
 concurrentes, ni l’aperçu. Les profils précédents conservent leur

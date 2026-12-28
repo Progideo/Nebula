@@ -404,13 +404,13 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
   le paramètre facultatif `mines`.
 - **Rapport** : nom et données de la mine publiés ensemble (`NamedWorldIntel`, `PlunderedNamedWorldIntel`), avec la
   visibilité existante. Le brouillon propose le nom d'une mine.
-- **Reprise** (`_checkpoint._valid_complete_names`) : `_apply_world_names` est rejouée sur le cadre qui précède « 16 »
+- **Reprise** (`checkpoint._valid_complete_names`) : `_apply_world_names` est rejouée sur le cadre qui précède « 16 »
   (issues, évènements, noms) ; dans chaque cadre, le nom et la classe de chaque monde doivent suivre. Le tour n'est pas
   recalculé.
 - **Générateur** : noms tirés par défaut, mines favorisées ; `--sans-noms` rend les tirages antérieurs. Oracle
   `oracle_noms`, contrefaçons `nom:*`.
 - **Limite** : le format texte d'un monde minier nommé relève de PC32 (lot S3).
-- **Tests** : `tests/test_partie_complete_noms.py`.
+- **Tests** : `tests/regles/test_partie_complete_noms.py`.
 
 ## NBL-D346 — Les VC du neutre bloquent un monde industriel (acceptée le 24 décembre 2026)
 
@@ -418,7 +418,7 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
 - **Défaut** : une flotte neutre armée sur un monde industriel possédé arrêtait la partie, même sans aucun ordre.
 - **Décision** : ses VC comptent comme ceux d'un ennemi, quelle que soit la posture publiée ; les VI, VP et VC propres couvrent.
   Tous les profils : seule une levée disparaît.
-- **Tests** : `tests/test_industry_blockade.py`, `tests/test_regles_neutre_mines_robots.py`.
+- **Tests** : `tests/regles/test_industry_blockade.py`, `tests/regles/test_regles_neutre_mines_robots.py`.
 
 ## NBL-D348 — Une mine suit les règles des autres mondes (acceptée le 24 décembre 2026)
 
@@ -429,13 +429,13 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
   habitants. Les refus de NBL-D299, D307 et D317 et la lecture du registre minier par le dépôt (NBL-D318) sont retirés. Le
   rapport publie au propriétaire l'activité de sa mine robotisée, comme pour une mine humaine, et le dépôt la lit.
 - **Remplace** pour ce profil les parties « mine hors tranche » de NBL-D83, D93, D113, D127, D151 et D236.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_partie_complete_revue.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`, `tests/regles/test_partie_complete_revue.py`.
 
 ## NBL-D349 — Une mine peut être surpeuplée (acceptée le 24 décembre 2026)
 
 - **Source** : R02 § IV.6 p. 21 (dix habitants au-dessus du plafond, chacun meurt une fois sur deux au tour suivant).
 - **Décision** (`complet/1`) : la même tolérance de dix vaut pour une mine. C'était le premier cas d'ordre sans effet.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_partie_complete_revue.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`, `tests/regles/test_partie_complete_revue.py`.
 
 ## NBL-D351 — Un monde vidé par son propriétaire devient neutre (acceptée le 24 décembre 2026)
 
@@ -447,7 +447,7 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
   vaisseaux versés aux VI ou VP d'un monde neutre le restent aussi (`possession_requise`). L'aperçu prévient que le monde
   deviendra neutre.
 - **Remplace** pour ce profil NBL-D80 et NBL-D91.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`.
 
 ## NBL-D363 — Statistiques du rapport (acceptée le 24 décembre 2026)
 
@@ -455,7 +455,7 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
 - **Décision** (`complet/1`) : chaque rapport publie les statistiques exactes de son joueur en fin de tour. Vaisseaux : VC, VT, VI
   et VP. Populations : humains seulement, les robots ont leur ligne. Convertis : ceux de ses mondes, ou tous ceux de sa Foi pour
   un Missionnaire. Cargaison : MP et populations à bord. Industries actives : celles que ses MP et ses populations font tourner.
-- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D364 — Espionnage (acceptée le 24 décembre 2026)
 
@@ -465,14 +465,14 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
   uniformément dans cette marge par le plan de tirages versionné ; celle de l'auteur est exacte. Le classement et la moyenne se
   calculent sur ces estimations. Seuls les joueurs rencontrés sont nommés ; le premier et le dernier restent anonymes s'ils sont
   inconnus. Le relevé décrit la fin du tour et ne vaut que pour ce tour.
-- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D369 — Ordres d'un monde vidé à l'ouverture du tour (acceptée le 24 décembre 2026)
 
 - **Sources** : R02 § VII.4 p. 44 (« Un monde sans population est toujours neutre ») ; § VIII.1 p. 46.
 - **Décision** (`complet/1`) : si la surpopulation vide un monde avant le poids 1, ses ordres (`Z M_m`, sondages, constructions,
   recherche, espions, émigrations, tirs) sont sans effet avec le motif `possession_requise`, au lieu d'un cas non prévu.
-- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+- **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`.
 
 ## NBL-D384 — Construire sur la flotte d'un autre joueur (acceptée le 24 décembre 2026)
 
@@ -501,18 +501,18 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
 
 - **Origine** : NBL-D436. Unité lue : déchargements.
 - **Décision** (`complet/1`) : ce qui ne tient pas reste à bord.
-- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`CargoTests`).
 
 ## NBL-D447 — Un chargement peut vider le monde (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : chargements.
 - **Décision** (`complet/1`) : il n'est plus obligatoire de laisser un habitant ou un robot. Le monde vide devient neutre.
 - **Remplace** : l'habitant gardé par NBL-D109.
-- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`CargoTests`).
 
 ## NBL-D461 — L'émigration n'a pas de limite d'arrivée (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : émigration, ouverture.
 - **Décision** (`complet/1`) : toute la population envoyée arrive, même loin au-dessus du plafond. Au tour suivant, chaque habitant en trop meurt une fois sur deux, et les convertis perdent leur part, arrondie vers le bas.
 - **Remplace** : la marge de dix habitants de l'émigration.
-- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`).

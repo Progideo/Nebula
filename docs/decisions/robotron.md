@@ -921,7 +921,7 @@ ne l’écrit que dans ce profil : les points de reprise antérieurs restent ide
 - **Brouillon et aperçu** : « Charger des robots » proposé sur son monde robotisé (au moins 2 robots, place
   libre, pas de bombe) ; « Décharger des robots » aux flottes qui en portent, sur son monde ou un monde d’autrui
   (sous condition) ou un monde neutre vu sans population au plus bas (`vacant_world`). Libellés et conditions
-  dans `_draft_html` (les conditions manquantes de C3, `possession_ou_autorisation_au_poids_5` et
+  dans `draft_html` (les conditions manquantes de C3, `possession_ou_autorisation_au_poids_5` et
   `partage_au_prorata_des_demandes`, y sont ajoutées au passage).
 - **Pilote local** : `provision_pilot` amorce `robot_cargo=()` dans ce profil, `next_snapshot` le reporte.
 
@@ -989,13 +989,13 @@ pas de déchargement chez autrui sans son accord, ni sur un monde neutre peuplé
   avec les MP et les non-convertis (NBL-D115).
 - **Pertes** : MP d’abord (NBL-D115) ; puis le surplus de populations au-delà de la place restante se répartit entre
   non-convertis et robots au rapport de la cargaison, au prorata de NBL-D53, demi-unité aux non-convertis
-  (`_split_cargo_loss`, comme N / C au lot C5, NBL-D134) ; évènements internes `perte_n_combat` et `perte_r_combat`,
+  (`split_cargo_loss`, comme N / C au lot C5, NBL-D134) ; évènements internes `perte_n_combat` et `perte_r_combat`,
   imputés au propriétaire de la flotte. Exemple : 4 N, 4 R, 2 MP, place 4 : 2 MP, 1 N, 1 R perdus.
 - **Points** : seuls les non-convertis détruits comptent dans `populations_detruites_en_cargaison` (2 points au
   Robotron qui tire, −1 à l’Empereur et à l’Antiquaire, NBL-D116) ; un robot détruit ne rapporte et ne coûte rien
   à personne (« 2 points par vaisseau, population ou par industrie » : les robots n’en sont pas ; R02 ne donne aucun
   point pour un robot détruit, NBL-D82) ; le propriétaire de la flotte (Robotron ou non) ne perd rien pour ses robots.
-- **Garde du dépôt (NBL-D70)** : `_combat_guard` compte les robots dans la cargaison au pire cas (pleine) ;
+- **Garde du dépôt (NBL-D70)** : `deposit_guard` compte les robots dans la cargaison au pire cas (pleine) ;
   `tir_destruction_complete_hors_tranche` refuse au dépôt un tir qui pourrait vider la flotte, comme en C2.
 
 ## NBL-D142 — Points des humains tués par des robots déchargés hors Robotron (acceptée le 14 décembre 2026)
@@ -1165,7 +1165,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
 
 ## NBL-D201 — Lot I : attaques de robots de plusieurs joueurs sur un même monde, conflit A4 d’abord (acceptée le 17 décembre 2026)
 
-- **Périmètre** : résolution du poids 14 (`coloniser._resolve_robot_attacks`, `_concurrent_robot_attacks`,
+- **Périmètre** : résolution du poids 14 (`resolution._resolve_robot_attacks`, `_concurrent_robot_attacks`,
   `robot_attack_clash`), tous les profils dotés de l’attaque de robots (`robotron_attack_supported` :
   `robotron-attaque/1` et ses successeurs jusqu’à `robotron-tirs/1`, `cargaison-populations/1` à `/3`). Le contrôle
   du lot (`_check_orders`) ne lève plus `attaques_robots_concurrentes_hors_tranche` (NBL-D86) ; les autres refus de
@@ -1207,7 +1207,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
   populations ne suivent pas la « froide logique binaire » des robots (§ VI.5.1). Recommandation retenue : la plus
   simple et la plus neutre (traitement simultané, A4 déjà en place, puis la règle d’une attaque seule).
 - **Condition (revue du lot I)** : la règle ne joue que si le monde visé n'a subi, avant le conflit, aucun changement
-  de robots ou de possession (`coloniser.robot_clash_disturbed`, sur les évènements publiés avant le premier
+  de robots ou de possession (`resolution.robot_clash_disturbed`, sur les évènements publiés avant le premier
   `attaque_robots` du poids 14) : aucun évènement d'un poids précédent dont il est le sujet ou la cible et dont le
   type contient « robot », commence par `capture` ou `monde_vide_apres`, ou vaut `populations_tuees` (robotisation,
   déchargement ou émigration de robots, capture de robots, NBL-D138) ; et aucun tir sur ses populations au poids 14
@@ -1219,12 +1219,12 @@ l’ordre sans objet, comme le tir de NBL-D148.
   sur un monde où deux joueurs lancent des robots, tour qui levait avant I ; ailleurs, calcul et ordre des évènements
   sont inchangés (un seul joueur : même appel de `_robot_assault`). Types d’évènements existants
   (`robots_detruits`, `capture_robots`, `monde_vide_apres_attaque`, `populations_tuees`) : format publié identique.
-- **Lien** : `tests/test_attaques_concurrentes.py` (dont `DisturbedWorldTests`), `tests/test_robotron_attaque.py`
+- **Lien** : `tests/regles/test_attaques_concurrentes.py` (dont `DisturbedWorldTests`), `tests/regles/test_robotron_attaque.py`
   (`test_rule_refusals`).
 
 ## NBL-D203 — Lot J : robots de plusieurs joueurs arrivés sur un même monde neutre au poids 5, conflit A4 d’abord (acceptée le 17 décembre 2026)
 
-- **Périmètre** : résolution du poids 5 (`coloniser._resolve_robot_emigrations`, `robot_emigration_clash`,
+- **Périmètre** : résolution du poids 5 (`resolution._resolve_robot_emigrations`, `robot_emigration_clash`,
   `_unload_robots`) et contrôle du lot (`_check_orders`), profils dotés de l’émigration de robots
   (`robotron-emigration/1` et successeurs, dont `robotron-cargaison/1` pour les robots déchargés de R8). Un lot ne
   contient que les ordres d’un joueur : le dépôt (`knowledge`, garde NBL-D70) n’est pas touché et refuse toujours, dans
@@ -1261,12 +1261,12 @@ l’ordre sans objet, comme le tir de NBL-D148.
   inchangé (mêmes évènements, même ordre). Paramètres nouveaux facultatifs (`forces`, `meetings`). Types
   d’évènements existants : format publié identique.
 - **Point de reprise** : NBL-D205.
-- **Lien** : `tests/test_emigrations_concurrentes.py` (`ConcurrentRobotArrivalTests`),
-  `tests/test_robotron_cargaison.py` (`test_robots_of_two_players_on_one_world_stay_outside`).
+- **Lien** : `tests/regles/test_emigrations_concurrentes.py` (`ConcurrentRobotArrivalTests`),
+  `tests/regles/test_robotron_cargaison.py` (`test_robots_of_two_players_on_one_world_stay_outside`).
 
 ## NBL-D204 — Lot J : robots et populations arrivés sur un même monde neutre, populations d’abord (acceptée le 17 décembre 2026)
 
-- **Périmètre** : comme NBL-D203 (`coloniser._robot_meetings`, `_resolve_robot_emigrations`, `_check_orders`).
+- **Périmètre** : comme NBL-D203 (`resolution._robot_meetings`, `_resolve_robot_emigrations`, `_check_orders`).
 - **Règle** : sur un monde **neutre** (avant les arrivées) où arrivent au poids 5 des robots (d’un ou de plusieurs
   joueurs) et des populations humaines (émigrées « E x N/P » ou déchargées « D x N »), aucun joueur n’envoyant à la
   fois robots et populations et aucun converti n’arrivant : les populations arrivent d’abord et la capture par
@@ -1297,8 +1297,8 @@ l’ordre sans objet, comme le tir de NBL-D148.
 - **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un monde où le tour levait. Un seul
   joueur sans populations arrivées : chemin inchangé.
 - **Point de reprise** : NBL-D205.
-- **Lien** : `tests/test_emigrations_concurrentes.py` (`RobotsAndPopulationsTests`), `tests/test_cargaison_capture.py`
-  (`test_mines_and_robots_stay_outside`), `tests/test_robotron_emigration.py` (`test_concurrent_arrivals`).
+- **Lien** : `tests/regles/test_emigrations_concurrentes.py` (`RobotsAndPopulationsTests`), `tests/regles/test_cargaison_capture.py`
+  (`test_mines_and_robots_stay_outside`), `tests/regles/test_robotron_emigration.py` (`test_concurrent_arrivals`).
 
 ## NBL-D219 — Lot Q (Q3) : robots émigrés d’un Empereur ou d’un Antiquaire, −1 par humain tué (acceptée le 19 décembre 2026)
 
@@ -1329,8 +1329,8 @@ l’ordre sans objet, comme le tir de NBL-D148.
   montant faux sont refusés. Dans `robotron-emigration/1` et `robotron-bombe/1`, le score n’est pas recalculé par le
   point de reprise (niveau existant).
 - **Mesures** : voir [Lot Q — bloc A](../archives/parite-depot-resolution.md#lot-q--bloc-a).
-- **Lien** : `tests/test_lot_q.py` (`EmigratedRobotKillsTests`), `tests/test_robotron_cargaison.py`,
-  `tests/test_robotron_emigration.py`, `tests/test_robotron_bombe.py` (oracles des fuzz ajustés).
+- **Lien** : `tests/regles/test_lot_q.py` (`EmigratedRobotKillsTests`), `tests/regles/test_robotron_cargaison.py`,
+  `tests/regles/test_robotron_emigration.py`, `tests/regles/test_robotron_bombe.py` (oracles des fuzz ajustés).
 
 ## NBL-D220 — Lot Q (Q4) : points du Robotron d’une perte commune dans `robotron-destructions/1` (acceptée le 19 décembre 2026)
 
@@ -1356,11 +1356,11 @@ l’ordre sans objet, comme le tir de NBL-D148.
   identiques, 25 changent de motif (tous avec un tir concentré auquel participe un Robotron, sur 36 tours à tir
   concentré), 62 tours suivants ne changent que par le total reporté ; aucun monde, flotte, évènement publié ou issue
   ne change, aucun refus ne change.
-- **Lien** : `tests/test_lot_q.py` (`RobotronSharedLossTests`), `tests/test_robotron_destructions.py`.
+- **Lien** : `tests/regles/test_lot_q.py` (`RobotronSharedLossTests`), `tests/regles/test_robotron_destructions.py`.
 
 ## NBL-D221 — Lot Q (Q5) : « T x R I » de l’ancien propriétaire d’un monde pris au poids 5 (acceptée le 19 décembre 2026)
 
-- **Périmètre** : poids 6 de `coloniser.resolve` (profils dotés de la transformation de robots et du déchargement de
+- **Périmètre** : poids 6 de `resolution.resolve` (profils dotés de la transformation de robots et du déchargement de
   robots d’autrui : `robotron-cargaison/1`, `robotron-tirs/1`). Clôt la limite laissée par NBL-D154.
 - **Règle** : si, au poids 6, le monde d’un « M_m T x R I » n’appartient plus à l’auteur de l’ordre (pris au poids 5
   par les robots déchargés d’un autre joueur) et garde assez de robots, la transformation ne s’exécute pas : issue non
@@ -1378,17 +1378,17 @@ l’ordre sans objet, comme le tir de NBL-D148.
 - **Politique de version (NBL-D55, précédent NBL-D154)** : correction sur place ; seuls changent les tours où le cas se
   produit. Format publié identique (motif existant). Dépôt inchangé (information cachée : cargaison et ordres
   d’autrui).
-- **Point de reprise** (`_checkpoint._valid_result_robot_transforms`, nouveau, tous profils) : chaque « T x R I » dont
+- **Point de reprise** (`checkpoint._valid_result_robot_transforms`, nouveau, tous profils) : chaque « T x R I » dont
   l’issue est au poids 6 est recalculé depuis le cadre « 5 » (somme demandée contre la population, puis propriétaire) ;
   une issue appliquée, un motif faux ou un évènement du poids 6 ajouté ou retiré sont refusés. Le contrôle couvre
   aussi NBL-D154, jusque-là non recalculé.
 - **Mesures** : voir [Lot Q — bloc A](../archives/parite-depot-resolution.md#lot-q--bloc-a).
-- **Lien** : `tests/test_lot_q.py` (`TransformOnTakenWorldTests`), `tests/test_robotron_cargaison.py`
+- **Lien** : `tests/regles/test_lot_q.py` (`TransformOnTakenWorldTests`), `tests/regles/test_robotron_cargaison.py`
   (`WeightSixTests`).
 
 ## NBL-D222 — Lot Q (Q6) : attaque de robots dont tous les VC à transformer sont détruits (acceptée le 19 décembre 2026)
 
-- **Périmètre** : poids 14 (`coloniser._resolve_robot_attacks`), profils dotés de l’attaque de robots
+- **Périmètre** : poids 14 (`resolution._resolve_robot_attacks`), profils dotés de l’attaque de robots
   (`robotron_attack_supported` : `robotron-attaque/1` à `robotron-tirs/1`, `cargaison-populations/1` à `/3`). Clôt la
   limite de NBL-D198.
 - **Règle** : une attaque de robots qui ne lance aucun robot parce que tous ses VC à transformer sont détruits par les
@@ -1413,7 +1413,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
   `vc_d_attaque_insuffisants`, sans `attaque_robots` ; l’ancienne publication (appliquée, 0 robot), `flotte_vide` et
   un motif retiré sont refusés.
 - **Mesures** : voir [Lot Q — bloc A](../archives/parite-depot-resolution.md#lot-q--bloc-a).
-- **Lien** : `tests/test_tours_combines.py` (`test_transformed_vc_all_lost_fleet_left_is_refused_with_a_reason`).
+- **Lien** : `tests/regles/test_tours_combines.py` (`test_transformed_vc_all_lost_fleet_left_is_refused_with_a_reason`).
 
 ## NBL-D223 — Lot Q : volet règle de Q16, Q19, Q21 et Q22 (acceptée le 19 décembre 2026)
 
@@ -1455,7 +1455,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 ## NBL-D234 — Lot Q, bloc C (Q14) : robots de plusieurs joueurs arrivés sur un monde possédé ou robotisé, conflit A4 au poids 5 (acceptée le 19 décembre 2026)
 
-- **Périmètre** : résolution du poids 5 (`coloniser._resolve_robot_emigrations`, `_robot_meetings`, `_unload_robots`,
+- **Périmètre** : résolution du poids 5 (`resolution._resolve_robot_emigrations`, `_robot_meetings`, `_unload_robots`,
   `_check_orders`), profils de l’émigration de robots (`robotron-emigration/1` et successeurs : `robotron-bombe/1`,
   `cargaison-populations/1` à `/3`, `robotron-cargaison/1`, `robotron-tirs/1`). Le dépôt n’est pas touché (un lot ne
   contient que les ordres d’un joueur ; il refuse toujours robots et populations d’un même joueur vers un même monde).
@@ -1475,7 +1475,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche` sur un monde
   possédé ou robotisé. Restent levés : un même joueur qui envoie robots et populations vers un même monde (refusé au
   dépôt), des convertis arrivés avec des robots (Q15, NBL-D235).
-- **Exemples** (`tests/test_lot_q_robots.py`, `Q14OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
+- **Exemples** (`tests/regles/test_lot_q_robots.py`, `Q14OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
   robots, P (déchargeur déclaré) 3 : M garde 12 − 3 = 9. M0 à 2 robots, M 2, P 9 : P garde 5 et prend M0 ; P 4 :
   égalité, M0 neutre et vide. E0 (Empereur, 10 habitants), J décharge 6 robots, K 2 : J garde 4, tue les 10 habitants,
   perd 2 robots, prend E0 avec 2 robots (20 points).
@@ -1497,7 +1497,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   populations, aussi bien des populations normales que des convertis ou des robots ») ; arrivés au même tour que des
   robots d’autres joueurs, ils arrivent d’abord avec les autres populations (NBL-D204), puis les robots attaquent toute
   la population ; les pertes se partagent entre non-convertis et convertis au prorata, avec l’arrondi de NBL-D53
-  (`_split_cargo_loss`, demi-unité aux non-convertis), comme les pertes de populations des tirs (NBL-D179) ; un
+  (`split_cargo_loss`, demi-unité aux non-convertis), comme les pertes de populations des tirs (NBL-D179) ; un
   converti tué par des robots d’un autre joueur est un martyr (NBL-D180).
 - **Non codé (limite assumée)** : aucun profil n’admet à la fois l’émigration de robots et les convertis (chaîne du
   Robotron sans Missionnaire, chaîne du Missionnaire sans robots ; `Q15ConvertsTests.test_no_profile_has_both_converts_and_robots`) :
@@ -1509,7 +1509,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 
 > **Remplacée, en tout ou en partie, par NBL-D348.**
 
-- **Règle** : celle de NBL-D223. Code : `coloniser._humans_on_robots`, appelé au poids 5 après les arrivées
+- **Règle** : celle de NBL-D223. Code : `resolution._humans_on_robots`, appelé au poids 5 après les arrivées
   d’humains (émigrés « E x N/P ») sur un monde robotisé, avant les robots arrivés (Q14) : les humains de tous les
   émigrants s’additionnent ; les robots du monde (avec ceux construits au poids 3, publiés
   `arrivee_robots_construits`) les affrontent : 1 robot tue 4 humains, 4 humains tuent 1 robot. Évènements existants
@@ -1538,7 +1538,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   des attaques concurrentes (et l’attaque seule) se joue sur le monde **tel qu’il est au moment du conflit** :
   propriétaire, population et robotisation après le poids 5 (robots construits arrivés, émigrations, déchargements,
   captures) et après les tirs du poids 14 sur ses populations (« Résolution des conflits issus des attaques de robots »
-  après tous les actes du poids 14, § VIII.1 p. 47). Code : `coloniser._robot_attack_conflict` (partagé avec le point
+  après tous les actes du poids 14, § VIII.1 p. 47). Code : `resolution._robot_attack_conflict` (partagé avec le point
   de reprise) ; `robot_clash_disturbed` reste comme diagnostic, la résolution ne l’appelle plus.
 - **Justification** : la condition protégeait le point de reprise, qui lisait la force du propriétaire à l’instantané ;
   le point de reprise recalcule désormais l’état du moment (NBL-D240), la condition n’a plus d’objet. R02 ne donne
@@ -1590,7 +1590,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   populations/robots qui ont été émigrés et qui les a émigrés. L’éventuel nouveau propriétaire du monde est
   déterminé. » Les robots construits sont donc des arrivées du propriétaire, comptées dans le conflit, quel que soit
   le nombre d’attaquants.
-- **Décision** (recommandation de la revue, retenue) : `coloniser._resolve_robot_emigrations` ajoute les robots
+- **Décision** (recommandation de la revue, retenue) : `resolution._resolve_robot_emigrations` ajoute les robots
   construits au monde robotisé avant le conflit d’un seul joueur qui y décharge des robots
   (`arrivee_robots_construits` publiée avant `robots_detruits`), comme NBL-D234 le fait pour plusieurs. Exemple : P
   garde P0 avec 15 − 11 = 4 robots. Sans construction, rien ne change.
@@ -1604,7 +1604,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   oubliés, monde laissé à l’attaquant, pertes changées, arrivée des robots construits retirée.
 - **Dépôt** : NBL-D265 compte ces robots dans la force du propriétaire.
 - **Mesure** : reprises exactes inchangées (voir NBL-D267) ; aucun écart dans `gardes_mesure tout 11 60`.
-- **Lien** : `tests/test_lot_q_robots.py`, `BuiltRobotsDefendTests`.
+- **Lien** : `tests/regles/test_lot_q_robots.py`, `BuiltRobotsDefendTests`.
 
 ## NBL-D271 — Lot S1, PC4 : embuscades du Robotron et du Missionnaire (acceptée le 19 décembre 2026)
 
@@ -1639,7 +1639,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   arrivés rejoignent le registre avant l'étape des robots. `_robot_meetings` les admet.
 - **Reste levé** : un même joueur qui envoie robots et populations sur un monde (PC20). Le dépôt refuse aussi ses robots
   avec ses propres « D x C » ou « D x P » sur ce monde.
-- **Reprise** (`_checkpoint._FaithWalk`) : la population humaine est suivie depuis le cadre précédent, les morts et les
+- **Reprise** (`checkpoint._FaithWalk`) : la population humaine est suivie depuis le cadre précédent, les morts et les
   martyrs attendus sont recalculés à la fin de chaque étape et comparés aux évènements, à leur place. Les convertis partis
   vers un trou noir sont recalculés du lot gelé : plus aucun monde n'est « incertain » dans ce profil. Le tour n'est pas
   recalculé.
@@ -1647,7 +1647,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   dirigées), contrefaçons `foi:*`.
 - **Limite** : les humains arrivés sur un monde robotisé sont tués sans victime désignée (émigrants mêlés, NBL-D236,
   NBL-D282). Les robots d'un Missionnaire y perdent donc 1 point par population, même si elle vient de la cible du Jihad.
-- **Tests** : `tests/test_partie_complete_foi_robots.py`.
+- **Tests** : `tests/regles/test_partie_complete_foi_robots.py`.
 
 ## NBL-D336 — Lot S2, bloc 1 : bombe sur un monde où vivent des convertis (acceptée le 23 décembre 2026)
 
@@ -1663,7 +1663,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Moteur et reprise** : mêmes fonctions que NBL-D334, évènements `convertis_tues_par_bombe` et `martyrs_bombe`.
 - **Dépôt** : le refus `convertis_au_dela_de_la_population` est retiré de la garde. La levée de même nom reste dans le
   moteur comme contrôle de cohérence à la mise au point.
-- **Tests** : `tests/test_partie_complete_bombes.py`.
+- **Tests** : `tests/regles/test_partie_complete_bombes.py`.
 
 ## NBL-D337 — Lot S2, bloc 1 : bombe sur une mine (acceptée le 23 décembre 2026)
 
@@ -1678,7 +1678,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   demeure, car R02 ne la cite pas parmi ce qui disparaît ; c'est un choix du projet (PC18). Le nom demeure (NBL-D333).
 - **Suite** : un monde sans population ne se prend pas au poids 15, même sous une flotte en guerre. La mine bombée reste
   neutre tant qu'elle n'est pas repeuplée.
-- **Reprise** (`_checkpoint._valid_complete_capacity`) : la capacité de chaque monde ne change dans aucun cadre avant la
+- **Reprise** (`checkpoint._valid_complete_capacity`) : la capacité de chaque monde ne change dans aucun cadre avant la
   mise au point ; elle y gagne la seule `augmentation_capacite_miniere` publiée.
 - **Limite antérieure, mesurée** : le compteur de possession d'une mine (`possession_turns`), falsifié dans les cadres,
   passe la reprise ; seule la vérification par rejeu le voit (NBL-D331).
@@ -1686,7 +1686,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   rappelle les trois règles (mine, martyrs, Jihad).
 - **Reste levé** : tirs sur le monde, robots et cargaisons de populations sur une mine (PC18) ; bombe et attaque de robots
   du même joueur sur un même monde (PC20).
-- **Tests** : `tests/test_partie_complete_bombes.py`.
+- **Tests** : `tests/regles/test_partie_complete_bombes.py`.
 
 ## NBL-D350 — Robots chez autrui, flotte entière en robots ou en bombe (acceptée le 24 décembre 2026)
 
@@ -1699,7 +1699,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   vide, elle suit l'étape de capture (NBL-D15).
 - **MP à bord** : ce qui ne tient plus est perdu, comme au sondage (NBL-D10) ; choix du projet.
 - **Remplace** pour ce profil la partie hors tranche de NBL-D93, D96 et D102, et NBL-D313.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `test_partie_complete_revue.BombMevaTests`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`, `test_partie_complete_revue.BombMevaTests`.
 
 ## NBL-D353 — Un largage de bombe est une agression (acceptée le 24 décembre 2026)
 
@@ -1707,7 +1707,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   un largage de bombe […] est considéré comme une agression » ; J02 dit de même. La FAQ (2003) suit R02 (2002) et le précise.
 - **Décision** (`complet/1`) : larguer une bombe sur le monde d'un joueur déclenche ses tirs conditionnels contre l'auteur, et ceux
   de qui l'a déclaré allié. La bombe tombe quand même (NBL-D97).
-- **Remplace** pour ce profil l'interprétation A7. **Tests** : `tests/test_regles_faq_marchand.py`.
+- **Remplace** pour ce profil l'interprétation A7. **Tests** : `tests/regles/test_regles_faq_marchand.py`.
 
 ## NBL-D388 — La bombe rase la capacité minière (acceptée le 24 décembre 2026)
 
@@ -1742,10 +1742,10 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : un robot détruit par le tir d'une flotte compte comme un vaisseau. Ce qui meurt à bord d'une flotte ne rapporte et ne coûte rien, à aucune classe.
 - **Remplace** : étend NBL-D354.
-- **Tests** : `tests/test_partie_complete_bareme.py`.
+- **Tests** : `tests/regles/test_partie_complete_bareme.py`.
 
 ## NBL-D465 — Morts de l'attaque des robots (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : au poids 5, chaque Robotron ne compte que les habitants tués par ses propres robots.
-- **Tests** : `tests/partie_complete_mesure.py` (oracle des points).
+- **Tests** : `tests/aides/partie_complete_mesure.py` (oracle des points).

@@ -59,7 +59,7 @@ même monde. La décision de ne traiter que ce cas borne cette tranche.
 
 ## Recette
 
-Les [tests T05](../../tests/test_transferts_flottes.py) exercent le cas
+Les [tests T05](../../tests/regles/test_transferts_flottes.py) exercent le cas
 A→B→C, le cumul des deux types, l’indépendance de l’ordre de saisie,
 le dépassement de stock, le surplus de cargaison, le VC déjà consommé
 par un sondage (T03), le déplacement consécutif, la visibilité et la

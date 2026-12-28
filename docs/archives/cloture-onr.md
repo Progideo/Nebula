@@ -67,7 +67,7 @@ la partie et n'exposer que les DTO adéquats par rôle.
 
 ## Recette
 
-Les [oracles T12 et T14](../../tests/test_turns.py) reprennent l'instantané
+Les [oracles T12 et T14](../../tests/partie/test_turns.py) reprennent l'instantané
 et les tirages synthétiques des lots 5 et 6. Les attendus ont été posés avant
 l'implémentation et le module de recette a d'abord échoué à l'import du
 service absent. La suite vérifie notamment les cas suivants.

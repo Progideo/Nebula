@@ -73,7 +73,7 @@ la perte de vaisseaux ne lui coûte aucun point et ne crée aucun martyr.
 
 `provision_pilot` amorce ce profil depuis un dossier de lancement avec
 des Missionnaires ; le profil de base le refuse (`classe_hors_tranche`).
-La [recette](../../tests/test_missionnaire_possession.py) couvre les points
+La [recette](../../tests/regles/test_missionnaire_possession.py) couvre les points
 sur plusieurs tours, la capture et l’émigration contestée, l’égalité des
 autres scores avec le profil de base, les refus, le libellé du rapport,
 le rejeu et un aller-retour durable jusqu’à l’ouverture du tour 2.
@@ -280,7 +280,7 @@ jusqu’à ce qu’un camp quitte l’orbite.
 - la surpopulation d’une mine (`surpopulation_et_mine_hors_tranche`) et la
   neutralisation d’une mine disputée sans converti ni conflit de Foi.
 
-La [recette](../../tests/test_missionnaire_conversion.py) couvre l’arrondi et
+La [recette](../../tests/regles/test_missionnaire_conversion.py) couvre l’arrondi et
 son tirage borné, les exemples R02 du conflit (60/40 → 70 %, 10/5/3 →
 78/22/0 %), les exclusions (paix, VT, VI, autres classes), la capture avec
 protections, D48, la prise d’une mine par conversion (D09) et d’une mine
@@ -417,7 +417,7 @@ Restent hors tranche :
 - les limites de la base et de M3, inchangées (blocage variable, enveloppes
   hors D15, surpopulation d’une mine, etc.).
 
-La [recette](../../tests/test_missionnaire_emigration.py) couvre les exemples de
+La [recette](../../tests/regles/test_missionnaire_emigration.py) couvre les exemples de
 § IV.2 (capture d’un monde neutre par la Foi des convertis émigrés par un autre
 joueur, majorité, égalité et autre émigrant), le prorata de « E x P » et ses
 arrondis, la fusion avec la même Foi et les conflits à l’arrivée (monde d’un
@@ -522,7 +522,7 @@ publique des PC déchargés ; le Jihad, les martyrs et les pénalités (M6, M7) 
 limites de la base et de M3, inchangées hors de l’étape de capture (blocage
 variable, surpopulation d’une mine, etc.).
 
-La [recette](../../tests/test_missionnaire_deconversion.py) couvre l’exemple chiffré
+La [recette](../../tests/regles/test_missionnaire_deconversion.py) couvre l’exemple chiffré
 de D57, la cargaison entière sans quantité, les PC sans converti (monde peuplé ou
 vide), toutes les classes sur tout monde, l’ordre sans cargaison restante,
 plusieurs flottes sur un monde (rangs indépendants des identifiants d’ordre),
@@ -605,7 +605,7 @@ Restent hors tranche : les martyrs, la pénalité pour une population ou une
 industrie détruite et le tir sélectif des VP (D61) ; le Jihad et ses bonus (M7) ;
 la bombe ; les limites de la base, de M3 et de M5, inchangées.
 
-La [recette](../../tests/test_missionnaire_martyrs.py) couvre le tir direct, le tir
+La [recette](../../tests/regles/test_missionnaire_martyrs.py) couvre le tir direct, le tir
 conditionnel déclenché ou non, le tir sur VP et sur VI, la cargaison perdue,
 le tir sur une autre Foi, le point d’extension du Jihad, l’égalité des scores des
 autres classes, la répartition D60 (primitive, Missionnaire et Empereur, deux
@@ -722,7 +722,7 @@ voit pas, transferts du poids 11 des autres joueurs (flotte visée allégée,
 flotte du Missionnaire alimentée) et tirs concentrés de plusieurs joueurs sur
 la même flotte ; la base refuse alors le tour à la résolution, comme M6.
 
-La [recette](../../tests/test_missionnaire_jihad.py) couvre la déclaration active le
+La [recette](../../tests/regles/test_missionnaire_jihad.py) couvre la déclaration active le
 tour même, le remplacement au tour T + 5 et son refus avant, la même cible, la
 persistance sans ordre, les refus avec parité (soi-même, pseudonyme inconnu, autre
 classe, doublon), la cible non rencontrée, l’aperçu ; le CAtt 13 et 14, ATT 10 → 14,

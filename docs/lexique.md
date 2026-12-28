@@ -21,7 +21,7 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Embuscade | Tir automatique sur une flotte qui traverse un monde occupé | `ambush` |
 | Tir conditionnel | Tir de riposte, seulement si l’autre attaque | `CONDITIONAL_…` |
 | Trou noir | Faux monde qui détruit des vaisseaux et envoie le reste au hasard | `kind="trou_noir"` |
-| La Chose | Trésor capricieux, régi par le hasard | `_thing_turn.py` |
+| La Chose | Trésor capricieux, régi par le hasard | `regles/thing_turn.py` |
 
 ## Les classes
 
@@ -32,9 +32,9 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Martyr | Converti tué par un autre joueur | `martyrs` |
 | Monde robotisé | Monde peuplé de robots | `robots` |
 | MEVA | Mise en valeur : l’Explorateur sacrifie des VC pour améliorer un monde | `Action.MEVA` |
-| PE | Potentiel d’exploration du monde de départ d’un joueur | `exploration.py` |
+| PE | Potentiel d’exploration du monde de départ d’un joueur | `regles/exploration.py` |
 | Pillage, piratage | Prendre les richesses d’un monde ; prendre une flotte | `PLUNDER_WORLD`, `piracy` |
-| Musée, famille | Réunions de trésors qui rapportent des points | `treasure_scores.py` |
+| Musée, famille | Réunions de trésors qui rapportent des points | `regles/treasure_scores.py` |
 
 ## Les recherches
 
@@ -55,11 +55,11 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Mise au point | Fin du tour : naissances, extraction, points | dernière phase |
 | Dépôt | Envoi des ordres au serveur | `submit` |
 | Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |
-| ONR | Ordres non rendus : aucun envoi avant l’échéance | `turns.py` |
+| ONR | Ordres non rendus : aucun envoi avant l’échéance | `partie/turns.py` |
 | Résolution | Calcul du tour | `resolve_turn` |
 | Rapport, compte rendu | Ce qu’un joueur apprend du tour | `PublishedReport`, `TurnAccount` |
-| Point de reprise | Ce qui permet de reprendre une partie après un arrêt | `_checkpoint.py` |
-| Garde | Refus d’un ordre, avant l’envoi, parce que le moteur ne saurait pas le jouer | `_combat_guard.py` |
+| Point de reprise | Ce qui permet de reprendre une partie après un arrêt | `partie/checkpoint.py` |
+| Garde | Refus d’un ordre, avant l’envoi, parce que le moteur ne saurait pas le jouer | `partie/deposit_guard.py` |
 | Fiche | Les données propres d’un joueur : classe, recherches, points ; à l’écran, le détail d’un monde | `Sheet` |
 | Profil | Variante de règles d’une partie | `Profile` |
 
