@@ -81,11 +81,10 @@ class DeclarationTests(unittest.TestCase):
         plunder = apply(grant)
         world = WorldAtWeight16("A", "B")
         effective_pi = plunder.state.pairs(Permission.PLUNDER)
-        self.assertTrue(world.may_plunder("A", is_pirate=True, effective_pi=effective_pi))
-        self.assertFalse(world.may_plunder("A", is_pirate=False, effective_pi=effective_pi))
+        self.assertTrue(world.may_plunder("A", effective_pi=effective_pi))
         self.assertFalse(world.may_name("A"))
         revoked = apply(replace(grant, action=DeclarationAction.REVOKE_PLUNDER), state=plunder.state)
-        self.assertFalse(world.may_plunder("A", is_pirate=True, effective_pi=revoked.state.pairs(Permission.PLUNDER)))
+        self.assertFalse(world.may_plunder("A", effective_pi=revoked.state.pairs(Permission.PLUNDER)))
 
     def test_names_and_current_messaging_remain_two_different_permissions(self):
         members = {f"compte-prive-{actor}": actor for actor in PARTICIPANTS}

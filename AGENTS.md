@@ -14,7 +14,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 ## Écrire pour une personne
 
 - Une fonction fait une chose et tient sur un écran : 50 lignes visées, 100 au plus, cinq paramètres au plus.
-- Un fichier porte un sujet : 500 lignes au plus. Quelques-uns dépassent encore : ne pas les allonger (`outils/ecarts_toleres.json`).
+- Un fichier porte un sujet : 500 lignes au plus. Quelques fichiers de tests dépassent encore : ne pas les allonger. Les fonctions encore trop longues sont listées dans `outils/ecarts_toleres.json`.
 - Le code est rangé par domaine (`docs/architecture.md`). Un dossier n'importe que ceux qui le précèdent, et aucun import n'est circulaire.
 - Préférer le code simple et direct. Pas d'option « au cas où », pas de dépendance sans besoin.
 - Un nom dit ce que fait la chose, avec les mots du lexique. Jamais un numéro de lot, de tâche ou de version dans un nom.
@@ -27,11 +27,11 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 
 - Chercher l'existant avant d'ajouter une fonction, un fichier ou une page.
 - Quand un comportement change, supprimer l'ancien dans le même lot : code, essais, aides d'essai et documentation. Pas de variante pour garder l'ancien ; il n'existe que deux jeux de règles, `complet/1` et `cruel/1`. En ajouter un demande l'accord du propriétaire.
-- Une partie commencée garde ses règles et reste lisible : prévoir et tester la reprise.
+- Une partie commencée reste lisible : tester la reprise quand le format enregistré change. Une règle modifiée vaut pour son prochain tour ; ses tours joués ne sont jamais recalculés. Le dire au propriétaire.
 
 ## Règles du jeu
 
-- Les règles en vigueur sont dans [docs/regles/](docs/regles/README.md). Une règle qui change met à jour sa page et l'aide du joueur (`ecrans/help.py`) dans le même lot.
+- Les règles en vigueur sont dans [docs/regles/](docs/regles/README.md). Une règle qui change met à jour sa page et l'aide du joueur (`ecrans/help.py`, `ecrans/order_help.py`) dans le même lot.
 - Une question que ces pages et le code laissent ouverte se tranche dans cet ordre : la décision la plus récente, le programme d'origine (NBL-D436), le règlement de 2002.
 - Relier chaque règle à sa source, à son interprétation et à un test. Distinguer règle attestée, variante et choix du projet.
 - Le moteur ne connaît ni les écrans, ni le stockage, ni l'horloge. Même entrée et même graine : même résultat.

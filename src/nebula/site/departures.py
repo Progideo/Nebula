@@ -111,7 +111,7 @@ class Departures(LobbyStore):
         seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
         if len(seats) < game.places:
             taken, final = {pseudonym_key(e.pseudonym) for e in entries}, sum(e.final_turn for e in entries)
-            final = (2 * final + len(entries)) // (2 * len(entries))  # Moyenne arrondie comme au départ (NBL-D06).
+            final = (2 * final + len(entries)) // (2 * len(entries))  # Moyenne des inscrits, la demie vers le haut.
             names = (name for rank in count(1) if pseudonym_key(name := f"Absent {rank}") not in taken)
             empty = game.places - len(entries)
             seats += ([Seat(f"absent-{rank}", next(names), CRUEL_ROLE, CRUEL_TURNS) for rank in range(1, empty + 1)]

@@ -11,7 +11,7 @@ _BATTERY = (
     "Un groupe qui a reçu un ordre de tir ne fait pas d’embuscade.")
 _CONDITIONAL = (
     "Le tir part seulement si le propriétaire de la cible vous agresse, vous ou un de vos alliés, par un tir direct, "
-    "une attaque de robots ou une bombe.")
+    "une attaque de robots ou une bombe sur ce même monde.")
 _EXECUTION = (
     "Phase 14 · Vise la population de votre propre monde. Un monde vidé devient neutre. Les VP qui ont reçu cet ordre "
     "ne font pas d’embuscade.")
@@ -112,27 +112,27 @@ HELP = {
         "Laissez vide pour transférer le maximum possible.",
     ),
     Action.LOAD_CONVERTS: (
-        "Phase 13 · Depuis votre monde, ou celui d’un joueur qui vous y autorise, seulement vos convertis, après les "
-        "matières premières, dans la place restante. Un monde vidé devient neutre. Laissez vide pour charger le plus "
-        "possible.",
+        "Phase 13 · Depuis votre monde, ou celui d’un joueur qui vous y autorise, seulement vos convertis, dans la "
+        "place restante : les ordres de chargement se servent dans l’ordre de saisie. Un monde vidé devient neutre. "
+        "Laissez vide pour charger le plus possible.",
     ),
     Action.LOAD_POPULATIONS: (
         "Phase 13 · Depuis votre monde, ou celui d’un joueur qui vous y autorise : non-convertis et convertis de "
-        "votre Foi au prorata, après les matières premières. Un monde vidé devient neutre. Laissez vide pour charger "
-        "le plus possible.",
+        "votre Foi au prorata, dans la place restante : les ordres de chargement se servent dans l’ordre de saisie. Un "
+        "monde vidé devient neutre. Laissez vide pour charger le plus possible.",
     ),
     Action.LOAD_ROBOTS: (
-        "Phase 13 · Depuis un monde robotisé, le vôtre ou celui d’un joueur qui vous y autorise, après les matières "
-        "premières et les non-convertis : chaque VC porte 1, chaque VT autant que votre niveau CAR. Un monde vidé "
-        "devient neutre. Laissez vide pour charger le plus possible.",
+        "Phase 13 · Depuis un monde robotisé, le vôtre ou celui d’un joueur qui vous y autorise, dans la place "
+        "restante : les ordres de chargement se servent dans l’ordre de saisie. Chaque VC porte 1, chaque VT autant "
+        "que votre niveau CAR. Un monde vidé devient neutre. Laissez vide pour charger le plus possible.",
     ),
     Action.FIRE_PROTECTIONS: (_PROTECTIONS,),
     Action.FIRE_POPULATIONS: (
-        "Phase 14 · Vise le monde d’orbite d’un autre joueur : ses VP d’abord, puis ses populations. Un monde vidé "
+        "Phase 14 · Vise le monde d’orbite : ses VP d’abord, puis ses populations. Un monde vidé "
         "devient neutre. Ne combinez pas avec un tir sur les protections du même monde.",
     ),
     Action.FIRE_INDUSTRIES: (
-        "Phase 14 · Vise le monde d’orbite d’un autre joueur : ses VI d’abord, puis ses industries. Ne combinez pas "
+        "Phase 14 · Vise le monde d’orbite : ses VI d’abord, puis ses industries. Ne combinez pas "
         "avec un tir sur les protections du même monde.",
     ),
     Action.CONDITIONAL_PROTECTIONS: (_PROTECTIONS, _CONDITIONAL),
@@ -176,7 +176,7 @@ HELP = {
         "devient neutre ; les flottes en orbite ne subissent rien. Le Robotron gagne 200 points par bombe ; toute "
         "autre classe perd 100 points par bombe et 1 par population humaine détruite.",
         "Une mine perd sa capacité minière. Les convertis tués par un autre joueur font des martyrs. Le Missionnaire "
-        "ne perd pas de points sur un monde de la cible de son Jihad.",
+        "ne perd pas de points sur un monde possédé ou corrompu par la cible de son Jihad.",
     ),
     Action.BUILD_BOMB: (
         "Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte la transporte et pourra "

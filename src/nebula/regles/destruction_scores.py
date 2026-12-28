@@ -7,10 +7,11 @@ Moyens (`MEANS`) : tir de flotte sur une flotte (`tir`), tir de flotte sur les p
 (`tir_protections`), tir sur un monde (`tir_monde` : VP et populations, VI et industries), embuscade (`embuscade` :
 flottes ou protections qui embusquent), robots lancés, émigrés ou déchargés (`robots`), bombe (`bombe`), populations
 détruites en cargaison (`cargaison`). Natures (`NATURES`) : vaisseaux (VC, VT, VI, VP), populations humaines (non
-converties ou converties), industries. Un robot détruit n'est pas une destruction (§ VI.2.1 p. 27 : « Les robots ne
-comptent pas comme des populations ») ; le pillage, la surpopulation, les trous noirs et les excédents de cargaison
-non plus : ils n'ont pas d'entrée. Une population tuée à bord d'une flotte ne coûte rien à son auteur, qui « ne pouvait
-pas savoir » (FAQ N03, NBL-D354), et ne lui rapporte rien (NBL-D441).
+converties ou converties), industries. Un robot tué par le tir d'une flotte compte comme un vaisseau (NBL-D441). Tué
+autrement, il n'est pas une destruction (§ VI.2.1 p. 27 : « Les robots ne comptent pas comme des populations ») ; le
+pillage, la surpopulation, les trous noirs et les excédents de cargaison non plus : ils n'ont pas d'entrée. Une
+population tuée à bord d'une flotte ne coûte rien à son auteur, qui « ne pouvait pas savoir » (FAQ N03, NBL-D354), et
+ne lui rapporte rien (NBL-D441).
 
 Barème (R02 § VI.1 à VI.7, NBL-D273) :
 

@@ -9,11 +9,12 @@
 | VI | Monde | Protège les industries |
 | VP | Monde | Protège les populations |
 
-- **Transferts** (poids 11) : entre flottes en orbite du même monde, ou entre un monde et une flotte. Un VI ou un VP qui rejoint une flotte devient un VC, et
-  l’inverse. Tous les départs se font avant les arrivées.
+- **Transferts** (poids 11) : entre flottes en orbite du même monde, entre un monde et une flotte, ou entre les VI et les VP d’un monde. On donne ses vaisseaux à
+  qui l’on veut, neutre compris (NBL-D392, NBL-D449). Un VI ou un VP qui rejoint une flotte devient un VC, et l’inverse. Tous les départs se font avant les arrivées.
 - Le **Marchand** seul change des VC, des VI et des VP en VT.
-- Une flotte sans vaisseau existe encore : elle ne bouge pas, ne tire pas, et peut recevoir des vaisseaux.
-- Une flotte **en guerre** peut prendre un monde et tendre une embuscade. Une flotte **en paix** ne fait ni l’un ni l’autre, mais peut tirer sur ordre.
+- Une flotte sans vaisseau existe encore : elle ne bouge pas et ne tire pas, mais peut recevoir des vaisseaux et larguer la bombe qu’elle porte (NBL-D350).
+- Une flotte **en guerre** peut prendre un monde, tendre une embuscade, bloquer des industries, pirater et convertir. Une flotte **en paix** ne fait rien de tout
+  cela, mais peut tirer sur ordre.
 
 Fichier : `regles/vessel_transfers.py`.
 
@@ -38,7 +39,9 @@ Une MP, un habitant ou un robot prend une place. Une flotte a une place par VC, 
 
 - Quand les MP manquent, les flottes du propriétaire se servent d’abord, dans l’ordre de leurs numéros. Le reste se tire au sort, une MP à la fois (NBL-D479).
 - Seul un Missionnaire charge des convertis, et de sa seule Foi.
-- Un monde reçoit des habitants jusqu’à 10 au-delà de son plafond.
+- Sur une flotte, les habitants, les robots et les MP se chargent dans l’ordre de saisie : les premiers demandés prennent la place (NBL-D480).
+- Un monde vidé par un chargement reste à son propriétaire pendant les combats, puis devient neutre.
+- Le déchargement d’habitants s’arrête à 10 au-delà du plafond, émigrés du tour compris. L’émigration, elle, n’a pas de limite.
 - Une flotte qui perd des vaisseaux perd, au prorata, ce qui ne tient plus à bord (NBL-D464).
 - Un trésor ne prend pas de place. Il passe d’un monde à une flotte du même joueur. Toute autre remise est réservée aux Antiquaires : ils confient un trésor à
   toute flotte en orbite, et leurs flottes peuvent en recevoir d’un autre joueur (NBL-D358, NBL-D450).
