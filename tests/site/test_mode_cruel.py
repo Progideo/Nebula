@@ -96,7 +96,7 @@ class LobbyTests(test_lobby.SiteCase):
             self.join(1, start=8)
         self.assertEqual(self.site.launch(), [CRUEL])
         game, entries, _, _ = self.lobby.roster(CRUEL)
-        self.assertEqual((game.state, game.count, game.minimum, game.maximum, game.absent), (State.RUNNING, 8, 8, 8, 0))
+        self.assertEqual((game.state, game.count, game.minimum, game.maximum, game.virtual), (State.RUNNING, 8, 8, 8, 0))
         self.assertEqual({(e.role, e.final_turn) for e, _ in entries}, {("empereur", CRUEL_TURNS)})
         self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie 1", "Partie 3"])
         mails = self.mails()
@@ -118,7 +118,7 @@ class LobbyTests(test_lobby.SiteCase):
         seats = self.lobby.seats(CRUEL)
         self.assertEqual((len(seats), {s.role for s in seats}, {s.final_turn for s in seats}), (8, {"empereur"}, {CRUEL_TURNS}))
         self.assertEqual(self.site.launch(), [CRUEL])
-        self.assertEqual(self.lobby.roster(CRUEL)[0].absent, 7)
+        self.assertEqual(self.lobby.roster(CRUEL)[0].virtual, 7)
         self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie 1", "Partie 3"])
 
     def test_les_reglages_generaux_n_en_changent_que_la_duree_des_tours(self):
@@ -150,7 +150,7 @@ class PlayedTests(test_lobby.SiteCase):
         self.assertRegex(listing, r"Partie 2</th><td>CRUEL</td>")
         page = self.call("/admin/partie", cookie=admin, query=f"id={CRUEL}")["body"]
         self.assertIn("dès qu’elle réunit 8 joueurs", page)
-        self.assertIn("Forcer le départ avec 1 joueur et 7 absents", page)
+        self.assertIn("Forcer le départ avec 1 joueur et 7 IA", page)
         for i in range(1, 8):
             self.lobby.enroll(self.account(f"j{i}"), CRUEL, f"Joueur {i}")
         self.assertEqual(self.site.launch(), [CRUEL])

@@ -16,6 +16,7 @@ from nebula.comptes.courier import MailServerDown, deliver_mail, queue_notices
 from nebula.creation.first_turn import provision_pilot
 from nebula.creation.launch import Seat, prepare_start
 from nebula.ecrans.web import create_app
+from nebula.ia.seats import play_virtual_seats
 from nebula.partie.annexes import Annexes
 from nebula.partie.durable import DurableGame
 from nebula.partie.durable_conversations import DurableConversations
@@ -73,8 +74,9 @@ def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_
                thing: bool = True, cruel: bool = False, diplomacy: Optional[bool] = None) -> None:
     """Écrit les fichiers de jeu dans un dossier existant, sans compte ni courriel."""
     start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed, thing=thing, cruel=cruel)
-    provision_pilot(folder / _GAME, start, game_profile(cruel=cruel, diplomacy=diplomacy), first_deadline, "tour-1", clock=clock,
-                    treasure_setup=treasures).close_connection()
+    with provision_pilot(folder / _GAME, start, game_profile(cruel=cruel, diplomacy=diplomacy), first_deadline, "tour-1",
+                         clock=clock, treasure_setup=treasures) as game:
+        play_virtual_seats(game)
     NoticeLedger(folder / _NOTICES).__exit__()
     DurableDraftStore.create(folder / _DRAFTS)
     DurableConversations.create(folder / _TALKS, GameSource(folder / _GAME, clock), clock)
@@ -132,6 +134,7 @@ def advance(folder: Path, *, clock: Callable[[], datetime] = _now, access: Optio
                                    f"tour-{number + 1}")
         early = early_reminder(settings.turn_hours)
         run_scheduled_cycle(game, ledger, number, opening, early=early)
+        play_virtual_seats(game)
         if access is None:
             access = AccessStore.reopen(folder / _ACCESS, clock=clock)
         return queue_notices(game, ledger, access, settings.base_url, title=title, early=early)

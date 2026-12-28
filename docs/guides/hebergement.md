@@ -103,7 +103,7 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   privée ou publique (NBL-D513) et le retrait d'un inscrit. La page d'une partie permet aussi de la renommer, à tout moment (NBL-D514).
 - **Utilisateurs** (NBL-D490) : la page `/admin/utilisateurs` liste les comptes, avec recherche et filtre ; la fiche de chacun permet de le
   nommer administrateur, de lui retirer ce rôle, de le bloquer ou de le débloquer. Le journal du service garde chaque action, par numéros de compte.
-- **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des absents tiennent les places vides,
+- **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des IA tiennent les places vides (NBL-D515),
   et l'arbitre y clôt chaque tour sans attendre, comme dans toute partie (NBL-D408, NBL-D513).
   La page montre d'abord qui a rendu ses ordres (NBL-D412).
 - **Rétablir un administrateur** écarté ou bloqué : `exec nebula python -m nebula.service administrateur site admin@exemple.org`.

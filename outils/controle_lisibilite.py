@@ -19,7 +19,7 @@ BASELINE = Path(__file__).with_name("ecarts_toleres.json")
 MAX_FILE_LINES = 500
 MAX_FUNCTION_LINES = 100
 # Un dossier de src/nebula n'importe que lui-même et ceux qui le précèdent ici.
-FOLDERS = ("regles", "partie", "creation", "ecrans", "comptes", "site")
+FOLDERS = ("regles", "partie", "ia", "creation", "ecrans", "comptes", "site")
 THRESHOLDS = {"fichier trop long": MAX_FILE_LINES, "fonction trop longue": MAX_FUNCTION_LINES}
 
 

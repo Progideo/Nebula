@@ -285,7 +285,7 @@ class LobbyTests(SiteCase):
         self.mails()
         self.assertEqual(self.site.launch(), [1])
         game, following = self.lobby.roster(1)[0], self.lobby.public_game()
-        self.assertEqual((game.state, game.count, game.absent), (State.RUNNING, 9, 0))
+        self.assertEqual((game.state, game.count, game.virtual), (State.RUNNING, 9, 0))
         self.assertEqual((following.id, following.count, following.label), (3, 0, "Partie 3"))
         mails = self.mails()
         self.assertEqual(len(mails), 10)  # Neuf inscrits et l'administrateur.
@@ -296,26 +296,26 @@ class LobbyTests(SiteCase):
     def test_depart_force_avec_un_seul_inscrit(self):
         number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
         self.lobby.invite(number, ("j3@exemple.test",))
-        self.enroll(1, start=3, game=number, name="absent 2")
+        self.enroll(1, start=3, game=number, name="ia 2")
         with self.refused("pas_assez"):
             self.lobby.launch(number)
         self.lobby.launch(number, force=True)
         seats = self.lobby.seats(number)
         self.assertEqual({seat.role for seat in seats}, CLASSES)
-        self.assertEqual({seat.pseudonym for seat in seats}, {"absent 2", *(f"Absent {i}" for i in (1, 3, 4, 5, 6, 7))})
+        self.assertEqual({seat.pseudonym for seat in seats}, {"ia 2", *(f"IA {i}" for i in (1, 3, 4, 5, 6, 7))})
         self.assertEqual({seat.final_turn for seat in seats}, {10})
-        self.assertEqual(next(seat.role for seat in seats if seat.pseudonym == "absent 2"), ROLES[3])  # Son premier choix.
+        self.assertEqual(next(seat.role for seat in seats if seat.pseudonym == "ia 2"), ROLES[3])  # Son premier choix.
         self.mails()
         self.assertEqual(self.site.launch(), [number])
         start = self.mails()[0].body
-        self.assertIn("avec 1 joueur et 6 places sans joueur", start)
+        self.assertIn("avec 1 joueur et 6 IA", start)
         self.assertIn("peut clore un tour plus tôt", start)
         for turn in range(2, 12):
             self.now += timedelta(days=1, minutes=1)
             self.site.advance()
             self.assertEqual({m.address for m in self.mails()}, {"j3@exemple.test"})
         game = self.lobby.roster(number)[0]
-        self.assertEqual((game.state, game.count, game.absent), (State.ENDED, 1, 6))
+        self.assertEqual((game.state, game.count, game.virtual), (State.ENDED, 1, 6))
 
     def test_supprimer_son_compte(self):
         number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
@@ -379,7 +379,7 @@ class LobbyTests(SiteCase):
         self.assertEqual([m.address for m in self.mails()], ["j0@exemple.test"])
         with DurableGame.reopen(path, clock=lambda: self.now) as opened:
             self.assertIsNotNone(opened.receipt(self.account("j0"), 1))
-            self.assertEqual(len(opened.close(1).onr), 6)
+            self.assertEqual(len(opened.close(1).onr), 0)  # Les six IA ont joué.
         with self.refused("tour_deja_clos"):  # Un double clic ne clôt pas le tour suivant.
             self.lobby.close_turn(self.account("admin"), 1, 1)
         self.site.advance()
@@ -1261,7 +1261,7 @@ class WebTests(SiteCase):
         self.assertNotIn("/admin/lancer", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
         self.enroll(1)
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
-        self.assertIn("Forcer le départ avec 1 joueur et 6 absents", page)
+        self.assertIn("Forcer le départ avec 1 joueur et 6 IA", page)
         self.assertNotIn("/admin/annuler", page)
         self.assertEqual(self.post(admin, "/admin/lancer", forcer="oui", **place)["status"], 404)  # Sans la case cochée.
         go = dict(confirmer="oui", inscrits="1", **place)
@@ -1274,13 +1274,13 @@ class WebTests(SiteCase):
         self.assertEqual(self.post(player, "/admin/lancer", forcer="oui", **own)["status"], 404)
         self.assertEqual(self.post(admin, "/admin/lancer", forcer="oui", **go)["status"], 303)
         self.site.launch()
-        self.assertIn("1 joueur et 6 absents", self.call("/", cookie=player)["body"])
-        self.assertIn("1 sur 24 joueurs et 6 absents", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
+        self.assertIn("1 joueur et 6 IA", self.call("/", cookie=player)["body"])
+        self.assertIn("1 sur 24 joueurs et 6 IA", self.call("/admin/partie", cookie=admin, query="id=1")["body"])
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
         self.assertIn("0 sur 1 joueur : ordres rendus", page)
         self.assertIn('<th scope="row">Joueur 0</th><td><strong class="blocking">Ordres non rendus</strong>', page)
         self.assertIn("même si un joueur n’a pas rendu d’ordres", page)
-        self.assertIn("6 places absentes ne donnent jamais d’ordres", page)
+        self.assertIn("6 places tenues par une IA", page)
         with DurableGame.reopen(self.site.game_folder(1) / _GAME, clock=lambda: self.now) as game:
             game.submit(self.account("j0"), 1, ())
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]

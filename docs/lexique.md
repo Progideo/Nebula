@@ -57,6 +57,7 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Dépôt | Envoi des ordres au serveur | `submit` |
 | Brouillon | Les ordres préparés, pas encore envoyés | `partie/drafts.py` |
 | Numéro de joueur | Sa désignation dans un ordre d’origine, comme `A : 3` ; montré avec son nom | `partie/player_numbers.py` |
+| IA, joueur virtuel | Le programme qui donne les ordres d’une place sans joueur | `ia/`, `virtual_orders` |
 | Mode Legacy | Saisie des ordres dans un seul texte, sous leur forme d’origine | `ecrans/legacy_orders.py` |
 | Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |
 | ONR | Ordres non rendus : aucun envoi avant l’échéance | `partie/turn_closing.py` |

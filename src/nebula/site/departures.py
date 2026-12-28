@@ -7,6 +7,7 @@ from random import SystemRandom
 from typing import Optional
 
 from nebula.creation.launch import CRUEL_ROLE, MIN_PLAYERS, Seat
+from nebula.ia.seats import VIRTUAL
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.regles.orders import CRUEL_TURNS
 from nebula.regles.research import CLASSES
@@ -146,7 +147,7 @@ class Departures(LobbyStore):
 
     @staticmethod
     def _freeze(db, game: Game, entries: list[Entry]) -> None:
-        wishes = [entry.roles for entry in entries] + [()] * (MIN_PLAYERS - len(entries))  # Un absent ne préfère rien.
+        wishes = [entry.roles for entry in entries] + [()] * (MIN_PLAYERS - len(entries))  # Une IA ne préfère rien.
         roles = [CRUEL_ROLE] * len(entries) if game.cruel else assign_roles(wishes, SystemRandom())
         for entry, role in zip(entries, roles):
             db.execute("UPDATE entry SET role = ? WHERE game = ? AND account = ?", (role, game.id, entry.account))
@@ -156,8 +157,8 @@ class Departures(LobbyStore):
     def seats(self, number: int) -> tuple[Seat, ...]:
         """Places d'une partie figée, dans un ordre sans rapport avec les inscriptions.
 
-        Sous sept inscrits, un absent tient chaque classe restante ; en CRUEL, un absent tient chaque place vide sur
-        huit : aucun compte ne lui correspond, il ne joue jamais.
+        Sous sept inscrits, une IA tient chaque classe restante ; en CRUEL, une IA tient chaque place vide sur huit
+        (NBL-D515). Aucun vrai compte ne lui correspond.
         """
         with self._access._transaction() as db:
             game = self._game(db, number, state=State.LAUNCHING)
@@ -165,14 +166,14 @@ class Departures(LobbyStore):
         seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
         if len(seats) < game.places:
             taken = {pseudonym_key(e.pseudonym) for e in entries}
-            # Un absent ne pèse pas : son vœu est la moyenne des inscrits, arrondie comme la création arrondira celle de
+            # Une IA ne pèse pas : son vœu est la moyenne des inscrits, arrondie comme la création arrondira celle de
             # toutes les places. Les deux tombent alors sur le même tour (NBL-D512).
             final = round(Fraction(sum(e.final_turn for e in entries), len(entries)))
-            names = (name for rank in count(1) if pseudonym_key(name := f"Absent {rank}") not in taken)
+            names = (name for rank in count(1) if pseudonym_key(name := f"IA {rank}") not in taken)
             empty = game.places - len(entries)
-            seats += ([Seat(f"absent-{rank}", next(names), CRUEL_ROLE, CRUEL_TURNS) for rank in range(1, empty + 1)]
+            seats += ([Seat(f"{VIRTUAL}{rank}", next(names), CRUEL_ROLE, CRUEL_TURNS) for rank in range(1, empty + 1)]
                       if game.cruel else
-                      [Seat(f"absent-{role}", next(names), role, final)
+                      [Seat(f"{VIRTUAL}{role}", next(names), role, final)
                        for role in SystemRandom().sample(sorted(CLASSES - {e.role for e in entries}), empty)])
         return tuple(sorted(seats, key=lambda seat: seat.account))
 
@@ -183,7 +184,7 @@ class Departures(LobbyStore):
             db.execute("UPDATE game SET state = 'en_cours', turn = 1, deadline = ? WHERE id = ?",
                        (deadline.timestamp(), number))
             players = f"{game.count} joueur{'s' if game.count > 1 else ''}" + (
-                f" et {game.absent} place{'s' if game.absent > 1 else ''} sans joueur" if game.absent else "")
+                f" et {game.virtual} IA" if game.virtual else "")
             closer = "L’arbitre" if self._referee(db, number) else "L’administrateur" if game.forced else ""
             sooner = f" {closer} peut clore un tour plus tôt : envoyez vos ordres sans attendre." if closer else ""
             for entry in self._entries(db, number):

@@ -31,6 +31,7 @@ Leurs aides, parties tirées au sort et situations de départ, sont dans `tests/
 | --- | --- | --- |
 | `regles/` | Calculer un tour, sans écran, ni stockage, ni horloge | `orders.py`, `state.py`, `result.py`, puis `resolution.py` |
 | `partie/` | Recevoir les ordres, clore, publier, enregistrer | `turns.py`, `knowledge.py`, `projection.py`, `durable.py` |
+| `ia/` | Donner les ordres d’une place sans joueur | `seats.py`, `player.py`, `world_choices.py`, `traits.py` |
 | `creation/` | Tirer l’univers, les départs et les trésors | `launch.py`, `archive_galaxy.py`, `start_setup.py`, `first_turn.py` |
 | `ecrans/` | Montrer les pages et lire les formulaires | `board_web.py`, `desk.py`, `board_html.py`, `page_shell.py` |
 | `comptes/` | Connexion, mots de passe, courriels | `access.py`, `access_web.py`, `courier.py` |
@@ -70,6 +71,12 @@ le navigateur refuse tout autre style ou script. Sans script, chaque page reste 
 `site/lobby.py` réunit tout ce que l’on peut faire avant une partie et autour d’elle : `enrolments.py` (s’inscrire), `game_settings.py` (régler, inviter, renommer), `referees.py`,
 `departures.py` (partir, clore), `archives.py`, `people.py` (rôles, blocages). Ces fichiers partagent la base de `lobby_store.py`.
 `lobby_web.py` dit quelle page ou quelle action répond à chaque adresse : `player_pages.py`, `game_pages.py`, `user_pages.py`, `lobby_actions.py`.
+
+### Le joueur virtuel
+
+Une IA tient chaque place vide d’une partie (NBL-D515). `ia/seats.py` envoie ses ordres dès l’ouverture du tour, par le même contrôle que ceux des joueurs.
+`ia/situation.py` ne lit que son rapport et sa fiche. `ia/world_choices.py` et `ia/fleet_choices.py` dressent les choix possibles, `ia/traits.py` décrit chacun par des
+nombres, `ia/judgement.py` les note avec les réglages appris de `ia/reglages.json`, et `ia/player.py` prend le meilleur. `outils/entrainement_ia.py` refait ces réglages.
 
 ## Les données d’un tour
 

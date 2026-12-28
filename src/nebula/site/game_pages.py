@@ -184,9 +184,9 @@ class GamePages(LobbyFrame):
     @staticmethod
     def _facts(game: Game) -> str:
         """Sous le titre de la fiche : type, joueurs, rythme et prochaine échéance."""
-        absent = f' et {plural(game.absent, "absent")}' if game.absent else ""
+        virtual = f" et {game.virtual} IA" if game.virtual else ""
         facts = [f"Partie {kind(game)}",
-                 f"{game.count} sur {game.maximum} joueurs{absent}, {game.minimum} au minimum",
+                 f"{game.count} sur {game.maximum} joueurs{virtual}, {game.minimum} au minimum",
                  pace(game.turn_days)]
         if game.state is State.OPEN and game.due is not None:
             facts.append(f"départ {'possible dès' if game.automatic else 'prévu'} le {_time(game.due)}")
@@ -316,11 +316,11 @@ class GamePages(LobbyFrame):
             other = (". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
                      "nouvelle partie publique ouvre.")
         if missing:
-            other += (f" Il y a toujours {game.places} départs : les places vides sont tenues par des absents, "
-                      "qui ne donnent jamais d’ordres.")
+            other += (f" Il y a toujours {game.places} départs : les places vides sont tenues par des IA, "
+                      "qui jouent comme les autres joueurs.")
         go = "" if not game.count else confirmed(
             "/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}"
-            + (f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui",
+            + (f" et {missing} IA" if missing else ""), "Forcer le départ", forcer="oui",
             inscrits=game.count)
         return (f'<p class="muted">{rule}</p><details class="deplier"><summary>{icon("chevron", "chevron")}'
                 f"Forcer le départ</summary><p>Vous pouvez forcer le départ dès un inscrit{other}</p>{go}</details>")
@@ -377,9 +377,9 @@ class GamePages(LobbyFrame):
             f'<td>Ordres rendus : {plural(sent[e.account].order_count, "ordre")}</td><td>'
             f'{_time(sent[e.account].registered_at)}</td>' if e.account in sent
             else '<td><strong class="blocking">Ordres non rendus</strong></td><td>–</td>') + "</tr>" for e in players)
-        absent = (f'<p class="muted">{plural(game.absent, "place")} '
-                  f'{"absentes ne donnent" if game.absent > 1 else "absente ne donne"} jamais d’ordres.'
-                  f'</p>') if game.absent else ""
+        virtual = (f'<p class="muted">{plural(game.virtual, "place")} '
+                   f'{"tenues" if game.virtual > 1 else "tenue"} par une IA, qui donne ses ordres dès l’ouverture du '
+                   'tour.</p>') if game.virtual else ""
         late = sum(e.account not in sent for e in players)
         text = f"Clore le tour {game.turn} pour tous les joueurs" + (
             "" if not late else ", même si " + ("un joueur n’a" if late == 1 else f"{late} joueurs n’ont")
@@ -387,7 +387,7 @@ class GamePages(LobbyFrame):
         return (f'<div class="deux large"><section><h2>{len(players) - late} sur {plural(len(players), "joueur")} : '
                 f'ordres rendus</h2><div class="tableau"><table><thead><tr>'
                 f"<th>Joueur</th><th>Ordres du tour {game.turn}</th><th>Reçus</th></tr></thead><tbody>{rows}</tbody>"
-                f"</table></div>{absent}</section>"
+                f"</table></div>{virtual}</section>"
                 f'<section><h2>Clore avant l’échéance</h2><p class="muted">Chaque tour se clôt de lui-même, celui-ci '
                 f'le {_time(game.deadline)}. Si vous n’attendez pas, les ordres déjà envoyés comptent, pas les '
                 f'brouillons.</p>'

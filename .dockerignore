@@ -5,6 +5,8 @@
 !src/nebula/regles/phases/*.py
 !src/nebula/partie/order_review/*.py
 !src/nebula/partie/*.py
+!src/nebula/ia/*.py
+!src/nebula/ia/reglages.json
 !src/nebula/creation/*.py
 !src/nebula/ecrans/*.py
 !src/nebula/ecrans/charte/*.css
