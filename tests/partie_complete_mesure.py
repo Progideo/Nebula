@@ -100,7 +100,8 @@ from nebula.coloniser import (
     UnsupportedScenario, World, WorldNameOrder, _check_snapshot, frozen_names_supported, resolve_turn,
 )
 from nebula.fallback import resolve_turn as whole_turn
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import BlackHoleIntel, TotalFleet
 from nebula.local_pilot import pilot_reports, pilot_snapshot
 from nebula.published_names import NamesFreeze, PublishedNames

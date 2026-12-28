@@ -10,7 +10,7 @@ La primitive `tirs-directs-convergents/1` reçoit un instantané privé de force
 | Plusieurs tireurs sur une cible | N’accepter que la cible exclusivement composée de VC, sans cargaison et de défense 100, avec une puissance de tir entière avant arrondi pour chaque tireur. Arrondir chaque tir ou leur somme, avant ou après l’application de la défense, ne change alors rien. Les pertes totales sont plafonnées par le stock initial. Un tir de puissance 1 et un de puissance 3 y enlèvent quatre VC, si le stock le permet. |
 | Cas discriminant non tranché | Deux tireurs n’ayant chacun qu’un VC à attaque 50 contre des VC à défense 100 donnent deux pertes si leur puissance est arrondie séparément, une si leurs puissances sont d’abord fusionnées. La primitive refuse le cas. Elle ne déduit ni crédit pour chaque tireur en cas de surnombre, ni ordre de retrait global pour une cargaison et des vaisseaux mixtes. |
 
-Les [oracles](../../tests/test_fleet_volley.py) vérifient la permutation des tirs, les pertes communes plafonnées, l’absence de mutation et les refus. Cette primitive n’est pas raccordée à l’arbitrage des tours, aux rapports ou au web. Riposte conditionnelle, embuscade, fuite, protections au sol, points, disparition d’enveloppes, captures et rapprochement de flottes restent inchangés.
+Les oracles vérifient la permutation des tirs, les pertes communes plafonnées, l’absence de mutation et les refus. Cette primitive n’est pas raccordée à l’arbitrage des tours, aux rapports ou au web. Riposte conditionnelle, embuscade, fuite, protections au sol, points, disparition d’enveloppes, captures et rapprochement de flottes restent inchangés.
 
 ## M08b — Chaînes et cycles dans la résolution
 
@@ -30,7 +30,7 @@ Ce lot transcrit les ordres R02 VII.1.1 et VII.1.3 dans le [formulaire par monde
 
 L'aperçu vérifie la disponibilité sur le seul rapport connu et signale les ordres exclusifs. Il ne prédit ni pertes ni riposte. Le service utilise le rapport exact du contexte de dépôt et revalide le dépôt explicite. Créer, modifier ou prévisualiser un ordre ne produit pas de reçu.
 
-La [recette WSGI et SQLite](../../tests/test_combat_forms_web.py) vérifie les cibles refusées, une modification et un aperçu périmé, la stabilité à composition adverse différente et l'absence de formulaire dans un profil sans combat. Elle teste aussi le cycle M08b depuis trois brouillons par monde, avec trois dépôts distincts. Les pertes sont publiées seulement après la résolution officielle. Il s'agit exclusivement de parties fictives.
+La recette WSGI et SQLite vérifie les cibles refusées, une modification et un aperçu périmé, la stabilité à composition adverse différente et l'absence de formulaire dans un profil sans combat. Elle teste aussi le cycle M08b depuis trois brouillons par monde, avec trois dépôts distincts. Les pertes sont publiées seulement après la résolution officielle. Il s'agit exclusivement de parties fictives.
 
 ## M08d — Fuite lors d’un saut direct
 

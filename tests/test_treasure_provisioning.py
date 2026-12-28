@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from nebula.coloniser import DEPLETED_FLEET_TREASURES_PROFILE, ROUTE_PROFILE, TREASURE_WEB_PROFILE
 from nebula.durable import DurableGame
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.local_pilot import open_next, provision_pilot
 from nebula.publication import PlayerAccessDenied, PublishedTreasureReport
 from nebula.runner import Progress, run_due

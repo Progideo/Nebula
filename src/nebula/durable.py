@@ -15,7 +15,6 @@ from ._checkpoint import DrawPlan, PlannedDraw, RandomPlan, SeedPlan
 from .turn_random import SEED_VERSION
 from .coloniser import DrawKey, Order, Snapshot
 from .publication import OwnArchive, PublishedReport, seed_treasure_reports
-from .refereeing import RefereeTurn
 from .turns import Authorization, BatchRef, ClosedBatch, GameTurns, Mode, Receipt
 from .turns import PlayerTurn, SubmissionResult, TurnFlowError, _utc
 from .turn_account import TurnAccount
@@ -254,10 +253,6 @@ class DurableGame:
     def player_turn(self, account: str) -> Optional[PlayerTurn]:
         app, _, _ = self._state()
         return app.player_turn(account)
-
-    def referee_turn(self, actor: str, number: Optional[int] = None) -> RefereeTurn:
-        app, _, _ = self._state()
-        return app.referee_turn(actor, number)
 
     def receipt(self, account: str, number: int) -> Optional[Receipt]:
         app, _, _ = self._state()

@@ -28,7 +28,8 @@ from nebula._faith_odds import needed, outcomes
 from nebula._player_map import connections
 from nebula._send_checks import Reminder
 from nebula._sheets import Sheet, merged, on_map, received_list, sheet_of
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula._board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.annexes import AnnexError, Annexes, PlayerNote, SheetRow, WorldNote
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
@@ -997,8 +998,8 @@ class BoardTests(unittest.TestCase):
         removal = self.form(self.call("/fichiers")["body"], id=shown["url"].partition("id=")[2])
         self.assertNotIn("essai.nbt", self.call("/fichiers/retirer", removal)["body"])
 
-    def test_joueurs_declarations_et_message_anonyme(self):
-        """Rencontre simulée entre deux joueurs : le départ n'en publie aucune."""
+    def meeting(self):
+        """Fait comme si Ariane et Bellatrix s'étaient rencontrées : le départ ne publie aucune rencontre."""
         reading, turning = GameSource.report, GameSource.player_turn
 
         def met(view):
@@ -1018,7 +1019,10 @@ class BoardTests(unittest.TestCase):
         def authorize(source, account, recipients):
             if {self.accounts()[account], *recipients} != {"Ariane", "Bellatrix"}:
                 raise PlayerAccessDenied()
-        with patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize):
+        return patch.multiple(GameSource, report=report, player_turn=player_turn, authorize_exchange=authorize)
+
+    def test_joueurs_declarations_et_message_anonyme(self):
+        with self.meeting():
             page = self.call("/joueurs")["body"]
             self.assertIn("<h2>Bellatrix</h2>", page)
             self.assertNotIn("Cassiopée", page)
@@ -1044,6 +1048,26 @@ class BoardTests(unittest.TestCase):
             for name in ("Cassiopée", "Ariane"):
                 refused = self.call("/messages/anonyme", write | {"destinataire": name, "message": "x"})
                 self.assertIn("n’est pas possible", refused["body"])
+
+    def test_conversation_ouverte_puis_poursuivie(self):
+        with self.meeting():
+            opening = self.form(self.call("/messages")["body"], operation="ouvrir")
+            opened = self.call("/messages", opening | {"destinataire": "Bellatrix", "message": "Paix <ou> guerre ?"})
+            self.assertIn("Paix &lt;ou&gt; guerre ?", opened["body"])
+            thread = opened["url"]
+            answer = self.form(self.call(thread, name="Bellatrix")["body"], operation="repondre")
+            self.call("/messages", answer | {"message": "La paix."}, name="Bellatrix")
+            read = self.call(thread)["body"]
+            self.assertLess(read.index("Paix &lt;ou&gt; guerre ?"), read.index("La paix."))
+
+            for path, form in (("/messages", opening | {"destinataire": "Cassiopée", "message": "x"}),  # Jamais rencontrée.
+                               ("/messages", opening | {"destinataire": "Bellatrix", "message": "x", "jeton": "faux"}),
+                               ("/messages", opening | {"message": "x"}),
+                               ("/messages", answer | {"message": "x"})):  # Le jeton de Bellatrix ne sert qu'à Bellatrix.
+                with self.subTest(form=form):
+                    self.assertEqual(self.call(path, form)["status"], 404)
+            self.assertEqual(self.call(thread, name="Cassiopée")["status"], 404)
+            self.assertNotIn("guerre", self.call("/messages", name="Cassiopée")["body"])
 
     def test_recherche_industrie_et_tresor_sans_doute(self):
         """Remarques du 24 décembre : classe connue, crédit de recherche montré, ordre de trésor confirmé et jamais doublé."""

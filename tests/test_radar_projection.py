@@ -10,7 +10,8 @@ from nebula.coloniser import (
     Order, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.durable import DurableGame
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldDetails, WorldIntel, preview, project_report,
 )

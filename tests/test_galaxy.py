@@ -3,10 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.galaxy import (
-    DraftGalaxy, GalaxyError, GalaxySpec, MapWorld, distances,
-    generate_galaxy, validate_galaxy,
-)
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import DraftGalaxy, GalaxyError, GalaxySpec, MapWorld, distances, validate_galaxy
 
 
 class GalaxyT01(unittest.TestCase):

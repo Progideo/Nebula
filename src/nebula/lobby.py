@@ -11,10 +11,10 @@ from itertools import count
 import json
 from random import Random, SystemRandom
 from typing import Optional
+from unicodedata import normalize
 from unicodedata import category
 
 from .access import INVITE, MAIL_LIFETIME, AccessStore, _mark, canonical_address
-from .enrollment import _key
 from .launch import (
     CRUEL_PLAYERS, CRUEL_ROLE, CRUEL_TURNS,
     MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER, Seat,
@@ -127,6 +127,11 @@ class Game:
     @property
     def due(self) -> Optional[datetime]:
         return None if self.delay_days is None else self.opened + timedelta(days=self.delay_days)
+
+
+def _key(pseudonym: str) -> str:
+    """Deux pseudonymes de même clé se confondraient à l'écran : majuscules, lettres larges ou accents composés."""
+    return normalize("NFKC", pseudonym).casefold()
 
 
 def participants(minimums: list[int], low: int, high: int) -> tuple[int, ...]:

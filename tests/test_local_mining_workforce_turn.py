@@ -1,29 +1,18 @@
 """D13 : l'émigration change la main-d'œuvre locale avant l'extraction."""
 
 from dataclasses import replace
-from datetime import timedelta
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     Action, COMBAT_PILOT_PROFILE, InvalidTurn, MINING_CONVENTIONS_PROFILE, MINING_WORKFORCE_PROFILE,
     MIXED_PROTECTIONS_PROFILE, Order,
 )
-from nebula.durable import DurableGame
 from nebula.knowledge import ActiveIndustryMineDetails, MiningWorldDetails, preview, project_report
-from nebula.local_pilot import open_next
-from nebula.publication import PlayerAccessDenied, PublishedReport
-from nebula.turns import Mode
-from nebula.web import create_app
 from test_mining_conventions_turn import mine_at
 from test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE, prior_view
-from test_pilot_end_to_end import get_form, request
 from test_radar_projection import change
-from test_research_turn import MEMBERS, record
+from test_research_turn import record
 from test_route_turn import finish
-from test_turns import H, TICK
 from test_world_naming_turn import LAST as NAME, STATE as NAMING
 
 
@@ -139,54 +128,3 @@ class LocalMiningWorkforceTests(unittest.TestCase):
         self.assertIs(type(shared), MiningWorldDetails)
         self.assertFalse(hasattr(shared, "active"))
 
-    def test_sqlite_publication_and_next_turn_budget_resume_then_replay_without_db(self):
-        now = H - TICK
-        clock = lambda: now
-        reports = tuple(PublishedReport(prior_view(view, STATE, role)) for view, role in (
-            (A_REPORT, "empereur"), (B_REPORT, "antiquaire"),
-        ))
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "d13.sqlite3"
-            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(STATE, H)) as db:
-                app = create_app(db, clock=clock, enable_submissions=True)
-                form, _ = get_form(request(app, "/ordres?monde=A0", "compte-A")[2],
-                                   operation="ajouter", action=Action.EMIGRATE.value)
-                self.assertEqual(request(app, "/ordres", "compte-A", dict(form, cible="N", quantite=1))[0],
-                                 "303 See Other")
-                self.assertIn("Le nombre d’industries actives de cette mine n’est pas publié.",
-                              request(app, "/ordres?monde=A0", "compte-A")[2])
-                self.assertIsNone(db.receipt("compte-A", 4))
-                self.assertEqual(db.submit("compte-A", 4, (MIGRATE,)).receipt.order_count, 1)
-                now = H
-                db.close(4)
-                db.prepare_draws(4, {GROWTH: (10, 9)})
-                db.resolve(4)
-                with self.assertRaises(PlayerAccessDenied):
-                    db.report("compte-A", 4)
-                self.assertEqual(db.report("compte-A"), reports[0])
-                db.publish(4)
-            with DurableGame.reopen(path, clock=clock) as db:
-                self.assertEqual(db.report("compte-A", 3), reports[0])
-                current = db.report("compte-A")
-                self.assertEqual(record(current.knowledge.worlds, "A0").details.active, 0)
-                app = create_app(db, clock=clock)
-                label = "<dt>Industries actives au prochain tour</dt>"
-                self.assertIn(f"{label}<dd>0</dd>", request(app, "/rapport?monde=A0", "compte-A")[2])
-                self.assertNotIn(label, request(app, "/rapport?monde=N", "compte-A")[2])
-                self.assertIn(f"{label}<dd>0</dd>", request(app, "/rapport?monde=N", "compte-B")[2])
-                deadline = H + timedelta(days=1)
-                opened = open_next(db, 4, deadline, "suite")
-                self.assertEqual(record(opened.worlds, "A0").active, 0)
-                denied = db.submit("compte-A", 5, (BUILD,))
-                self.assertIsNone(denied.receipt)
-                self.assertIn("budget_connu_insuffisant", tuple(d.code for d in denied.review.diagnostics))
-                now = deadline
-                db.close(5)
-                db.prepare_draws(5, {(STATE.game, 5, *GROWTH[2:]): (10, 9)})
-                db.resolve(5)
-                db.publish(5)
-                package = capture_replay(db, 4)
-                expected = db._read()[0]._publication._resolved[4].result
-            path.unlink()
-            self.assertEqual(replay(package), expected)

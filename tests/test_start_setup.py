@@ -3,7 +3,8 @@
 from dataclasses import asdict, replace
 from unittest import TestCase
 
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.publication import PlayerAccessDenied
 from nebula.start_setup import (
     ChosenEntry, EntryChoice, Resources, StartSetupError, StartSettings, freeze_start,
@@ -69,15 +70,6 @@ class StartSetupTests(TestCase):
         bad = replace(self.entries[0], choices=(EntryChoice("pirate", "Aster", 31),))
         with self.assertRaisesRegex(StartSetupError, "choix"):
             freeze_start(self.map, self.settings, (bad, *self.entries[1:]), self.assignments)
-
-    def test_couronnes_privees_comptees_par_sauts_et_dotations(self):
-        result = freeze_start(self.map, self.settings, self.entries, self.assignments)
-        summaries = dict(result.crowns())
-        direct = next(w for w in self.map.worlds if w.id == self.map.starts[0])
-        c1 = summaries[direct.id][0]
-        self.assertEqual((c1.jumps, c1.worlds, c1.industries, c1.mining_capacity),
-                         (1, len(direct.links), len(direct.links), len(direct.links)))
-        self.assertEqual([c.jumps for c in summaries[direct.id]], [1, 2, 3, 4])
 
     def test_arrondi_du_demi_et_parametres_annonces_de_duree(self):
         two = generate_galaxy(GalaxySpec(18, 12, 55, 2), 412)

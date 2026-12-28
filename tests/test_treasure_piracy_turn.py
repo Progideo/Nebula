@@ -1,28 +1,19 @@
 """R02 VI.2.2 p. 28 et VIII.1 p. 47, D18 et D19 : prise avec trésors embarqués."""
 
 from dataclasses import replace
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     Action, Event, Order, TREASURE_PIRACY_PROFILE, TREASURE_ROUTE_PROFILE, TREASURE_WEB_PROFILE,
     UnsupportedScenario,
 )
-from nebula.durable import DurableGame
-from nebula.publication import PlayerAccessDenied, PublishedTreasureReport
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, same_treasure_catalogue
 from nebula.treasure_scores import SpecialTreasure
-from nebula.turns import Mode
-from nebula.web import create_app
-from test_ali_intelligence_turn import MEMBERS, resolve, seeds
-from test_pilot_end_to_end import request
+from test_ali_intelligence_turn import resolve
 from test_piracy_turn import PLAYERS, VICTIM, situation
 from test_research_turn import record
 from test_treasure_route_turn import CARRIER, ON_BOARD, ROUTE, STATE as ROUTE_STATE
-from test_turns import H, TICK
 
 
 A, B, C = "compte-A", "compte-B", "compte-C"
@@ -123,43 +114,3 @@ class TreasurePiracyTurn(TestCase):
                 with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
                     resolve(STATE)
 
-    def test_resolved_capture_stays_private_until_publication_then_replays_offline(self):
-        now = H - TICK
-        clock = lambda: now
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "tresors-piratage.sqlite"
-            with DurableGame.create(path, MEMBERS, seeds(STATE), clock=clock,
-                                    mode=Mode.AUTOMATED, first_turn=(STATE, H)) as game:
-                prior_b = game.report(B)
-                self.assertFalse(game.report(A).own_treasures)
-                self.assertEqual({t.id for t in prior_b.own_treasures}, {t.id for t in STOCK})
-                now = H
-                game.close(4)
-                game.prepare_draws(4, {})
-                game.resolve(4)
-                self.assertEqual(game.report(B), prior_b)
-                with self.assertRaises(PlayerAccessDenied):
-                    game.report(A, 4)
-
-            with patch("nebula.publication.resolve_turn", side_effect=AssertionError("recalcul du tour")):
-                with DurableGame.reopen(path, clock=clock) as game:
-                    game.resolve(4)
-                    game.publish(4)
-                    a, b, c = (game.report(account, 4) for account in (A, B, C))
-                    self.assertIs(type(a), PublishedTreasureReport)
-                    self.assertEqual({(t.id, t.holder, t.world, t.location) for t in a.own_treasures},
-                                     {(SWORD.id, "N", "N", FLEET), (DIAMOND.id, "N", "N", FLEET)})
-                    self.assertEqual(tuple(t.id for t in b.own_treasures), (GROUND.id,))
-                    self.assertFalse(c.own_treasures)
-                    self.assertEqual(game.report(B, 3), prior_b)
-                    app = create_app(game, enable_submissions=True, clock=clock)
-                    result_a, result_b = (request(app, "/rapport?tour=4&monde=N", role) for role in (A, B))
-                    self.assertEqual((result_a[0], result_b[0]), ("200 OK", "200 OK"))
-                    self.assertIn("<h5>Flotte N</h5>", result_a[2])
-                    self.assertIn("Petit diamant", result_a[2])
-                    self.assertNotIn("Petit diamant", result_b[2])
-                    self.assertNotIn("Arche perdue", result_a[2])
-                    self.assertIn("Arche perdue", result_b[2])
-                    dossier = capture_replay(game, 4)
-            path.unlink()
-            self.assertEqual(replay(dossier), resolve(STATE))

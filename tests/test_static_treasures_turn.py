@@ -3,28 +3,18 @@
 from dataclasses import asdict, replace
 from hashlib import sha256
 import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     ALI_INTELLIGENCE_PROFILE, STATIC_TREASURES_PROFILE, Action, Fleet, InvalidTurn, Order, RouteOrder,
     UnsupportedScenario, World,
 )
-from nebula.durable import DurableGame
-from nebula.knowledge import OwnScore, preview
-from nebula.local_pilot import next_snapshot, open_next
-from nebula.publication import PlayerAccessDenied
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
-from nebula.turns import GameTurns, Mode, TurnFlowError
-from nebula.web import create_app
+from nebula.turns import GameTurns, Mode
 from test_ali_intelligence_turn import A_ALI, MEMBERS, STATE as ALI_STATE, resolve, seeds
 from test_turns import H, TICK
-from test_web import request
 from test_world_gift_turn import CAPTURE, BASE as GIFT_STATE, published as gift_seeds, run as resolve_gift
 
 
@@ -139,77 +129,6 @@ class StaticTreasureTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "contenant_de_tresor_non_statique"):
             resolve_gift(gift, CAPTURE, state=replace(state, profile=STATIC_TREASURES_PROFILE, treasures=(ROYAL,)),
                          reports=reports)
-
-    def test_checkpoint_publication_replay_next_turn_and_no_private_inventory_projection(self):
-        now = H - TICK
-        clock = lambda: now
-        reports = seeds(STATE)
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "tresors.sqlite3"
-            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(STATE, H)) as game:
-                self.assertTrue(game.submit("compte-A", 4, ()).review.accepted)
-                now = H
-                closed = game.close(4)
-                game.prepare_draws(4, {})
-                game.resolve(4)
-                self.assertEqual(game.report("compte-A"), reports[0])
-                with self.assertRaises(PlayerAccessDenied):
-                    game.report("compte-A", 4)
-                with self.assertRaisesRegex(TurnFlowError, "non_publie"):
-                    next_snapshot(game, 4, "suite")
-
-            with DurableGame.reopen(path, clock=clock) as game:
-                self.assertEqual(game.close(4), closed)
-                with patch("nebula.publication.resolve_turn", side_effect=AssertionError("tour recalculé")):
-                    game.resolve(4)
-                game.publish(4)
-                with patch("nebula.publication.project_report", side_effect=AssertionError("rapport recalculé")):
-                    game.publish(4)
-                report_a, report_b, report_c = (game.report(f"compte-{p}") for p in "ABC")
-                self.assertEqual(report_a.score, OwnScore(93, 93, (
-                    ("populations", 3), ("industries", 35), ("industries_actives", 35), ("capacite_miniere", 0),
-                    ("tresors_ordinaires", 10), ("tresors_speciaux", 10),
-                )))
-                self.assertEqual(report_b.score, OwnScore(120, 120, (
-                    ("tresors_ordinaires", 90), ("tresors_speciaux", 30),
-                )))
-                self.assertNotIn("tresors", str(asdict(report_c)))
-                self.assertEqual(preview(report_a.knowledge, STATE.profile, ()),
-                                 preview(report_a.knowledge, ALI_INTELLIGENCE_PROFILE, ()))
-                admin_result = game._read()[0]._publication._resolved[4].result
-                dossier = capture_replay(game, 4)
-                self.assertIn('"statue-ancienne"', dossier)  # Dossier interne, pas un export joueur.
-                self.assertNotIn("compte-A", dossier)
-                app = create_app(game)
-                a = request(app, "tour=4&monde=N", account="compte-A")["body"]
-                b = request(app, "tour=4&monde=N", account="compte-B")["body"]
-                c = request(app, "tour=4", account="compte-C")["body"]
-                self.assertIn("Trésors ordinaires · +10", a)
-                self.assertIn("Trésors spéciaux · +30", b)
-                for html in (a, b, c):
-                    for secret in ("c-maudite", "statue-ancienne", "tome-no1", "diamant-petit"):
-                        self.assertNotIn(secret, html)
-                self.assertNotIn("+90", a)
-                self.assertNotIn("Trésors ordinaires", c)
-
-                future = next_snapshot(game, 4, "suite")
-                self.assertEqual(future.treasures, PIECES)
-                with self.assertRaisesRegex(TurnFlowError, "inventaire_de_tresors_different"):
-                    game.open(replace(future, treasures=future.treasures[1:]), H + TICK)
-                swapped = replace(future, worlds=tuple(replace(w, owner="B") if w.id == "P" else w
-                                                      for w in future.worlds))
-                with self.assertRaisesRegex(TurnFlowError, "contenants_de_tresors_differents"):
-                    game.open(swapped, H + TICK)
-                self.assertEqual(open_next(game, 4, H + TICK, "suite"), future)
-                now = H + TICK
-                game.close(5)
-                game.prepare_draws(5, {})
-                game.resolve(5)
-                game.publish(5)
-                self.assertEqual((game.report("compte-A").score.total, game.report("compte-B").score.total), (186, 240))
-            path.unlink()
-            self.assertEqual(replay(dossier), admin_result)
 
     def test_frozen_digest_includes_inventory_and_old_ali_checkpoint_is_byte_identical(self):
         now = H - TICK

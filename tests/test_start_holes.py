@@ -10,8 +10,6 @@ from nebula.galaxy import DraftGalaxy, GalaxySpec, MapWorld, validate_galaxy
 from nebula.knowledge import BlackHoleIntel
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.turns import Mode
-from nebula.web import create_app
-from test_web import request
 
 
 class InitialHoles(TestCase):
@@ -48,6 +46,3 @@ class InitialHoles(TestCase):
                     pass
                 with DurableGame.reopen(path, clock=lambda: now) as source:
                     self.assertEqual(source.report("compte-C"), start.report("compte-C"))
-                    app = create_app(source)
-                    self.assertIn("Trou noir identifié", request(app, "monde=H", account="compte-C")["body"])
-                    self.assertNotIn("Trou noir identifié", request(app, "monde=H", account="compte-A")["body"])

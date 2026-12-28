@@ -93,5 +93,5 @@ la [référence de jeu approuvée](../regles/reference-jeu-2002.md#5-visibilité
 les [décisions D23 à D27](../decisions/README.md) et la
 [recette du moteur de trésors](scores-tresors.md). Le portage et la
 syntaxe historique sont décrits par [R02](https://nebula.ludimail.net/regles/Regles_Nebula.pdf),
-§ V.3, pp. 24–25. La [recette web](../../tests/test_treasure_web_pilot.py)
+§ V.3, pp. 24–25. La recette web
 contrôle le parcours et les droits en conditions fictives.

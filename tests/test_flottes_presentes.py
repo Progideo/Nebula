@@ -29,15 +29,6 @@ def m_case(name, seed):
     return next(parite_fuzz.l_cases(PROFILES[name], (seed,), played=parite_fuzz.m_rule_played))
 
 
-def flatten(f):
-    def forge(r):
-        forged, events = f(r), []
-        for e in forged.events:
-            events.extend(e if isinstance(e, tuple) else (e,))
-        return replace(forged, events=tuple(events))
-    return forge
-
-
 class PassiveFleetTests(unittest.TestCase):
     """NBL-D211 : flotte immobile en paix ou alliée sur un monde d'un trajet croisé."""
 

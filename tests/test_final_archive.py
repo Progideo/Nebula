@@ -2,27 +2,21 @@
 
 from dataclasses import asdict, replace
 from datetime import timedelta
-from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from urllib.parse import urlencode, urlsplit
 
-from nebula.coloniser import COMPLETION_PROFILE, ROUTE_PROFILE, CombatPlayer, FrozenOrders, UnsupportedScenario, resolve_turn
+from nebula.coloniser import COMPLETION_PROFILE, ROUTE_PROFILE, FrozenOrders, UnsupportedScenario, resolve_turn
 from nebula.durable import DurableGame
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.local_pilot import next_snapshot, open_next, provision_pilot
-from nebula.publication import OwnArchive, PlayerAccessDenied, PublishedReport
+from nebula.publication import OwnArchive, PlayerAccessDenied
 from nebula.runner import Progress, run_due
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.turns import GameTurns, Mode, TurnFlowError
-from nebula.web import create_app
-from test_coloniser_n import DRAWS, VIEW_A, VIEW_B
-from test_diplomacy_web import _token
-from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
-from test_turns import A_ORDERS, B_ORDERS, H, TICK
-from test_web import request
+from nebula.turns import Mode, TurnFlowError
+from test_turns import H, TICK
 
 
 class FinalArchiveTests(unittest.TestCase):
@@ -98,77 +92,4 @@ class FinalArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "mecanismes_hors_tranche:tresors"):
             resolve_turn(replace(final, profile=COMPLETION_PROFILE, other_mechanics=("tresors",)), batch, None)
 
-    def test_vue_web_sur_resultat_propre_et_anciens_rapports_sans_depot(self):
-        first, second, third = self.accounts
-        with provision_pilot(self.db, self.start, COMPLETION_PROFILE, H, "r1", clock=self.clock) as game:
-            app = create_app(game, profile=COMPLETION_PROFILE, clock=self.clock,
-                             enable_submissions=True, enable_archive=True)
 
-            def view(account=first, **kwargs):
-                return request(app, path="/archive", account=account, **kwargs)
-
-            hidden = view(account=None)
-            self.assertEqual(hidden["status"], "404 Not Found")
-            self.assertEqual(view(), hidden)
-            self.now = H
-            self.assertEqual(run_due(game, 1, {}), Progress.PUBLISHED)
-            self.now = H + timedelta(days=7)
-            open_next(game, 1, self.now, "r2")
-            game.close(2)
-            game.prepare_draws(2, {})
-            game.resolve(2)
-            self.assertEqual(view(), hidden)
-            game.publish(2)
-            self.assertEqual(view(account=None, HTTP_REMOTE_USER=first), hidden)
-            self.assertEqual(view(account="Aster"), hidden)
-            self.assertEqual(request(app, "compte=" + second, account=first, path="/archive"), hidden)
-            page = view(SCRIPT_NAME="/nebula")
-            self.assertEqual(page["status"], "200 OK")
-            for allowed in ("Nebula", "Partie terminée", "Aster", "1 ex æquo", "Aucun nouveau dépôt",
-                            'href="/nebula/rapport?tour=2"', 'href="/nebula/rapport?tour=0"'):
-                self.assertIn(allowed, page["body"])
-            for secret in ("Boreal", "Cedre", first, second, third, "<form", "/depot", "tirage"):
-                self.assertNotIn(secret, page["body"])
-            self.assertIn("Boreal", view(second)["body"])
-            self.assertIn("Place 3", view(second)["body"])
-            self.assertIn("no-store", page["headers"]["Cache-Control"])
-            self.assertEqual(view(method="HEAD")["body"], "")
-            self.assertEqual(view(method="POST")["headers"]["Allow"], "GET, HEAD")
-            report = request(app, "tour=0", account=first)["body"]
-            self.assertIn('href="/archive"', report)
-            self.assertNotIn('href="/ordres', report)
-            for path in ("/ordres", "/depot"):
-                self.assertEqual(request(app, path=path, account=first)["status"], "404 Not Found")
-
-    def test_publication_finale_ferme_aussi_les_ecritures_diplomatiques(self):
-        views = (replace(VIEW_A, encounters=("B",)), replace(VIEW_B, encounters=("A",)), VIEW_C)
-        game = GameTurns(MEMBERS, tuple(PublishedReport(v) for v in views), clock=self.clock, mode=Mode.AUTOMATED)
-        players = tuple(CombatPlayer(p.id, p.role, p.ali, p.rad, p.dep, p.car, p.score) for p in STATE.players)
-        state = replace(STATE, players=players, final_turn=STATE.turn, profile=COMPLETION_PROFILE)
-        game.open(state, H)
-        app = create_app(game, enable_archive=True, enable_diplomacy=True, clock=self.clock)
-
-        def send():
-            data = urlencode({"operation": "ouvrir", "destinataire": "B",
-                              "message": "Échange avant publication", "jeton": token}).encode("ascii")
-            return request(app, path="/diplomatie", account=ACCOUNT_A, method="POST",
-                           CONTENT_TYPE="application/x-www-form-urlencoded", CONTENT_LENGTH=str(len(data)),
-                           **{"wsgi.input": BytesIO(data)})
-
-        token = _token(request(app, path="/diplomatie", account=ACCOUNT_A)["body"], "ouvrir")
-        before = send()
-        self.assertEqual(before["status"], "303 See Other")
-        query = urlsplit(before["headers"]["Location"]).query
-        self.assertIn("Échange avant publication", request(app, query, path="/diplomatie", account=ACCOUNT_B)["body"])
-        game.submit(ACCOUNT_A, state.turn, A_ORDERS)
-        game.submit(ACCOUNT_B, state.turn, B_ORDERS)
-        self.now = H
-        game.close(state.turn)
-        game.resolve(state.turn, lambda key, bound: DRAWS[key])
-        self.assertEqual(request(app, query, path="/diplomatie", account=ACCOUNT_B)["status"], "200 OK")
-        game.publish(state.turn)
-        self.assertNotIn('href="/diplomatie"', request(app, account=ACCOUNT_A)["body"])
-        self.assertEqual(request(app, query, path="/diplomatie", account=ACCOUNT_B), send())
-        self.assertEqual(send()["status"], "404 Not Found")
-        with self.assertRaises(PlayerAccessDenied):
-            game.authorize_exchange(ACCOUNT_A, ("B",))

@@ -16,7 +16,8 @@ from nebula.turns import Mode, TurnFlowError
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_durable import PLAN
 from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
-from test_terminal_combat_pilot import MEMBERS as FINAL_MEMBERS, STATE as FINAL, previous_reports
+from test_research_turn import MEMBERS as FINAL_MEMBERS
+from test_terminal_combat_pilot import STATE as FINAL, previous_reports
 from test_turns import A_ORDERS, B_ORDERS, H, REFEREE, TICK, TURN
 
 

@@ -268,15 +268,6 @@ class ConvertsPublicationTests(unittest.TestCase):
         hidden = with_converts(Converts("E0", "M", 3), Converts("M0", "M", 10), Converts("M1", "J", 8))
         self.assertEqual(project_report(finish(state=hidden), prior_view("J", hidden)), base)
 
-    def test_private_report_labels(self):
-        from nebula._report_html import _report, _world_details
-        report = PublishedReport._from_candidate(project_report(finish(E_ALL_N), prior_view("M")))
-        html = _report(report, lambda ident: "#" + ident)
-        self.assertIn("Mondes convertis · +40", html)
-        self.assertIn("Convertis · +1", html)
-        intel = next(w for w in report.knowledge.worlds if w.id == "M1")
-        self.assertIn("<dt>Convertis</dt><dd>8 · Foi de J</dd>", _world_details(report, intel, (), lambda i: "#" + i))
-
 
 class ConvertsDepositTests(unittest.TestCase):
     def game(self, state=STATE, now=None):

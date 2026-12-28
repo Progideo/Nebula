@@ -44,7 +44,7 @@ déduit pas. Les flottes adverses, les anciens rapports et les profils sans
 capture conservent leur projection précédente. Aucun renseignement
 adverse n'est ajouté par ce lot.
 
-La [recette WSGI/SQLite](../../tests/test_posture_forms_web.py) dépose une
+La recette WSGI/SQLite dépose une
 déclaration et un saut depuis le brouillon, vérifie leur publication dans
 la fiche, puis rouvre la base et dépose le passage en paix au tour suivant.
 Elle vérifie également l’absence de reçu implicite, les paramètres rejetés

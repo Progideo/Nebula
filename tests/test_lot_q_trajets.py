@@ -26,7 +26,6 @@ import test_trajets_croises as k
 import test_treasure_route_turn as treasure
 
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
-REFUSED = "point_de_reprise_incoherent"
 
 
 def tearDownModule():
@@ -161,12 +160,6 @@ class ShieldAmbushTests(unittest.TestCase):
         state = k.crossing_state(M0=dict(owner=None, vi=1, population=0))
         with self.assertRaisesRegex(UnsupportedScenario, "interaction_en_trajet_hors_tranche"):
             r2.finish(k.ROUTE_J, k.MOVE_E, state=state)
-
-
-def _worlds(change):
-    def forge(r):
-        return replace(r, phases=tuple(replace(p, worlds=tuple(change(w) for w in p.worlds)) for p in r.phases))
-    return forge
 
 
 class ExclusiveOrderTests(unittest.TestCase):

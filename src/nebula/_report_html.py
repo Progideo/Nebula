@@ -2,19 +2,14 @@
 
 from html import escape
 from typing import Callable, Optional
-from urllib.parse import urlencode
 
-from ._player_map import connections, render_map, world_status
-from .coloniser import Action, Order
-from .drafts import treasure_entry_anchor
 from .espionage import CATEGORIES, LABELS
 from .knowledge import (
     ActiveIndustryMineDetails, CONVERTED_DETAILS, DetailedFleet, ROBOT_DETAILS, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome, OwnPosturedFleet,
-    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots, carries_bomb, Knowledge, OwnFleet, TotalFleet, WorldIntel, treasure_destinations, treasure_order_available,
+    ActiveMevaMineDetails, BombedWorldIntel, PlunderedWorldIntel, carried_converts, carried_population, carried_robots, carries_bomb, Knowledge, OwnFleet, TotalFleet, WorldIntel,
 )
-from .publication import PublishedReport, PublishedTreasureReport
+from .publication import PublishedReport
 from .report_mentions import FleetTrail
-from .treasure_inventory import TreasureLocation
 
 
 STYLE = """
@@ -435,119 +430,3 @@ def foreign_fleet_text(fleet) -> Optional[str]:
         return None
     owner = "Neutre" if fleet.owner is None else fleet.owner
     return f"{owner} · {ships}{' · Transporte la bombe' if carries_bomb(fleet) else ''}"
-
-
-def _world_details(
-    report: PublishedReport, world: WorldIntel, edges: tuple[tuple[str, str], ...],
-    world_href: Callable[[str], str],
-) -> str:
-    view = report.knowledge
-    _, status = world_status(world, view.turn)
-    facts = world_facts(view, world)
-    lines = [f'<h2>Monde {escape(world.id)}</h2>', world_marks(report, world), f'<p class="muted">{status}</p>',
-             "<dl>", *(f"<dt>{label}</dt><dd>{escape(value)}</dd>" for label, value in facts), "</dl>"]
-    if meva_indicator(world, view.turn) is not None:
-        lines.append('<p class="muted">Indicateur public, visible de tout joueur qui voit le monde.</p>')
-    neighbours = sorted(right if left == world.id else left
-                        for left, right in edges if world.id in (left, right))
-    lines.append("<h3>Liaisons connues</h3>")
-    if neighbours:
-        links = ", ".join(f'<a href="{world_href(name)}">{escape(name)}</a>' for name in neighbours)
-        lines.append(f"<p>{links}</p>")
-    else:
-        lines.append('<p class="muted">Aucune liaison publiée pour ce monde.</p>')
-
-    lines.append("<h3>Flottes publiées dans ce rapport</h3>")
-    fleets = [f"<li>{escape(fleet.id)} · {own_fleet_text(fleet)}</li>" for fleet in view.own_fleets
-              if fleet.world == world.id]
-    fleets += [f"<li>{escape(foreign.id)} · {escape(text)}</li>" for foreign in report.foreign_fleets
-               if foreign.world == world.id and (text := foreign_fleet_text(foreign)) is not None]
-    if fleets:
-        lines.append(f'<ul>{"".join(fleets)}</ul>')
-    else:
-        lines.append('<p class="muted">Aucun renseignement de flotte publié ici.</p>')
-    trails = "".join(f"<li>{escape(_trail(trail))}</li>" for trail in report.trails if trail.world == world.id)
-    if trails:
-        lines.append(f"<h3>Mouvements observés ce tour</h3><ul>{trails}</ul>")
-    return "".join(lines)
-
-
-def _treasure_details(report: PublishedTreasureReport, world: str, orders_route: Optional[str],
-                      limited: bool = False) -> str:
-    view = report.knowledge
-    ground, fleets = [], {}
-    for piece in sorted(report.own_treasures, key=lambda item: (item.label, item.id)):
-        if piece.world != world:
-            continue
-        actions = []
-        if orders_route is not None:
-            query = urlencode({"rapport": view.turn, "monde": world, "tresor": piece.id})
-            href = escape(f"{orders_route}?{query}")
-            if treasure_destinations(view, report.foreign_fleets, piece, limited=limited):
-                fragment = treasure_entry_anchor(Action.LOAD_TREASURE, piece)
-                actions.append(f'<a href="{href}#{fragment}">Charger sur une flotte</a>')
-            unload = Order("en-attente", view.player, Action.UNLOAD_TREASURE, piece.id)
-            if treasure_order_available(report, unload):
-                fragment = treasure_entry_anchor(Action.UNLOAD_TREASURE, piece)
-                actions.append(f'<a href="{href}#{fragment}">Décharger sur le monde</a>')
-        links = " · " + " · ".join(actions) if actions else ""
-        row = f'<li>{escape(piece.label)}{links}</li>'
-        if piece.location is TreasureLocation.WORLD:
-            ground.append(row)
-        else:
-            fleets.setdefault(piece.holder, []).append(row)
-    museum = "<p><strong>Musée</strong> · Actif dans ce rapport.</p>" if world in report.museum_worlds else ""
-    ground_html = f"<ul>{''.join(ground)}</ul>" if ground else "<p>Aucun de vos trésors au sol.</p>"
-    fleet_html = "".join(f"<h5>Flotte {escape(fleet)}</h5><ul>{''.join(items)}</ul>"
-                         for fleet, items in sorted(fleets.items())) or "<p>Aucun de vos trésors à bord.</p>"
-    return ('<section aria-labelledby="tresors-publies"><h3 id="tresors-publies">Mes trésors</h3>'
-            f'<p class="muted">Inventaire privé · Rapport du tour {view.turn:02d}</p>{museum}'
-            f'<h4>Au sol</h4>{ground_html}<h4>À bord</h4>{fleet_html}</section>')
-
-
-def render_page(
-    report: PublishedReport, selected: Optional[WorldIntel], *, previous: Optional[int], route: str,
-    drafts_route: Optional[str] = None, diplomacy_route: Optional[str] = None,
-    archive_route: Optional[str] = None, limited_treasures: bool = False,
-) -> str:
-    view = report.knowledge
-    heading = f"Rapport du tour {view.turn:02d}"
-    edges = connections(view.worlds)
-
-    def world_href(world: str) -> str:
-        query = urlencode({"tour": view.turn, "monde": world})
-        return escape(f"{route}?{query}#fiche")
-
-    prior_href = "" if previous is None else (
-        f'<a href="{route}?tour={previous}">Rapport précédent · tour {previous:02d}</a>'
-    )
-    svg = render_map(view, edges, selected.id if selected else None, world_href)
-    info = ("<h2>Fiche du monde</h2><p>Sélectionnez une case sur la carte "
-            "ou un monde dans le compte rendu.</p>" if selected is None
-            else _world_details(report, selected, edges, world_href))
-    if selected is not None and type(report) is PublishedTreasureReport:
-        info += _treasure_details(report, selected.id, drafts_route, limited_treasures)
-    diplomacy_nav = "" if diplomacy_route is None else f'<a href="{diplomacy_route}">Diplomatie</a>'
-    archive_nav = "" if archive_route is None else f'<a href="{escape(archive_route)}">Archive</a>'
-    drafts_nav = ""
-    if drafts_route is not None:
-        drafts_nav = f'<a href="{drafts_route}">Ordres</a>'
-        if selected is not None:
-            draft_query = urlencode({"rapport": view.turn, "monde": selected.id})
-            info += (f'<p><a href="{escape(f"{drafts_route}?{draft_query}")}">'
-                     "Préparer un ordre ici</a></p>")
-    content = (
-        f'<body><header><strong>Nebula</strong><nav aria-label="Rapports publiés">'
-        f'<a href="{route}">Rapport courant</a>{prior_href}{drafts_nav}{diplomacy_nav}{archive_nav}</nav></header>'
-        f'<main><div class="intro"><h1>{heading}</h1>'
-        f'<p class="muted">Officiel · joueur {escape(view.player)}</p></div>'
-        f'<div class="columns">{_report(report, world_href)}'
-        '<section aria-labelledby="carte"><h2 id="carte">Carte des renseignements</h2>'
-        f'<div class="map" role="region" aria-label="Zone de carte" tabindex="0">{svg}</div>'
-        f'<ul class="legend"><li><span class="mark" aria-hidden="true"></span>Vu au tour {view.turn:02d}</li>'
-        '<li><span class="mark ancien" aria-hidden="true"></span>Observation ancienne</li>'
-        '<li><span class="mark signale" aria-hidden="true"></span>Monde signalé</li></ul>'
-        '<p class="muted">Le placement est schématique en l’absence de coordonnées publiées.</p>'
-        f'</section><aside id="fiche" aria-label="Fiche latérale">{info}</aside></div></main></body>'
-    )
-    return shell(heading, content)

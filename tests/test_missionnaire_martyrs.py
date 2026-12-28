@@ -31,7 +31,8 @@ from nebula.coloniser import (
     UnsupportedScenario, action_supported, destruction_penalties,
 )
 from nebula.drafts import choices
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import TotalFleet, project_report
 from nebula.local_pilot import next_snapshot, provision_pilot
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start

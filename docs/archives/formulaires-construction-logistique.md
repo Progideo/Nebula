@@ -14,7 +14,7 @@ Une quantité entière strictement positive est requise. Elle désigne le nombre
 
 L’aperçu indique la phase, les conditions de stock et le budget en termes lisibles. Le coût en UP ou en VI est affiché si la classe est déjà publiée dans les renseignements propres du joueur. Sinon, le coût reste conditionnel et aucune classe ni valeur cachée n’est déduite. Dans le profil Plafond de population, des pertes possibles à l’ouverture peuvent modifier le budget et l’aperçu ne prévoit pas le tirage. Aucune préparation ni simulation ne vaut dépôt. Le reçu du dépôt explicite n’annonce pas la réussite des ordres.
 
-La [recette WSGI sur SQLite fictive](../../tests/test_industry_population_web.py) couvre requêtes invalides, profil et possession, édition et aperçu périmé, coûts publiés ou non, V07, dépôt séparé, résolution publiée et non-régression du pilote ordinaire v2.
+La recette WSGI sur SQLite fictive couvre requêtes invalides, profil et possession, édition et aperçu périmé, coûts publiés ou non, V07, dépôt séparé, résolution publiée et non-régression du pilote ordinaire v2.
 
 ## Recherches ATT, DEF, RAD et ALI
 
@@ -22,7 +22,7 @@ Le même brouillon propose ATT et DEF dans les profils qui prennent en charge [l
 
 L’action correspond à une dépense d’UP entière et positive au poids 3, sans cible ni niveau demandé, sur un monde dont le rapport courant établit la possession. Le serveur vérifie ces conditions aussi bien à l’ajout qu’à la modification. L’aperçu rappelle la phase et le budget commun et ne promet aucune progression, victoire ou information. Il n’expose ni niveau ni crédit non publié. Il précise qu’un passage au-delà d’ALI 1 sort de cette tranche, sans en faire un plafond historique.
 
-Seul le dépôt séparé transmet une révision au service de tours. Les résultats des recherches n’affectent le rapport qu’après résolution et publication. La [recette WSGI sur SQLite fictive](../../tests/test_research_forms_web.py) vérifie les profils, les refus et l’invariance de l’aperçu face à des niveaux ou crédits cachés.
+Seul le dépôt séparé transmet une révision au service de tours. Les résultats des recherches n’affectent le rapport qu’après résolution et publication. La recette WSGI sur SQLite fictive vérifie les profils, les refus et l’invariance de l’aperçu face à des niveaux ou crédits cachés.
 
 ## Flotte neutre et chargement conditionnel
 

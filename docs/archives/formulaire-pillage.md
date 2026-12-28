@@ -24,6 +24,6 @@ habituel sans rétablir l’extraction ni les points de capacité de l’Empereu
 Après récupération, la fiche affiche la capacité disponible et le rapport
 de l’Empereur rétablit son crédit de capacité.
 
-La [recette WSGI sur SQLite](../../tests/test_world_plunder_web.py) vérifie
+La recette WSGI sur SQLite vérifie
 le refus d’un monde hors rapport, le refus dans un ancien profil, le
 dépôt explicite et la publication, ainsi que la récupération au tour suivant.

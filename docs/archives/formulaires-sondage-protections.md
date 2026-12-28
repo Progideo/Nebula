@@ -23,14 +23,14 @@ les règles ni le transport de dépôt.
   cible distincte. L'aperçu ne calcule aucune perte et ne confirme pas
   d'information sur la défense historique ou les ordres adverses.
 
-Le [test WSGI/SQLite](../../tests/test_scout_protections_web.py) dépose
+Le test WSGI/SQLite dépose
 expressément un sondage avec perte du surplus puis, dans une autre
 partie fictive, un tir réduisant la protection sans modifier les autres
 données du monde. Les cibles et paramètres inattendus, l'ancien
 renseignement et le profil hors périmètre sont refusés. Il n'y a ni
 nouvelle route ni nouvelle partie réelle.
 
-Le [parcours VI/VP](../../tests/test_protection_probes_web.py) vérifie aussi
+Le parcours VI/VP vérifie aussi
 la séparation entre l’aperçu, le dépôt explicite et la publication,
 le cumul sur une protection unique et les refus par profil, rapport
 périmé ou compte tiers.

@@ -9,7 +9,8 @@ from nebula.coloniser import (
     resolve_turn,
 )
 from nebula.exploration import ExplorerLedgerEntry, StartPotential, seed_exploration_ledger
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import BlackHoleIntel, Knowledge, WorldIntel
 from nebula.publication import PublishedReport
 from nebula.local_pilot import provision_pilot

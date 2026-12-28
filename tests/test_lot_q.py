@@ -24,8 +24,6 @@ import test_robotron_cargaison as r8
 import test_robotron_emigration as r6
 from test_tours_combines import restore_forged
 
-REFUSED = "point_de_reprise_incoherent"
-
 
 class JihadThirdPartyTests(unittest.TestCase):
     """Q1 (NBL-D217) : NBL-D63 confirmée."""

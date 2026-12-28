@@ -257,10 +257,8 @@ def advance(folder: Path, *, clock: Callable[[], datetime] = _now, access: Optio
 def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Optional[str] = None, source: Optional[GameSource] = None):
     """Les écrans d'une partie, sans la connexion : l'appelant fournit un `REMOTE_USER` vérifié."""
     source = GameSource(folder / _GAME, clock) if source is None else source
-    return create_app(source, drafts=DurableDraftStore.reopen(folder / _DRAFTS), clock=clock, enable_submissions=True,
-                      enable_diplomacy=True, enable_archive=True,
-                      conversation_store=DurableConversations.reopen(folder / _TALKS, source, clock),
-                      annexes=Annexes.open(folder / _ANNEXES, clock=clock), home=home)
+    return create_app(source, DurableDraftStore.reopen(folder / _DRAFTS), DurableConversations.reopen(folder / _TALKS, source, clock),
+                      Annexes.open(folder / _ANNEXES, clock=clock), clock=clock, home=home)
 
 
 def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, tell, *, clock: Callable[[], datetime] = _now):

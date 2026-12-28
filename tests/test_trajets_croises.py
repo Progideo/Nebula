@@ -123,10 +123,6 @@ class CrossedRouteTests(unittest.TestCase):
         # (`test_arrival_of_foreign_fleet_during_route_is_conservatively_outside_slice`), inchangé.
 
 
-def edit_events(f):
-    return lambda r: replace(r, events=tuple(x for x in (f(e) for e in r.events) if x is not None))
-
-
 class CrossedRouteCheckpointTests(unittest.TestCase):
     """NBL-D207 : le point de reprise recalcule les trajets croisés ; contrefaçons refusées."""
 
