@@ -5,7 +5,8 @@ from html import escape
 from itertools import product
 from typing import Optional
 
-from nebula.partie.knowledge import CONVERTED_DETAILS, ROBOT_DETAILS, OwnPosturedFleet
+from nebula.partie.known_fleets import OwnPosturedFleet
+from nebula.partie.known_worlds import CONVERTED_DETAILS, ROBOT_DETAILS
 from nebula.regles.conversion import faith_probabilities, standing_faiths
 from .board_html import url
 from .board_icons import icon

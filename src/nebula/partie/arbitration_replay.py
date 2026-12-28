@@ -10,9 +10,10 @@ from nebula.regles.orders import EngineOrder
 from nebula.regles.published_names import NamesFreeze
 from nebula.regles.result import Resolution
 from nebula.regles.state import FrozenOrders, FrozenOrdersWithNames, Snapshot
-from .checkpoint import RandomPlan, _decode, _encode_extra, _unique_fields, valid_plan
+from .checkpoint_format import encode_record, read_value, unique_fields
+from .draw_plans import RandomPlan, valid_plan
 from .durable import DurableGame
-from .turns import BatchRef, TurnFlowError
+from .turn_records import BatchRef, TurnFlowError
 
 
 FORMAT = "nebula/rejeu-arbitrage/1"
@@ -24,7 +25,7 @@ class ReplayError(ValueError):
 
 
 def _canonical(value) -> str:
-    return json.dumps(value, default=_encode_extra, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return json.dumps(value, default=encode_record, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
 def _digest(value) -> str:
@@ -64,7 +65,7 @@ def replay(payload: str) -> Resolution:
     La vérification par rejeu (NBL-D329) contrôle ce tour, car elle lit le résultat enregistré.
     """
     try:
-        envelope = json.loads(payload, object_pairs_hook=_unique_fields)
+        envelope = json.loads(payload, object_pairs_hook=unique_fields)
         if type(envelope) is not dict or envelope.keys() != {"dossier", "sha256"}:
             raise ValueError
         body, checksum = envelope["dossier"], envelope["sha256"]
@@ -78,10 +79,10 @@ def replay(payload: str) -> Resolution:
             manifest_fields.add("liaison_noms")
         if version not in (FORMAT, NAMES_FORMAT) or body.keys() != manifest_fields:
             raise ValueError
-        reference = _decode(BatchRef, body["reference"])
-        initial = _decode(Snapshot, body["instantane"])
-        orders = _decode(tuple[EngineOrder, ...], body["ordres_moteur"])
-        plan = _decode(RandomPlan, body["aleatoire"])
+        reference = read_value(BatchRef, body["reference"])
+        initial = read_value(Snapshot, body["instantane"])
+        orders = read_value(tuple[EngineOrder, ...], body["ordres_moteur"])
+        plan = read_value(RandomPlan, body["aleatoire"])
         expect = body["resultat_sha256"]
         if (type(expect) is not str or not fullmatch(r"[0-9a-f]{64}", expect)
                 or not fullmatch(r"[0-9a-f]{64}", reference.digest)
@@ -92,7 +93,7 @@ def replay(payload: str) -> Resolution:
             raise ValueError
         context = initial.game, initial.turn, initial.revision, orders
         if names_attached:
-            binding = _decode(NamesFreeze, body["liaison_noms"])
+            binding = read_value(NamesFreeze, body["liaison_noms"])
             if not compare_digest(reference.digest, binding.lot_digest()):
                 raise ValueError
             batch = FrozenOrdersWithNames(*context, binding)

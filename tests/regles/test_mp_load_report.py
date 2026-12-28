@@ -3,7 +3,8 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from nebula.partie.knowledge import OwnMpLoadOutcome, OwnOutcome, project_report
+from nebula.partie.player_report import OwnMpLoadOutcome, OwnOutcome
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import MpLoadOutcome, Outcome
 from nebula.regles.state import Fleet

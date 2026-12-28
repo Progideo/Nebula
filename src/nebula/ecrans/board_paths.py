@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from typing import Mapping, Optional
 
 from nebula.partie.annexes import PlayerNote
-from nebula.partie.knowledge import BlackHoleIntel, DetailedFleet, Knowledge
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet
+from nebula.partie.known_worlds import BlackHoleIntel
 
 LEVELS = ("sûr", "à surveiller", "risqué", "dangereux", "trou noir")
 _TRUST = {"allie": 0, "fiable": 1, "inconnu": 2, "mefiance": 3, "hostile": 3}

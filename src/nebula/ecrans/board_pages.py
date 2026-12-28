@@ -5,9 +5,9 @@ from html import escape
 from typing import Optional
 
 from nebula.partie.annexes import MAX_TEXT, TRUST, PlayerNote
-from nebula.partie.drafts import GENERAL_ORDERS
-from nebula.partie.knowledge import NamedWorldIntel
+from nebula.partie.known_worlds import NamedWorldIntel
 from nebula.partie.nbt import ImportedTurn
+from nebula.partie.order_families import GENERAL_ORDERS
 from nebula.regles.combat_turn import _ATTACK, _DEFENCE
 from nebula.regles.duel import NavalForce, resolve_ambush_attack, resolve_exchange
 from nebula.regles.orders import CATALOGUE, DIRECTIONAL_DECLARATIONS, Action

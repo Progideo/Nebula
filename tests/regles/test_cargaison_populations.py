@@ -15,9 +15,11 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import OwnPopulationFleet, carried_population, population_cargo_report_matches
-from nebula.partie.turns import TurnFlowError
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import OwnPopulationFleet, carried_population
+from nebula.partie.report_matches import population_cargo_report_matches
+from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.orders import COMBAT_ACTIONS, COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import BombLedger, Fleet, PopulationCargo
 from tests.aides.parties import avec, resoudre
@@ -376,12 +378,12 @@ class FlowTests(unittest.TestCase):
         app.resolve(4, seeded_draws(4))
         result = app._publication._resolved[4].result
         self.assertEqual(result.population_cargo, (PopulationCargo("FE", 5),))
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         self.assertEqual(resoudre(state, batch.engine_batch, seeded_draws(4)), result)
         text = payload if isinstance(payload, str) else payload.decode()

@@ -7,12 +7,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.partie import checkpoint
 from nebula.partie.arbitration_replay import FORMAT, NAMES_FORMAT, ReplayError, _digest, capture_replay, replay
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.checkpoint_format import encode_record
 from nebula.partie.durable import DurableGame
 from nebula.partie.next_turn import open_next
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import AuthorizationDenied, GameTurns, Mode
+from nebula.partie.turn_records import AuthorizationDenied, Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.published_names import NamesFreeze
 from tests.partie.test_turns import H, TICK
@@ -69,20 +71,20 @@ class FrozenNamesTurnTests(unittest.TestCase):
         game.submit(ACCOUNT, 4, (MOVE,))
         now = H
         first = game.close(4)
-        payload = checkpoint.capture(game, {})
+        payload = capture(game, {})
         with self.subTest("source publiée substituée"):
             changed = json.loads(payload)
             changed["initial_reports"][0]["known_names"]["names"] = ["B"]
             with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                checkpoint.restore(json.dumps(changed), clock)
+                restore(json.dumps(changed), clock)
         with self.subTest("preuve absente"):
             changed = json.loads(payload)
             changed["turns"][0]["freeze"].pop("name_binding")
             with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-                checkpoint.restore(json.dumps(changed), clock)
-        restored, plans = checkpoint.restore(payload, clock)
+                restore(json.dumps(changed), clock)
+        restored, plans = restore(payload, clock)
         self.assertEqual(restored.close(4), first)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        self.assertEqual(capture(restored, plans), payload)
 
     def test_replay_exports_the_n_minus_1_proof_and_new_name_can_only_enter_the_next_lot(self):
         now = H - TICK
@@ -123,9 +125,9 @@ class FrozenNamesTurnTests(unittest.TestCase):
         proof = first.engine_batch.name_binding
         mixed = NamesFreeze.bind(proof.base_sha256, (known("A", ("B",)), *proof.reports[1:]), PLAYERS,
                                  game=BOUND.game, turn=4)
-        bad["liaison_noms"] = checkpoint._encode_extra(mixed)
+        bad["liaison_noms"] = encode_record(mixed)
         with self.assertRaisesRegex(ReplayError, "dossier_de_rejeu_incoherent"):
-            replay(json.dumps({"dossier": bad, "sha256": _digest(bad)}, default=checkpoint._encode_extra))
+            replay(json.dumps({"dossier": bad, "sha256": _digest(bad)}, default=encode_record))
         bad.pop("liaison_noms")
         bad["format"] = FORMAT
         with self.assertRaisesRegex(ReplayError, "dossier_de_rejeu_incoherent"):

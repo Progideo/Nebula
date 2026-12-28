@@ -18,8 +18,10 @@ import random
 import unittest
 
 from nebula.creation.first_turn import provision_pilot
-from nebula.partie.knowledge import OwnOutcome, WorldIntel, project_report
+from nebula.partie.known_worlds import WorldIntel
 from nebula.partie.next_turn import next_snapshot
+from nebula.partie.player_report import OwnOutcome
+from nebula.partie.projection import project_report
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event, Outcome
@@ -210,7 +212,7 @@ class ConvertedWorldTests(unittest.TestCase):
 
 
 class RefusalTests(unittest.TestCase):
-    """Parité : `knowledge.validate` refuse ce que la résolution refuserait, avec le même code."""
+    """Parité : `validate` refuse ce que la résolution refuserait, avec le même code."""
 
     def both(self, state, player, orders, code, error=UnsupportedScenario, deposit_code=None):
         self.assertIn(deposit_code or code, submit_codes(state, player, orders))

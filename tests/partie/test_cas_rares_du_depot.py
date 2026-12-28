@@ -8,10 +8,9 @@ import unittest
 from nebula.partie.deposit_guard import (
     ATTACK_VC, BLOCKED_BUDGET, LOST_WORLD_CONVERSION, OVERCROWDED_BUDGET, combat_guard,
 )
-from nebula.partie.knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, Knowledge, OwnPosturedFleet, RobotIndustryWorldDetails, WorldDetails,
-    WorldIntel,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
+from nebula.partie.known_worlds import ActiveIndustryMineDetails, RobotIndustryWorldDetails, WorldDetails, WorldIntel
 from nebula.partie.publication import PublishedReport
 from nebula.regles.orders import Action, Order
 from tests.aides.parties import joueur

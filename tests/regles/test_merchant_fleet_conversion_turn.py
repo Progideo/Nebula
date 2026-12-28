@@ -7,9 +7,9 @@ import unittest
 
 from nebula.partie.arbitration_replay import capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import project_report
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PlayerAccessDenied, PublishedReport
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from tests.partie.test_turns import H, TICK
 from tests.regles.test_merchant_conversion_turn import STATE as BASE, fleet

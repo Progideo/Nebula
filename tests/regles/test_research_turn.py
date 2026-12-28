@@ -5,9 +5,11 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
 from nebula.partie.next_turn import open_next
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import ObservationResearchPlayer

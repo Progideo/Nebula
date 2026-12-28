@@ -4,7 +4,9 @@ from dataclasses import replace
 from itertools import product
 import unittest
 
-from nebula.partie.knowledge import OwnFleet, WorldIntel, project_report
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
 from nebula.regles.state import Fleet

@@ -23,7 +23,7 @@ from nebula.comptes.access import CONFIRM, PER_SITE, RECOVER, AccessStore, canon
 from nebula.comptes.access_web import with_access
 from nebula.partie.durable import DurableGame
 from nebula.partie.notices import LAST_REMINDER, early_reminder
-from nebula.partie.turns import Receipt, _utc
+from nebula.partie.turn_records import Receipt, utc
 from .backups import COPY_EVERY, back_up, copy_base, daily_copy
 from .game_folder import (
     _ACCESS, _GAME, RETRY_EVERY, Settings, _now, advance, arbiter_app, game_app, run_clock, with_health, write_game,
@@ -138,7 +138,7 @@ class Site:
             app, _, _ = game._state()
             turn = max(app._turns)
             state = app._turns[turn]
-            return (turn, _utc(state.deadline),
+            return (turn, utc(state.deadline),
                     app._publication._progress(turn)[1] and state.initial.turn == state.initial.final_turn)
 
     def submissions(self, number: int) -> tuple[int, dict[str, Receipt]]:
@@ -290,7 +290,7 @@ class Site:
 
         Sans témoin, le serveur n'envoie pas de copie ailleurs : rien à surveiller. Rend vrai si l'envoi est en retard ou son état illisible.
         """
-        witness, now = self.folder.parent / _EXTERNAL, _utc(self._clock())
+        witness, now = self.folder.parent / _EXTERNAL, utc(self._clock())
         try:
             last = datetime.strptime(witness.read_text("ascii").strip(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
             if last > now + timedelta(hours=1):

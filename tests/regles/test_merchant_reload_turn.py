@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from nebula.partie.knowledge import DetailedFleet
+from nebula.partie.known_fleets import DetailedFleet
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.state import FrozenOrdersWithNames

@@ -10,7 +10,7 @@ from typing import Optional
 
 from nebula.regles.fallback import replay_without, unforeseen_code
 from . import publication
-from .checkpoint import DrawPlan
+from .draw_plans import DrawPlan
 from .durable import DurableGame
 
 

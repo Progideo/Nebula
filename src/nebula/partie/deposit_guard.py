@@ -1,6 +1,6 @@
 """Contrôles du dépôt qui ont besoin de la fiche du joueur : refuse un ordre qui ne pourra pas s'exécuter.
 
-`knowledge.validate` contrôle déjà un lot d'après le seul rapport publié. Cette garde ajoute ce que disent les données
+`order_review` contrôle déjà un lot d'après le seul rapport publié. Cette garde ajoute ce que disent les données
 propres du joueur (sa classe, ses niveaux, ses crédits de recherche, la capacité de ses transports) et le pire cas de ce
 qu'il ignore : attitude des flottes étrangères, pertes d'une surpopulation à l'ouverture. Elle ne lit ni l'instantané
 de la partie ni les rapports des autres joueurs, donc un refus n'apprend au joueur que ce qu'il a le droit de savoir.
@@ -21,7 +21,8 @@ from nebula.regles.ordinary_capture import OrbitFleet
 from nebula.regles.population import plan_capacity
 from nebula.regles.research import ResearchOutsideSlice, Technology
 from nebula.regles.research_turn import _allocate
-from .knowledge import BlackHoleIntel, DetailedFleet, carried_people, robotized
+from .known_fleets import DetailedFleet, carried_people
+from .known_worlds import BlackHoleIntel, robotized
 
 BLOCKED_BUDGET = "budget_sous_blocage_hors_tranche"
 OVERCROWDED_BUDGET = "budget_de_production_insuffisant"

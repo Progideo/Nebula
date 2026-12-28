@@ -11,7 +11,7 @@ from nebula.partie.diplomacy import Conversations, ConversationStorageError
 from nebula.partie.drafts import DraftStorage, DraftStorageError, DraftUnavailable
 from nebula.partie.durable import DurabilityError
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import AuthorizationDenied
+from nebula.partie.turn_records import AuthorizationDenied
 from .board_style import POLICY, page as board_page
 from .board_web import PATHS, Board
 from .report_html import STYLE, shell

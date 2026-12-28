@@ -3,7 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import BlackHoleIntel, WorldIntel, project_report
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
+from nebula.partie.projection import project_report
 from nebula.regles.report_mentions import ReportMentions, report_mentions
 from nebula.regles.result import Event
 from tests.aides.parties import avec

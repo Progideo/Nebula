@@ -3,17 +3,18 @@
 Q40 : le brouillon propose tous les ordres du moteur qu'il affichait sans les proposer (déconversion par PC, tirs de
 R9 sur un monde, émigrations de convertis, cargaison de convertis, Jihad, annulation d'embuscade). Q41 : l'aperçu
 signale l'ordre qu'un budget du poids 1 réduit (blocage possible, pertes d'ouverture) peut refuser. Q42 : formulaire
-d'alliances. Ni le dépôt ni la résolution ne changent : tout ordre du brouillon passe par `knowledge.validate`.
+d'alliances. Ni le dépôt ni la résolution ne changent : tout ordre du brouillon passe par `validate`.
 """
 
 import unittest
 
 from nebula.ecrans.draft_html import _ACTIONS
-from nebula.partie.drafts import DRAFT_ACTIONS, GENERAL_ORDERS, choices
-from nebula.partie.knowledge import (
-    ConvertedWorldDetails, DetailedFleet, Knowledge, OwnConvertFleet, OwnPosturedFleet, TotalFleet, WorldDetails,
-    WorldIntel, weight_one_exposure,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnConvertFleet, OwnPosturedFleet, TotalFleet
+from nebula.partie.known_worlds import ConvertedWorldDetails, WorldDetails, WorldIntel
+from nebula.partie.order_choices import choices
+from nebula.partie.order_families import DRAFT_ACTIONS, GENERAL_ORDERS
+from nebula.partie.order_review.exposure import weight_one_exposure
 from nebula.regles.orders import DIRECTIONAL_DECLARATIONS, Action, Order
 
 TURN = 3
@@ -105,7 +106,7 @@ class Q42AllianceFormTests(unittest.TestCase):
     def test_general_orders_are_the_only_orders_without_world(self):
         # Règle de la refonte : tout ordre se crée sur la carte, sauf les ordres généraux.
         self.assertEqual(GENERAL_ORDERS, DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD, Action.SUPPRESS_AMBUSHES})
-        from nebula.partie.drafts import world_of
+        from nebula.partie.order_families import world_of
         for action in GENERAL_ORDERS:
             self.assertIsNone(world_of(VIEW, Order("o", "A", action, "A", None if action is Action.SUPPRESS_AMBUSHES else "B")))
 

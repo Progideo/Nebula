@@ -5,7 +5,7 @@ import unittest
 
 from nebula.partie.arbitration_replay import ReplayError, _digest, capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from tests.aides.parties import rapport
 from tests.partie.test_turns import H, TICK
 from tests.regles.test_route_turn import A, B, ROUTE, STATE as ROUTE_STATE

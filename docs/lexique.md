@@ -55,7 +55,7 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Mise au point | Fin du tour : naissances, extraction, points | dernière phase |
 | Dépôt | Envoi des ordres au serveur | `submit` |
 | Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |
-| ONR | Ordres non rendus : aucun envoi avant l’échéance | `partie/turns.py` |
+| ONR | Ordres non rendus : aucun envoi avant l’échéance | `partie/turn_closing.py` |
 | Résolution | Calcul du tour | `resolve_turn` |
 | Rapport, compte rendu | Ce qu’un joueur apprend du tour | `PublishedReport`, `TurnAccount` |
 | Point de reprise | Ce qui permet de reprendre une partie après un arrêt | `partie/checkpoint.py` |

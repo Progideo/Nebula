@@ -10,11 +10,16 @@ from re import ASCII, compile as pattern
 from typing import Mapping, Optional
 
 from nebula.regles.treasure_inventory import TreasureLocation
-from .knowledge import (
-    BlackHoleIntel, ConvertedWorldDetails, DetailedFleet, Knowledge, MevaWorldDetails, NamedWorldIntel,
-    OwnBombFleet, OwnConvertFleet, OwnLoadedBombFleet, OwnMixedFleet, OwnPopulationFleet, OwnPosturedFleet,
-    OwnRobotFleet, OwnScore, OwnTreasure, RobotWorldDetails, WorldDetails, WorldIntel,
+from .knowledge import Knowledge
+from .known_fleets import (
+    DetailedFleet, OwnBombFleet, OwnConvertFleet, OwnLoadedBombFleet, OwnMixedFleet, OwnPopulationFleet,
+    OwnPosturedFleet, OwnRobotFleet,
 )
+from .known_worlds import (
+    BlackHoleIntel, ConvertedWorldDetails, MevaWorldDetails, NamedWorldIntel, RobotWorldDetails, WorldDetails,
+    WorldIntel,
+)
+from .player_report import OwnScore, OwnTreasure
 from .publication import PublishedTreasureReport
 
 MAX_BYTES = 1 << 20
@@ -194,106 +199,142 @@ def parse(text: str) -> ImportedTurn:
 
 
 def _parse(sections) -> ImportedTurn:
-    general = sections.get(("GENERAL", 0))
-    if general is None or "tour" not in general or not any(kind == "M" for kind, _ in sections):
-        raise NbtError("ce_n_est_pas_un_nbt")
+    general = _general(sections)
     turn, me = _numbers(general["tour"])[0], _numbers(general.get("nojoueur"))[0]
-    if not 0 <= turn <= 999:
-        raise NbtError("tour_invalide")
-    counts = Counter(kind for kind, _ in sections)
-    if any(counts[kind] > limit for kind, limit in _LIMITS.items()):
-        raise NbtError("fichier_trop_grand")
-    names: dict[int, str] = {}
-    for (kind, number), entry in sorted(sections.items()):
-        if kind == "J" and number:
-            name = entry.get("pseudo") or f"Joueur {number}"
-            names[number] = name if name not in names.values() else f"{name} ({number})"
-
-    def named(number):
-        return names.setdefault(number, f"Joueur {number}") if number > 0 else None
-
-    for (kind, _), entry in sections.items():  # Un propriétaire jamais décrit garde son seul numéro.
-        if kind == "M":
-            values = _numbers(entry.get("m"), 24)
-            named(values[4]), named(values[1])
-        elif kind == "F":
-            named(_numbers(entry.get("f"), 19)[7])
-        elif kind == "T":
-            named(_numbers((entry.get("t") or "0").partition(",")[0])[0])
-    if me:
-        named(me)
-    if len(names) > _LIMITS["J"]:
-        raise NbtError("fichier_trop_grand")
-    whole = not me
+    names = _names(sections, me)
     viewer = names[me] if me else "Archive de la partie"
+    worlds, facts = _worlds(sections, turn, names)
+    own, foreign, paths = _fleets(sections, worlds, names, me)
+    listing, pieces = _treasures(sections, names, _Held(viewer, worlds, own, foreign))
 
-    worlds, facts = {}, {}
-    for (kind, number), entry in sorted(sections.items()):
-        if kind != "M" or not number:
-            continue
-        ident, values = str(number), _numbers(entry.get("m"), 24)
-        explored = _numbers(entry.get("explo"), 8)
-        place = _numbers(entry.get("coord"), 3)[:2] if entry.get("coord") else None
-        coordinates = tuple(place) if place and all(0 <= n < 1000 for n in place) else None
-        links = tuple(sorted({str(n) for n in _known(entry.get("c")) if n != number}))
-        if values[20]:
-            worlds[ident] = BlackHoleIntel(ident, turn, (), coordinates)
-            continue
-        if not any(values) and not explored[6]:
-            worlds[ident] = WorldIntel(ident, None, links, coordinates)
-            continue
-        base = (ident, turn, links, coordinates, _details(values, names, explored[0]))
-        try:
-            worlds[ident] = NamedWorldIntel(*base, name=entry["nom"]) if entry.get("nom") else WorldIntel(*base)
-        except ValueError:
-            worlds[ident] = WorldIntel(*base)
-        facts[ident] = _world_facts(values)
-    for world in tuple(worlds.values()):  # Un voisin cité sans section reste signalé.
-        for link in world.links:
-            worlds.setdefault(link, WorldIntel(link))
-    if len(worlds) > _LIMITS["M"]:
-        raise NbtError("fichier_trop_grand")
-
-    own, foreign, paths = [], [], []
-    for (kind, number), entry in sorted(sections.items()):
-        if kind != "F" or not number:
-            continue
-        ident, values = str(number), _numbers(entry.get("f"), 19)
-        if str(values[0]) not in worlds or min(values[1:7]) < 0:
-            continue
-        owner = named(values[7])
-        if me and values[7] == me:
-            own.append(_fleet(ident, values))
-        else:
-            foreign.append(DetailedFleet(ident, owner, str(values[0]), values[1], values[2]))
-        steps = [n for n in _numbers(entry.get("chemin")) if n]
-        if steps:
-            paths.append((ident, owner, (*(str(n) if str(n) in worlds else None for n in steps), str(values[0]))))
-
-    where = {fleet.id: fleet.world for fleet in (*own, *foreign)}
-    pieces, listing = [], []
-    held = {f.id for f in own}
-    mine_worlds = {w.id for w in worlds.values() if getattr(w, "details", None) is not None and w.details.owner == viewer}
-    for (kind, number), entry in sorted(sections.items()):
-        if kind != "T" or not number:
-            continue
-        owner, support, holder = (entry.get("t", "") + ",,").split(",")[:3]
-        name, owner = entry.get("nom") or f"Trésor {number}", named(_numbers(owner)[0])
-        holder = str(_numbers(holder)[0])
-        on_fleet = support.strip().upper() == "F"
-        listing.append((name, owner, f"Flotte {holder}" if on_fleet else f"Monde {holder}"))
-        world = where.get(holder) if on_fleet else holder
-        if owner == viewer and (holder in held if on_fleet else holder in mine_worlds):
-            pieces.append(OwnTreasure(str(number), name, TreasureLocation.FLEET if on_fleet else TreasureLocation.WORLD,
-                                      holder, world))
     players = tuple(_player(number, sections.get(("J", number), {}), names) for number in sorted(names))
     mine = next((p for p in players if p.number == me), None)
     score = (mine.score or _numbers(general.get("score"))[0]) if mine else 0
     knowledge = Knowledge(general.get("nompartie") or "Partie importée", viewer, turn, mine.levels["DEP"] if mine else 0,
                           tuple(worlds.values()), tuple(own), ())
-    width, height = _numbers(general.get("tailleplanx"))[0], _numbers(general.get("tailleplany"))[0]
-    report = PublishedTreasureReport(knowledge, tuple(foreign), score=OwnScore(0, score, ()) if mine and score else None,
+    report = PublishedTreasureReport(knowledge, tuple(foreign), score=OwnScore(0, score, ()) if score else None,
                                      own_treasures=tuple(sorted(pieces, key=lambda p: p.id)))
+    width, height = _numbers(general.get("tailleplanx"))[0], _numbers(general.get("tailleplany"))[0]
     homes = frozenset((*(p.home for p in players if p.home), *(str(n) for n in _known(general.get("mds")))))
-    return ImportedTurn(whole, report, (width, height) if width > 1 and height > 1 else None,
+    return ImportedTurn(not me, report, (width, height) if width > 1 and height > 1 else None,
                         players, mine, homes, tuple(paths), facts, tuple(listing))
+
+
+def _general(sections) -> dict[str, str]:
+    """La section des réglages, une fois vérifié que le fichier est un NBT ou un NBA de taille raisonnable."""
+    general = sections.get(("GENERAL", 0))
+    if general is None or "tour" not in general or not any(kind == "M" for kind, _ in sections):
+        raise NbtError("ce_n_est_pas_un_nbt")
+    if not 0 <= _numbers(general["tour"])[0] <= 999:
+        raise NbtError("tour_invalide")
+    counts = Counter(kind for kind, _ in sections)
+    if any(counts[kind] > limit for kind, limit in _LIMITS.items()):
+        raise NbtError("fichier_trop_grand")
+    return general
+
+
+def _numbered(sections, wanted):
+    """Les sections d'un genre, par numéro ; le numéro 0 ne désigne rien."""
+    return ((number, entry) for (kind, number), entry in sorted(sections.items()) if kind == wanted and number)
+
+
+def _names(sections, me) -> dict[int, str]:
+    """Le pseudonyme de chaque joueur cité. Un joueur jamais décrit garde son seul numéro."""
+    names: dict[int, str] = {}
+    for number, entry in _numbered(sections, "J"):
+        name = entry.get("pseudo") or f"Joueur {number}"
+        names[number] = name if name not in names.values() else f"{name} ({number})"
+    for number in (*_owners(sections), me):
+        if number > 0:
+            names.setdefault(number, f"Joueur {number}")
+    if len(names) > _LIMITS["J"]:
+        raise NbtError("fichier_trop_grand")
+    return names
+
+
+def _owners(sections):
+    for (kind, _), entry in sections.items():
+        if kind == "M":
+            values = _numbers(entry.get("m"), 24)
+            yield from (values[4], values[1])  # Le propriétaire, puis la Foi des convertis.
+        elif kind == "F":
+            yield _numbers(entry.get("f"), 19)[7]
+        elif kind == "T":
+            yield _numbers((entry.get("t") or "0").partition(",")[0])[0]
+
+
+def _worlds(sections, turn, names) -> tuple[dict[str, WorldIntel], dict[str, tuple[str, ...]]]:
+    """Les mondes du fichier, et les faits à montrer pour ceux qui y sont décrits."""
+    worlds: dict[str, WorldIntel] = {}
+    facts = {}
+    for number, entry in _numbered(sections, "M"):
+        ident, values = str(number), _numbers(entry.get("m"), 24)
+        worlds[ident] = _world(number, entry, values, turn, names)
+        if worlds[ident].details is not None:
+            facts[ident] = _world_facts(values)
+    for world in tuple(worlds.values()):  # Un voisin cité sans section reste signalé.
+        for link in world.links:
+            worlds.setdefault(link, WorldIntel(link))
+    if len(worlds) > _LIMITS["M"]:
+        raise NbtError("fichier_trop_grand")
+    return worlds, facts
+
+
+def _world(number, entry, values, turn, names) -> WorldIntel:
+    ident, explored = str(number), _numbers(entry.get("explo"), 8)
+    place = _numbers(entry.get("coord"), 3)[:2] if entry.get("coord") else ()
+    coordinates = tuple(place) if place and all(0 <= n < 1000 for n in place) else None
+    if values[20]:
+        return BlackHoleIntel(ident, turn, (), coordinates)
+    links = tuple(sorted({str(n) for n in _known(entry.get("c")) if n != number}))
+    if not any(values) and not explored[6]:
+        return WorldIntel(ident, None, links, coordinates)
+    seen = (ident, turn, links, coordinates, _details(values, names, explored[0]))
+    try:
+        return NamedWorldIntel(*seen, name=entry["nom"]) if entry.get("nom") else WorldIntel(*seen)
+    except ValueError:  # Un nom que Nebula n'accepte pas.
+        return WorldIntel(*seen)
+
+
+def _fleets(sections, worlds, names, me):
+    """Les flottes du joueur, celles des autres, et le chemin de chacune."""
+    own, foreign, paths = [], [], []
+    for number, entry in _numbered(sections, "F"):
+        ident, values = str(number), _numbers(entry.get("f"), 19)
+        world, owner = str(values[0]), names.get(values[7])
+        if world not in worlds or min(values[1:7]) < 0:
+            continue
+        if me and values[7] == me:
+            own.append(_fleet(ident, values))
+        else:
+            foreign.append(DetailedFleet(ident, owner, world, values[1], values[2]))
+        steps = [str(n) for n in _numbers(entry.get("chemin")) if n]
+        if steps:
+            paths.append((ident, owner, (*(step if step in worlds else None for step in steps), world)))
+    return own, foreign, paths
+
+
+class _Held:
+    """Ce qui peut porter un trésor : où est chaque flotte, et ce que tient le joueur."""
+
+    def __init__(self, viewer, worlds, own, foreign):
+        self.viewer = viewer
+        self.place = {fleet.id: fleet.world for fleet in (*own, *foreign)}
+        self.fleets = {fleet.id for fleet in own}
+        self.worlds = {w.id for w in worlds.values() if getattr(w, "details", None) and w.details.owner == viewer}
+
+
+def _treasures(sections, names, held):
+    """Tous les trésors du fichier, et parmi eux ceux que le joueur possède."""
+    listing, pieces = [], []
+    for number, entry in _numbered(sections, "T"):
+        owner, support, holder = (entry.get("t", "") + ",,").split(",")[:3]
+        name, owner = entry.get("nom") or f"Trésor {number}", names.get(_numbers(owner)[0])
+        holder = str(_numbers(holder)[0])
+        on_fleet = support.strip().upper() == "F"
+        listing.append((name, owner, f"Flotte {holder}" if on_fleet else f"Monde {holder}"))
+        if owner == held.viewer and holder in (held.fleets if on_fleet else held.worlds):
+            location = TreasureLocation.FLEET if on_fleet else TreasureLocation.WORLD
+            world = held.place[holder] if on_fleet else holder
+            pieces.append(OwnTreasure(str(number), name, location, holder, world))
+    return listing, pieces

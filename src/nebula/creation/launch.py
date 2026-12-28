@@ -9,7 +9,7 @@ from random import Random
 from secrets import randbits, token_hex
 from typing import Optional
 
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import CRUEL_TURNS
 from nebula.regles.research import CLASSES
 from nebula.regles.state import Fleet, World

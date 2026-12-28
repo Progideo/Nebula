@@ -8,8 +8,8 @@ from unittest import TestCase
 from nebula.creation.galaxy import DraftGalaxy, GalaxySpec, MapWorld, validate_galaxy
 from nebula.creation.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import BlackHoleIntel
-from nebula.partie.turns import Mode
+from nebula.partie.known_worlds import BlackHoleIntel
+from nebula.partie.turn_records import Mode
 
 
 class InitialHoles(TestCase):

@@ -3,7 +3,8 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from nebula.partie.knowledge import BlackHoleIntel, project_report
+from nebula.partie.known_worlds import BlackHoleIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.result import BlackHoleOutcome, Draw

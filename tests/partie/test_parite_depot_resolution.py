@@ -49,7 +49,9 @@ Voir docs/archives/parite-depot-resolution.md.
 from dataclasses import asdict, replace
 import unittest
 
-from nebula.partie.knowledge import Diagnostic, validate
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.order_review.diagnostic import Diagnostic
+from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action, Order, RouteOrder
 from nebula.regles.result import Event, following_snapshot
 from nebula.regles.state import Fleet, FrozenOrders, MiningWorld, World
@@ -420,7 +422,8 @@ def deposit_codes(state, *orders, player="A", car=True):
 
 def submitted(state, player, *orders):
     """Erreurs du dépôt réel (`GameTurns.submit`), qui lit la CAR de la fiche du joueur."""
-    from nebula.partie.turns import GameTurns, Mode
+    from nebula.partie.turn_records import Mode
+    from nebula.partie.turns import GameTurns
     from tests.partie.test_turns import H, TICK
     reports = tuple(rapport(*parties.vue(state, p.id)) for p in state.players)
     app = GameTurns({"c-" + p.id: p.id for p in state.players}, reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
@@ -737,10 +740,9 @@ class P8CheckpointTests(unittest.TestCase):
     def test_restore_recomputes_the_idle_shots_and_replay_matches(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from nebula.partie import checkpoint
         from nebula.partie.arbitration_replay import capture_replay, replay
         from nebula.partie.durable import DurableGame
-        from nebula.partie.turns import Mode
+        from nebula.partie.turn_records import Mode
         from tests.partie.test_turns import H, TICK
 
         state = galaxy(V7, {}, armed("FA", "A", 4), envelope("FE", "E"))
@@ -764,9 +766,9 @@ class P8CheckpointTests(unittest.TestCase):
                 result = app._publication._resolved[state.turn].result
                 self.assertEqual(refused(result, "1:Aa"), "cible_vide")
                 self.assertEqual(replay(capture_replay(game, state.turn)), result)
-                payload = checkpoint.capture(app, plans)
+                payload = capture(app, plans)
         payload = payload if isinstance(payload, str) else payload.decode()
-        restored, _ = checkpoint.restore(payload, clock)
+        restored, _ = restore(payload, clock)
         self.assertEqual(restored._publication._resolved[state.turn].result, result)
         marked = '"reason":"cible_vide"'
         self.assertEqual(payload.count(marked), 1)

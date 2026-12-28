@@ -5,7 +5,7 @@ monde ; seul le compteur, qui fait grandir la capacité tous les sept tours, rep
 (NBL-D386).
 """
 
-from ..state import MiningWorld, retyped_world
+from nebula.regles.state import MiningWorld, retyped_world
 
 
 def start_mine_possession(world):

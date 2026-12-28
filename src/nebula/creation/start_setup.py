@@ -4,9 +4,12 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 from unicodedata import normalize
 
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel, identify_explorer_black_holes
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.projection import identify_explorer_black_holes
 from nebula.partie.publication import PlayerAccessDenied, PublishedReport
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.research import CLASSES
 from nebula.regles.state import Fleet, Player, World
 from .galaxy import DraftGalaxy, validate_galaxy

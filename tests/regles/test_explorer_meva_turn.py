@@ -8,7 +8,7 @@ from dataclasses import replace
 import json
 import unittest
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint_format import encode_record, read_value
 from nebula.regles.exploration import ExplorerLedgerEntry, MevaMinesLedger, StartPotential
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, Snapshot, World
@@ -65,16 +65,19 @@ class ExplorerMevaTurnTests(unittest.TestCase):
     def test_checkpoint_keeps_the_ledger_type(self):
         result = finish(meva("m", "A", "FA", 2), draws={GROWTH_W1: 19})
         for value, kind in ((result, type(result)), (STATE, Snapshot)):
-            payload = json.loads(json.dumps(value, default=checkpoint._encode_extra))
-            self.assertEqual(checkpoint._decode(kind, payload), value)
+            payload = json.loads(json.dumps(value, default=encode_record))
+            self.assertEqual(read_value(kind, payload), value)
         old = replace(STATE, profile=COMPLETE_PROFILE,
                       exploration=MevaMinesLedger(LEDGER.explorers, LEDGER.counts, LEDGER.starts))
-        decoded = checkpoint._decode(Snapshot, json.loads(json.dumps(old, default=checkpoint._encode_extra)))
+        decoded = read_value(Snapshot, json.loads(json.dumps(old, default=encode_record)))
         self.assertIs(type(decoded.exploration), MevaMinesLedger)
 
     def test_private_report_labels_the_meva_motive(self):
         from nebula.ecrans.report_html import _report
-        from nebula.partie.knowledge import Knowledge, OwnFleet, project_report, WorldIntel
+        from nebula.partie.knowledge import Knowledge
+        from nebula.partie.known_fleets import OwnFleet
+        from nebula.partie.known_worlds import WorldIntel
+        from nebula.partie.projection import project_report
         from nebula.partie.publication import PublishedReport
         prior = Knowledge(STATE.game, "A", 3, 3, (WorldIntel("W1", 3, ("A0", "B0")),), (OwnFleet("FA", "W1", 3, 0, 0),))
         report = PublishedReport._from_candidate(project_report(finish(meva("m", "A", "FA", 2),

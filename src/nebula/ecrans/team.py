@@ -8,9 +8,9 @@ from dataclasses import dataclass, replace
 from html import escape
 from typing import Optional
 
-from nebula.partie.knowledge import (
-    BlackHoleIntel, BombDetailedFleet, DetailedFleet, Knowledge, NamedWorldIntel, carries_bomb,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import BombDetailedFleet, DetailedFleet, carries_bomb
+from nebula.partie.known_worlds import BlackHoleIntel, NamedWorldIntel
 from nebula.partie.publication import PublishedReport
 from .board_html import SHEET, header, map_section, map_tools, notice, plural
 from .board_icons import icon

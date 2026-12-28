@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 from nebula.partie.durable import DurabilityError, DurableGame
 from nebula.partie.publication import PlayerAccessDenied, PublicationError
-from nebula.partie.turns import AuthorizationDenied, Mode, Role, TurnFlowError
+from nebula.partie.turn_records import AuthorizationDenied, Mode, Role, TurnFlowError
 from tests.aides.parties import rapport, resoudre
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_MOVE, A_ORDERS, ADMIN, B_ORDERS, H, REFEREE, TICK, TURN

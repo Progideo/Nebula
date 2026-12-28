@@ -4,7 +4,10 @@ import unittest
 from dataclasses import replace
 from unittest.mock import Mock
 
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel, project_report
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.projection import project_report
 from nebula.partie.publication import GamePublication, PlayerAccessDenied, PublicationError
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import avec, rapport, resoudre

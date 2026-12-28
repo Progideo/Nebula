@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 from nebula.creation.first_turn import provision_pilot
-from nebula.partie.knowledge import ROBOT_DETAILS, IndustryWorldDetails, MevaWorldDetails
+from nebula.partie.known_worlds import ROBOT_DETAILS, IndustryWorldDetails, MevaWorldDetails
 from nebula.regles.combat_turn import split_mixed_loss
 from nebula.regles.errors import UnsupportedScenario
 from nebula.regles.exploration import MevaMinesLedger
@@ -59,7 +59,7 @@ class AdmissionTests(unittest.TestCase):
         from tests.aides.galaxie_simple import generate_galaxy
         from nebula.creation.galaxy import GalaxySpec
         from nebula.creation.start_setup import ChosenEntry, EntryChoice, freeze_start, Resources, StartSettings
-        from nebula.partie.turns import Mode
+        from nebula.partie.turn_records import Mode
         n = len(roles)
         for attempt in range(80):
             try:

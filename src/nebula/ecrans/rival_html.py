@@ -5,7 +5,7 @@ from html import escape
 from typing import Optional
 
 from nebula.partie.annexes import PlayerNote
-from nebula.partie.knowledge import CONVERTED_DETAILS, ROBOT_DETAILS
+from nebula.partie.known_worlds import CONVERTED_DETAILS, ROBOT_DETAILS
 from nebula.regles.combat_turn import _ATTACK, _DEFENCE
 from .board_icons import icon
 from .board_paths import world_order

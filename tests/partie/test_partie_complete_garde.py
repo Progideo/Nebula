@@ -11,10 +11,9 @@ from types import SimpleNamespace
 import unittest
 
 from nebula.partie.cargo_guard import CARGO_LOSS, cargo_loss_diagnostics
-from nebula.partie.knowledge import (
-    ConvertedWorldDetails, IndustryWorldDetails, OwnPopulationFleet, OwnPosturedFleet, WorldDetails, WorldIntel,
-    published_cargo, validate,
-)
+from nebula.partie.known_fleets import OwnPopulationFleet, OwnPosturedFleet, published_cargo
+from nebula.partie.known_worlds import ConvertedWorldDetails, IndustryWorldDetails, WorldDetails, WorldIntel
+from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from tests.aides import partie_complete_mesure as M
 from tests.aides.parties import avec

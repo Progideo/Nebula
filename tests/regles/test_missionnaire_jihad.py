@@ -16,8 +16,10 @@ import random
 import unittest
 
 from nebula.ecrans.report_html import _MOTIVES
-from nebula.partie.knowledge import TotalFleet, project_report
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.combat_turn import _ATTACK
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import (

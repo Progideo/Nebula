@@ -3,12 +3,16 @@
 from html import escape
 from typing import Callable, Optional
 
-from nebula.partie.knowledge import (
-    CONVERTED_DETAILS, ROBOT_DETAILS, ActiveIndustryMineDetails, ActiveMevaMineDetails, BombedWorldIntel,
-    DetailedFleet, Knowledge, MevaWorldDetails, NamedWorldIntel, OwnBlackHoleOutcome, OwnFleet, OwnMpLoadOutcome,
-    OwnPosturedFleet, OwnUnforeseenOutcome, PlunderedWorldIntel, TotalFleet, WorldIntel, carried_converts,
-    carried_population, carried_robots, carries_bomb,
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import (
+    DetailedFleet, OwnFleet, OwnPosturedFleet, TotalFleet, carried_converts, carried_population, carried_robots,
+    carries_bomb,
 )
+from nebula.partie.known_worlds import (
+    CONVERTED_DETAILS, ROBOT_DETAILS, ActiveIndustryMineDetails, ActiveMevaMineDetails, BombedWorldIntel,
+    MevaWorldDetails, NamedWorldIntel, PlunderedWorldIntel, WorldIntel,
+)
+from nebula.partie.player_report import OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome
 from nebula.partie.publication import PublishedReport
 from nebula.regles.espionage import CATEGORIES, LABELS
 from nebula.regles.report_mentions import FleetTrail

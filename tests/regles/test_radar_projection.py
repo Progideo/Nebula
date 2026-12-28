@@ -1,9 +1,10 @@
 import unittest
 from dataclasses import replace
 
-from nebula.partie.knowledge import (
-    BlackHoleIntel, DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldDetails, WorldIntel, project_report,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnFleet, TotalFleet
+from nebula.partie.known_worlds import BlackHoleIntel, WorldDetails, WorldIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import avec, etat, resoudre

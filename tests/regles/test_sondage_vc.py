@@ -7,10 +7,12 @@ import unittest
 from unittest.mock import Mock
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import (
-    BlackHoleIntel, DetailedFleet, Knowledge, OwnFleet, WorldDetails, WorldIntel, project_report, validate,
-)
-from nebula.partie.turns import Mode
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnFleet
+from nebula.partie.known_worlds import BlackHoleIntel, WorldDetails, WorldIntel
+from nebula.partie.order_review.review import validate
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import etat, rapport, resoudre

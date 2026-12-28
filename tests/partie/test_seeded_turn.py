@@ -8,7 +8,7 @@ from unittest.mock import patch
 from nebula.partie.durable import DurabilityError, DurableGame
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.runner import Progress, run_due
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.turn_random import joint_seed_value
 from tests.aides.parties import rapport
 from tests.partie.test_durable import PLAN

@@ -7,7 +7,8 @@ import unittest
 
 from nebula.partie.durable import DurableGame
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, C_FLEET, C_HOME, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_MOVE, H, TICK, TURN

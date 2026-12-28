@@ -13,9 +13,12 @@ import random
 import unittest
 
 from nebula.ecrans.report_html import _MOTIVES, _report
-from nebula.partie.knowledge import TotalFleet, WorldIntel, project_report
+from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.known_worlds import WorldIntel
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action, Order, RouteOrder
 from nebula.regles.result import following_snapshot
@@ -101,7 +104,8 @@ def view(ident, state):
                     for f in state.fleets if f.owner != ident and f.world in seen)
     if state.bombs is not None:
         # Lot R7 (NBL-D100) : flottes porteuses (`F#`) et mondes bombés (`M#`), comme `project_report`.
-        from nebula.partie.knowledge import BombedWorldIntel, BombTotalFleet, OwnBombFleet
+        from nebula.partie.known_fleets import BombTotalFleet, OwnBombFleet
+        from nebula.partie.known_worlds import BombedWorldIntel
         carriers, bombed = set(state.bombs.fleets), set(state.bombs.worlds)
         knowledge = avec(knowledge, own_fleets=tuple(
             OwnBombFleet(*(getattr(f, n.name) for n in fields(f))) if f.id in carriers else f
@@ -112,14 +116,14 @@ def view(ident, state):
                         for f in foreign)
     if state.population_cargo:
         # Lot C1 (NBL-D112) : ses propres flottes chargées publient leurs non-convertis.
-        from nebula.partie.knowledge import OwnPopulationFleet
+        from nebula.partie.known_fleets import OwnPopulationFleet
         carried = {e.fleet: e.count for e in state.population_cargo}
         knowledge = replace(knowledge, own_fleets=tuple(
             OwnPopulationFleet(*(getattr(f, n.name) for n in fields(f)), carried[f.id]) if f.id in carried else f
             for f in knowledge.own_fleets))
     if getattr(state, "robot_cargo", None):
         # Lot R8 (NBL-D136) : ses propres flottes publient aussi leurs robots à bord.
-        from nebula.partie.knowledge import carried_population, OwnPosturedFleet, OwnRobotFleet
+        from nebula.partie.known_fleets import carried_population, OwnPosturedFleet, OwnRobotFleet
         robots = {e.fleet: e.count for e in state.robot_cargo}
         knowledge = replace(knowledge, own_fleets=tuple(
             OwnRobotFleet(*(getattr(f, n.name) for n in fields(OwnPosturedFleet)), carried_population(f),
@@ -130,7 +134,7 @@ def view(ident, state):
 
 def robot_details(details):
     """Variante robotisée des détails, comme `project_report` dans `robotron-robots/1`."""
-    from nebula.partie.knowledge import _ROBOT_VARIANTS, ActiveIndustryMineDetails, IndustryMineDetails
+    from nebula.partie.known_worlds import _ROBOT_VARIANTS, ActiveIndustryMineDetails, IndustryMineDetails
     if type(details) is ActiveIndustryMineDetails:
         # Hors de D13, `project_report` ne publie pas l'activité d'une mine.
         details = IndustryMineDetails(*(getattr(details, f.name) for f in fields(IndustryMineDetails)))

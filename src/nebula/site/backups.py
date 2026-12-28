@@ -9,7 +9,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from typing import Callable, Optional
 
-from nebula.partie.turns import _utc
+from nebula.partie.turn_records import utc
 from .game_folder import _ACCESS, _ANNEXES, _BASES, _LOG, _SETTINGS, _now
 
 
@@ -54,7 +54,7 @@ def daily_copy(folder: Path, keep: int, copy: Optional[Callable[[Path], None]] =
     shelf.mkdir(mode=0o700, exist_ok=True)
     for left in shelf.glob(".nebula-copie-*"):  # Reste d'une copie interrompue par un arrêt.
         rmtree(left, ignore_errors=True)
-    target = shelf / f"{prefix}{_utc(clock()).strftime('%Y-%m-%d')}"
+    target = shelf / f"{prefix}{utc(clock()).strftime('%Y-%m-%d')}"
     if target.exists():
         return None
     (copy or (lambda destination: back_up(folder, destination)))(target)

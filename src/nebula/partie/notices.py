@@ -9,7 +9,8 @@ from typing import Callable, Optional
 from uuid import uuid4
 
 from .durable import DurableGame
-from .turns import GameTurns, _utc
+from .turn_records import utc
+from .turns import GameTurns
 
 
 REMINDER_H48 = "ordres_h48"
@@ -156,7 +157,7 @@ def _due_order_reminder_keys(app: GameTurns, number: int, early: timedelta = EAR
     turn = app._turn(number)
     if turn.batch is not None or turn.cutoff_observed_at is not None:
         return ()
-    remaining = turn.deadline - _utc(app._clock())
+    remaining = turn.deadline - utc(app._clock())
     if not timedelta(0) < remaining <= early:
         return ()
     kind = REMINDER_H6 if remaining <= LAST_REMINDER else REMINDER_H48

@@ -3,7 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import PlunderedNamedWorldIntel, project_report
+from nebula.partie.known_worlds import PlunderedNamedWorldIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import PlunderedNamedWorld, PlunderedWorld

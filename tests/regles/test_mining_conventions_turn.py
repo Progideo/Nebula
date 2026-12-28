@@ -4,9 +4,9 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import validate
+from nebula.partie.order_review.review import validate
 from nebula.partie.publication import PlayerAccessDenied, PublicationError
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import MiningWorld
 from tests.aides.parties import avec, rapport

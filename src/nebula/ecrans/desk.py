@@ -5,14 +5,18 @@ from functools import cached_property
 from typing import Callable, Optional
 
 from nebula.partie.annexes import PlayerNote, WorldNote
-from nebula.partie.drafts import TREASURE_ORDERS, Draft, OrderChoice, choices, published_recipients
-from nebula.partie.knowledge import (
-    Diagnostic, Knowledge, Review, treasure_order_available, validate, weight_one_exposure,
-)
+from nebula.partie.drafts import Draft
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_treasures import treasure_order_available
+from nebula.partie.order_choices import OrderChoice, choices, published_recipients
+from nebula.partie.order_families import TREASURE_ORDERS
+from nebula.partie.order_review.diagnostic import Diagnostic, Review
+from nebula.partie.order_review.exposure import weight_one_exposure
+from nebula.partie.order_review.review import validate
 from nebula.partie.publication import OwnArchive, PublishedReport
 from nebula.partie.send_checks import reminders_of
 from nebula.partie.turn_account import TurnAccount
-from nebula.partie.turns import PlayerTurn
+from nebula.partie.turn_records import PlayerTurn
 from nebula.regles.orders import ALL_RESEARCH_ACTIONS, Action, Order
 from nebula.regles.research import ResearchOutsideSlice, allocate_research
 from . import board_html as html
@@ -108,16 +112,16 @@ class Desk:
 
     @property
     def role(self) -> Optional[str]:
-        return None if self.context is None else self.context.fiche_role
+        return None if self.context is None else self.context.own_role
 
     @property
     def car(self) -> Optional[int]:
-        return None if self.context is None else self.context.fiche_car
+        return None if self.context is None else self.context.own_car
 
     @cached_property
     def research(self) -> dict:
         """Par ordre de recherche : technologie, barème et crédit de la fiche."""
-        known = {} if self.context is None else {row[0]: row for row in self.context.fiche_research}
+        known = {} if self.context is None else {row[0]: row for row in self.context.own_research}
         return {action: known[category] for action, category in ALL_RESEARCH_ACTIONS.items() if category in known}
 
     @property

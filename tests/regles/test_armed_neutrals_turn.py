@@ -7,9 +7,9 @@ import unittest
 
 from nebula.partie.arbitration_replay import capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import TotalFleet
+from nebula.partie.known_fleets import TotalFleet
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet

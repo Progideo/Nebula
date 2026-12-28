@@ -19,14 +19,19 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.creation.first_turn import provision_pilot
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import (
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnPosturedFleet, TotalFleet
+from nebula.partie.known_worlds import (
     ActiveIndustryMineDetails, ConvertedActiveIndustryMineDetails, ConvertedIndustryWorldDetails,
-    ConvertedMiningWorldDetails, ConvertedWorldDetails, IndustryWorldDetails, Knowledge, MiningWorldDetails,
-    OwnPosturedFleet, TotalFleet, WorldDetails, WorldIntel, project_report,
+    ConvertedMiningWorldDetails, ConvertedWorldDetails, IndustryWorldDetails, MiningWorldDetails, WorldDetails,
+    WorldIntel,
 )
 from nebula.partie.next_turn import next_snapshot
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.conversion import faith_probabilities
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action, Order
@@ -843,12 +848,12 @@ class DurableTests(unittest.TestCase):
         app.resolve(4, Draws(arrondi_conversion=0))
         result = app._publication._resolved[4].result
         self.assertEqual(converts(result), {"E0": ("M", 6)})  # 3 + 8 = 11 unités → 2,75 → 3
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         e0 = {w.id: w for w in restored.report("compte-e", 4).knowledge.worlds}["E0"]
         self.assertEqual((type(e0.details), e0.details.converts, e0.details.faith),

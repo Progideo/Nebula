@@ -15,11 +15,14 @@ from collections import Counter
 from dataclasses import asdict, fields, replace
 import unittest
 
-from nebula.partie.knowledge import (
-    OwnConvertFleet, OwnPopulationFleet, TotalFleet, WorldIntel, carried_converts, carried_population,
-    convert_cargo_report_matches, population_cargo_report_matches, project_report,
+from nebula.partie.known_fleets import (
+    OwnConvertFleet, OwnPopulationFleet, TotalFleet, carried_converts, carried_population,
 )
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.known_worlds import WorldIntel
+from nebula.partie.projection import project_report
+from nebula.partie.report_matches import convert_cargo_report_matches, population_cargo_report_matches
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.combat_turn import split_cargo_loss
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import Jihad

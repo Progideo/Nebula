@@ -1,6 +1,6 @@
 """Carte du graphe publié, sans accès à l'instantané de la partie."""
 
-from nebula.partie.knowledge import BlackHoleIntel, WorldIntel
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
 
 
 def world_status(world: WorldIntel, report_turn: int) -> tuple[str, str]:

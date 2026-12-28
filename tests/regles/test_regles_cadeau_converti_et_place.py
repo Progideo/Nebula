@@ -4,12 +4,15 @@ converti (`complet/1`)."""
 import unittest
 from dataclasses import replace
 
-from nebula.partie.knowledge import Knowledge, OwnPosturedFleet, WorldIntel, validate
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnPosturedFleet
+from nebula.partie.known_worlds import WorldIntel
+from nebula.partie.order_review.review import validate
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.people_checks import check_converts
 from nebula.regles.result import following_snapshot
 from nebula.regles.state import ConvertCargo, Converts, Fleet, PopulationCargo, RobotCargo
-from nebula.regles.state_checks import check_converts
 from tests.aides.parties import avec
 from tests.regles import test_regles_neutre_mines_robots as L1
 

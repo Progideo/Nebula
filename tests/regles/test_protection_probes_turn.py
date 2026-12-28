@@ -3,7 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import BlackHoleIntel, project_report
+from nebula.partie.known_worlds import BlackHoleIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import avec
 from tests.regles.test_black_hole_emigration import B, change

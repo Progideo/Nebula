@@ -6,9 +6,9 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
-from nebula.partie import turns
-from nebula.partie.drafts import choices
-from nebula.partie.knowledge import validate
+from nebula.partie import turn_opening
+from nebula.partie.order_choices import choices
+from nebula.partie.order_review.review import validate
 from nebula.regles.jihad_turn import seed_jihad_ledger
 from nebula.regles.orders import Action, Order, RouteOrder
 from nebula.regles.state import Fleet, MiningWorld, PopulationCargo, retyped_world
@@ -208,10 +208,10 @@ class DepositTests(unittest.TestCase):
     def game(self, state):
         """Partie ouverte sur un état fabriqué ; le premier tour, sans ordre, publie des rapports qui lui correspondent."""
         _, reports, bindings = M.make_start(random.Random(11), 11)
-        checks = [name for name in dir(turns) if name.endswith("report_matches")]
+        checks = [name for name in dir(turn_opening) if name.endswith("report_matches")]
         with contextlib.ExitStack() as stack:
             for name in checks:
-                stack.enter_context(patch.object(turns, name, lambda *a, **k: True))
+                stack.enter_context(patch.object(turn_opening, name, lambda *a, **k: True))
             game = M.Game(state, reports, bindings)
         self.assertIsNone(game.advance(1)[0])
         return game

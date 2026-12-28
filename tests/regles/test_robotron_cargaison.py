@@ -15,8 +15,10 @@ from datetime import timedelta
 import json
 import unittest
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import OwnRobotFleet, robot_cargo_report_matches
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import OwnRobotFleet
+from nebula.partie.report_matches import robot_cargo_report_matches
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import RobotCargo
 from tests.aides.parties import avec, resoudre
@@ -134,8 +136,8 @@ class FlowTests(unittest.TestCase):
         app.resolve(state.turn, seeded_draws(draws))
         result = app._publication._resolved[state.turn].result
         self.assertEqual(resoudre(state, batch.engine_batch, seeded_draws(draws)), result)
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(state.turn)
         return app, result, plan
 
@@ -147,9 +149,9 @@ class FlowTests(unittest.TestCase):
                       replace(war("IM", "M", "K0", 4), peaceful=True), robots=(("FM", 4), ("IM", 2)),
                       dp=(("J", "M"),))
         app, result, plan = self.cycle(state, "M", (unload_r("d", "M", "FM"),))
-        payload = checkpoint.capture(app, {4: plan})
+        payload = capture(app, {4: plan})
         base = json.loads(payload)
-        self.assertEqual(checkpoint.capture(*checkpoint.restore(payload, lambda: H)), payload)
+        self.assertEqual(capture(*restore(payload, lambda: H)), payload)
 
 
         self.assertEqual(base["turns"][-1]["result"]["robot_cargo"], [{"count": 2, "fleet": "IM"}])
@@ -163,7 +165,7 @@ class FlowTests(unittest.TestCase):
         state = avec(state, players=tuple(replace(p, att=4) if p.id == "K" else p for p in state.players))
         app, result, plan = self.cycle(state, "K", (Order("t", "K", Action.FIRE, "FX", "FM"),))
         self.assertEqual(kinds(result, "perte_r_combat"), [("FM", "M", "FX", 2)])
-        payload = checkpoint.capture(app, {4: plan})
+        payload = capture(app, {4: plan})
         text = payload if isinstance(payload, str) else payload.decode()
         old = '"amount":2,"kind":"perte_r_combat","phase":"14","player":"M"'
         self.assertEqual(text.count(old), 1)

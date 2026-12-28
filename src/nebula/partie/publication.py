@@ -14,11 +14,14 @@ from nebula.regles.result import DrawSource, Resolution
 from nebula.regles.state import FrozenOrders, FrozenOrdersWithNames, Snapshot
 from nebula.regles.treasure_inventory import TreasureLocation
 from nebula.regles.treasure_scores import museum_points
-from .knowledge import (
-    BombDetailedFleet, BombTotalFleet, DetailedFleet, JihadIntel, Knowledge, KnownMilitaryTechnology,
-    OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore, OwnTreasure, OwnUnforeseenOutcome, PlayerReport,
-    PlayerTreasureReport, TotalFleet, project_own_treasures, project_report,
+from .knowledge import Knowledge
+from .known_fleets import BombDetailedFleet, BombTotalFleet, DetailedFleet, TotalFleet
+from .known_treasures import project_own_treasures
+from .player_report import (
+    JihadIntel, KnownMilitaryTechnology, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore, OwnTreasure,
+    OwnUnforeseenOutcome, PlayerReport, PlayerTreasureReport,
 )
+from .projection import project_report
 
 
 INTERIM_TURNS = (10, 15)  # Classement partiel d'une partie CRUEL, comme dans l'original (NBL-D471).

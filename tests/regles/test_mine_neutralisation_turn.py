@@ -3,7 +3,8 @@
 from dataclasses import fields, replace
 import unittest
 
-from nebula.partie.knowledge import MiningWorldDetails, project_report
+from nebula.partie.known_worlds import MiningWorldDetails
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.result import Event

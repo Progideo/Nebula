@@ -17,13 +17,14 @@ from urllib.parse import parse_qs, urlencode
 from nebula.partie.annexes import MAX_CELL, AnnexError, Annexes, PlayerNote, WorldNote
 from nebula.partie.diplomacy import ConversationStorageError
 from nebula.partie.draft_route import decode_path, graph_of
-from nebula.partie.drafts import GENERAL_ORDERS, DraftRevisionConflict, DraftStorage, DraftUnavailable, world_of
+from nebula.partie.drafts import DraftRevisionConflict, DraftStorage, DraftUnavailable
 from nebula.partie.durable import DurabilityError
 from nebula.partie.forecast import ForecastUnavailable, forecast
 from nebula.partie.knowledge import Knowledge, published_links
 from nebula.partie.nbt import MAX_BYTES, NbtError, clean, decode, parse
+from nebula.partie.order_families import GENERAL_ORDERS, world_of
 from nebula.partie.publication import PlayerAccessDenied, PublishedReport, PublishedTreasureReport
-from nebula.partie.turns import TurnFlowError
+from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.orders import Action, Order, RouteOrder
 from nebula.regles.route_turn import connected_path
 from . import board_html as html, board_pages as pages
@@ -407,7 +408,7 @@ class Board:
             return None
         if edit is None or edit.subject != ident:
             edit = html.move_order(desk, ident)
-        graph, limit = graph_of(view, desk.profile), max(1, view.dep)
+        graph, limit = graph_of(view), max(1, view.dep)
         fixed = decode_path(values["chemin"]) if values.get("chemin") else ()
         # Un déplacement déjà préparé se montre tel quel ; en choisir un autre repart du monde de la flotte.
         saved = () if edit is None else edit.path if isinstance(edit, RouteOrder) else (edit.target,)

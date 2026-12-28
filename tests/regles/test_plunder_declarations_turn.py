@@ -7,13 +7,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.partie import checkpoint
 from nebula.partie.arbitration_replay import capture_replay, replay
+from nebula.partie.checkpoint_format import encode_record
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import project_report
 from nebula.partie.next_turn import next_snapshot, open_next
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, WorldNameOrder
 from nebula.regles.published_names import NamesFreeze
 from nebula.regles.result import Event
@@ -84,7 +84,7 @@ class PlunderDeclarationsTests(unittest.TestCase):
                     without = project_report(resolve(), source.knowledge, prior_names=source.known_names)
                     self.assertEqual(db.report(f"compte-{player}", 4).orders, ())
                     self.assertEqual(db.report(f"compte-{player}", 4).knowledge.worlds, without.knowledge.worlds)
-                    self.assertNotIn("plunder_grants", checkpoint._encode_extra(db.report(f"compte-{player}", 4)))
+                    self.assertNotIn("plunder_grants", encode_record(db.report(f"compte-{player}", 4)))
                 self.assertEqual(record(db.report("compte-B", 4).orders, PI.id).applied, True)
                 following = next_snapshot(db, 4, "tour-5")
                 deadline = H + timedelta(hours=1)

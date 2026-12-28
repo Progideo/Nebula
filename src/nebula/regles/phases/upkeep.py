@@ -2,11 +2,11 @@
 
 from dataclasses import dataclass, field, replace
 
-from ..blockade_turn import BlockadeWindow
-from ..errors import UnsupportedScenario
-from ..jihad_turn import settle_counters
-from ..mining import settle_meva_mine, settle_ordinary_mine, transfer_mine
-from ..state import MiningWorld, PlunderedWorld, retyped_world
+from nebula.regles.blockade_turn import BlockadeWindow
+from nebula.regles.errors import UnsupportedScenario
+from nebula.regles.jihad_turn import settle_counters
+from nebula.regles.mining import settle_meva_mine, settle_ordinary_mine, transfer_mine
+from nebula.regles.state import MiningWorld, PlunderedWorld, retyped_world
 
 
 @dataclass

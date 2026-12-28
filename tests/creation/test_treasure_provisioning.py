@@ -16,7 +16,7 @@ from nebula.partie.durable import DurableGame
 from nebula.partie.next_turn import open_next
 from nebula.partie.publication import PlayerAccessDenied, PublishedTreasureReport
 from nebula.partie.runner import Progress, run_due
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.treasure_inventory import TreasureLocation
 from nebula.regles.treasure_scores import SpecialTreasure

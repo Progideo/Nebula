@@ -7,11 +7,11 @@ from dataclasses import replace
 import json
 import unittest
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import (
+from nebula.partie.checkpoint_format import encode_record, read_value
+from nebula.partie.known_fleets import (
     OwnConvertFleet, OwnMixedFleet, carried_converts, carried_people, carried_population, carried_robots,
 )
-from nebula.partie.turns import TurnFlowError
+from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.orders import Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import ConvertCargo, PopulationCargo, RobotCargo
@@ -123,8 +123,8 @@ class HandedCargoTests(unittest.TestCase):
         own = next(f for f in report.knowledge.own_fleets if f.id == fleet.id)
         self.assertEqual((carried_population(own), carried_converts(own), carried_robots(own), carried_people(own)),
                          (1, 2, 1, 4))
-        payload = json.loads(json.dumps(report, default=checkpoint._encode_extra))
-        self.assertEqual(checkpoint._decode(type(report), payload), report)
+        payload = json.loads(json.dumps(report, default=encode_record))
+        self.assertEqual(read_value(type(report), payload), report)
 
     def published(self, fleet, shown):
         """Rapports de départ où le propriétaire de `fleet` la voit telle que `shown`."""

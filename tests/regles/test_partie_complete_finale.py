@@ -18,14 +18,15 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.partie.durable import DurableGame
 from nebula.partie.next_turn import next_snapshot
 from nebula.partie.notices import NoticeKey, NoticeLedger, NoticeState
 from nebula.partie.publication import OwnArchive, PlayerAccessDenied
 from nebula.partie.replay_verification import TurnStatus, _verify_turn
 from nebula.partie.runner import Progress, ScheduledOpening, run_due, run_scheduled_cycle
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.state_checks import _check_snapshot
 from nebula.regles.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
@@ -208,11 +209,11 @@ class FinalePublicationTests(unittest.TestCase):
         batch = self.close_and_resolve()
         self.game.app.publish(1)
         result = self.game.app._publication._resolved[1].result
-        plans = {1: checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))}
-        payload = checkpoint.capture(self.game.app, plans)
-        app, restored = checkpoint.restore(payload, lambda: self.game.deadline)
-        self.assertEqual(checkpoint.capture(app, restored), payload)
+        plans = {1: DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))}
+        payload = capture(self.game.app, plans)
+        app, restored = restore(payload, lambda: self.game.deadline)
+        self.assertEqual(capture(app, restored), payload)
         for p in self.players:
             self.assertEqual(app.own_archive("c-" + p), self.archive(p))
         with self.assertRaisesRegex(TurnFlowError, "partie_terminee"):
@@ -272,27 +273,27 @@ class FinaleContrefaconsTests(unittest.TestCase):
         g.deposit(explorer, (M.Order("meva", explorer, M.Action.MEVA, fleet.id, "P", 1),))
         g.now[0] = g.deadline
         batch = g.app.close(1)
-        closed = checkpoint.capture(g.app, {})
+        closed = capture(g.app, {})
         g.app.resolve(1, rm.seeded_draws(100))
         result = g.app._publication._resolved[1].result
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         verdicts = {}
         for name, fake in sorted(M.final_forgeries(result).items()):
-            app, plans = checkpoint.restore(closed, lambda: g.deadline)
+            app, plans = restore(closed, lambda: g.deadline)
             app.resolve(1, rm.seeded_draws(100))
             stored = app._publication._resolved[1]
             app._publication._resolved[1] = replace(stored, result=fake)
             try:
                 app.publish(1)
-                app, plans = checkpoint.restore(checkpoint.capture(app, {**plans, 1: plan}), lambda: g.deadline)
+                app, plans = restore(capture(app, {**plans, 1: plan}), lambda: g.deadline)
             except Exception:
                 verdicts[name] = True
             else:
                 verdicts[name] = _verify_turn(app, plans, 1).status is TurnStatus.DIVERGENT
         # Témoin : le résultat réel, publié de la même façon, est repris.
         g.app.publish(1)
-        app, plans = checkpoint.restore(checkpoint.capture(g.app, {1: plan}), lambda: g.deadline)
+        app, plans = restore(capture(g.app, {1: plan}), lambda: g.deadline)
         self.assertIs(_verify_turn(app, plans, 1).status, TurnStatus.CONFORMING)
         return verdicts
 

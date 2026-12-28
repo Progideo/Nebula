@@ -10,7 +10,7 @@ from unittest.mock import patch
 from nebula.partie.durable import DurabilityError, DurableGame
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.runner import Progress, run_due
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from tests.aides.parties import rapport
 from tests.partie.test_durable import PLAN
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C

@@ -6,9 +6,11 @@ from dataclasses import replace
 
 from nebula.ecrans.draft_html import _form
 from nebula.ecrans.draft_web import _order
-from nebula.partie.checkpoint import _decode, _encode_extra
-from nebula.partie.drafts import Draft, choices, world_of
-from nebula.partie.knowledge import validate
+from nebula.partie.checkpoint_format import encode_record, read_value
+from nebula.partie.drafts import Draft
+from nebula.partie.order_choices import choices
+from nebula.partie.order_families import world_of
+from nebula.partie.order_review.review import validate
 from nebula.regles.duel import NavalForce, resolve_concentrated
 from nebula.regles.exploration import MevaMinesLedger
 from nebula.regles.mining import transfer_mine
@@ -177,7 +179,7 @@ class MiningAdvanceTests(OriginalCase):
         site, advances, state, result = self.meva(5, self.open)
         self.assertEqual((site.owner, site.mining_capacity, advances), (None, 2, {self.near: (None, 15)}))
         ledger = result.exploration
-        self.assertEqual(_decode(MevaMinesLedger, json.loads(json.dumps(ledger, default=_encode_extra))), ledger)
+        self.assertEqual(read_value(MevaMinesLedger, json.loads(json.dumps(ledger, default=encode_record))), ledger)
         # Les VC déjà comptés le restent tant que le monde est neutre : 15 + 6 = 21, un multiple de plus.
         after = avec(state, exploration=ledger, turn=state.turn,
                         worlds=tuple(site if w.id == site.id else w for w in state.worlds))

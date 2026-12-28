@@ -6,7 +6,9 @@ from html import escape
 from typing import Callable, Mapping, Optional
 
 from nebula.partie.annexes import MAX_CELL, PlayerNote, WorldNote
-from nebula.partie.knowledge import BlackHoleIntel, Knowledge, MevaWorldDetails, NamedWorldIntel, published_budget
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_worlds import BlackHoleIntel, MevaWorldDetails, NamedWorldIntel
+from nebula.partie.order_review.exposure import published_budget
 from .board_paths import Danger, ships, world_order
 from .board_place import arrange, faults, gap
 from .player_map import connections, world_status

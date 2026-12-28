@@ -12,10 +12,10 @@
 | --- | --- |
 | Effet d’un ordre pendant le tour | `regles/resolution.py` (l’ordre des phases), puis le fichier de la phase dans `regles/phases/` |
 | Barème ou formule | Un petit module par sujet : `regles/world_phase.py` (pillage), `regles/population.py`, `regles/mining.py`, `regles/industry.py`, `regles/research.py`, `regles/meva.py`, `regles/duel.py`, `regles/destruction_scores.py`, `regles/treasure_scores.py` |
-| Refus d’un ordre avant l’envoi | `partie/knowledge.py` (`validate`), `partie/deposit_guard.py` |
-| Ce qu’un joueur voit de l’effet | `partie/knowledge.py` (`project_report`) |
+| Refus d’un ordre avant l’envoi | `partie/order_review/` (d’après son rapport), `partie/deposit_guard.py` (d’après sa fiche) |
+| Ce qu’un joueur voit de l’effet | `partie/projection.py` |
 | Texte du compte rendu | `partie/turn_account.py`, `ecrans/account_html.py` |
-| Formulaire d’un ordre | `partie/drafts.py` (`choices`), `ecrans/world_panel.py`, `ecrans/draft_html.py` |
+| Formulaire d’un ordre | `partie/order_choices.py`, `ecrans/world_panel.py`, `ecrans/draft_html.py` |
 | Création des parties | `creation/launch.py`, `creation/archive_galaxy.py` |
 
 Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique,

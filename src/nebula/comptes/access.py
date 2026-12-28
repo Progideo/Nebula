@@ -14,7 +14,7 @@ from secrets import token_hex, token_urlsafe
 import sqlite3
 from typing import Callable, Optional, Union
 
-from nebula.partie.turns import _utc
+from nebula.partie.turn_records import utc
 from .passwords import DUMMY, hashed, matches
 
 SESSION_LIFETIME = timedelta(days=30)
@@ -117,7 +117,7 @@ class AccessStore:
             raise AccessStorageError("acces_indisponible") from exc
 
     def _now(self) -> float:
-        return _utc(self._clock()).timestamp()
+        return utc(self._clock()).timestamp()
 
     def invite(self, address: str) -> str:
         """Compte de l'adresse, créé au besoin. Le compte est un numéro privé, jamais l'adresse."""
@@ -356,7 +356,7 @@ class AccessStore:
 
     def queue_mail(self, account: str, subject: str, body: str, *, expires: Optional[datetime] = None) -> bool:
         """Ajoute un courriel pour un compte invité ; passé `expires`, ou sept jours, il ne partira plus."""
-        limit = self._now() + MAIL_LIFETIME.total_seconds() if expires is None else _utc(expires).timestamp()
+        limit = self._now() + MAIL_LIFETIME.total_seconds() if expires is None else utc(expires).timestamp()
         with self._transaction() as db:
             row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()
             known = row is not None and "@" in row[0]  # Un compte supprimé garde sa place, sans adresse.

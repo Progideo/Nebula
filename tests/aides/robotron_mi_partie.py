@@ -50,10 +50,12 @@ from datetime import timedelta
 
 from nebula.creation.galaxy import GalaxySpec
 from nebula.creation.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.partie.knowledge import (
-    BlackHoleIntel, TotalFleet, carried_population, carried_robots, carries_bomb, robotized,
-)
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import TotalFleet, carried_population, carried_robots, carries_bomb
+from nebula.partie.known_worlds import BlackHoleIntel, robotized
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, ROBOT_ACTIONS, Action, Order, RouteOrder
 from nebula.regles.population import plan_capacity
@@ -287,14 +289,13 @@ class Game:
         result = self.app._publication._resolved[self.state.turn].result
         if RESTORE is not None:
             # Lot Q, bloc B : toute la partie passe par le point de reprise après chaque tour publié.
-            from nebula.partie import checkpoint
             plans = self.__dict__.setdefault("plans", {})
-            plans[self.state.turn] = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-                checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-            payload = checkpoint.capture(self.app, plans)
+            plans[self.state.turn] = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+                PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+            payload = capture(self.app, plans)
             try:
-                app2, plans2 = checkpoint.restore(payload, lambda: self.deadline)
-                RESTORE["reprise_ok" if checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
+                app2, plans2 = restore(payload, lambda: self.deadline)
+                RESTORE["reprise_ok" if capture(app2, plans2) == payload else "REPRISE_differente"] += 1
             except ValueError as error:
                 RESTORE["REPRISE_" + str(error)] += 1
         replay = resoudre(self.state, batch.engine_batch, seeded_draws(seed))

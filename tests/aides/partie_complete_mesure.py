@@ -98,10 +98,14 @@ from tempfile import TemporaryDirectory
 from nebula.creation.first_turn import pilot_reports, pilot_snapshot
 from nebula.creation.galaxy import GalaxySpec
 from nebula.creation.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.partie.knowledge import BlackHoleIntel, TotalFleet, WorldDetails
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.known_worlds import BlackHoleIntel, WorldDetails
 from nebula.partie.publication import seed_treasure_reports
 from nebula.partie.replay_verification import TurnStatus, _verify_turn, verify_game
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.fallback import resolve_turn as whole_turn
 from nebula.regles.jihad_turn import seed_jihad_ledger
@@ -778,8 +782,7 @@ class Game(rm.Game):
         batch = self.app.close(self.state.turn)
         closed = None
         if FORGE is not None:
-            from nebula.partie import checkpoint
-            closed = checkpoint.capture(self.app, self.__dict__.setdefault("plans", {}))
+            closed = capture(self.app, self.__dict__.setdefault("plans", {}))
         try:
             self.app.resolve(self.state.turn, rm.seeded_draws(seed))
         except (InvalidTurn, UnsupportedScenario) as e:
@@ -794,16 +797,15 @@ class Game(rm.Game):
             return f"publication:{type(error).__name__}:{error}", None
         result = self.app._publication._resolved[self.state.turn].result
         if RESTORE is not None or FORGE is not None:
-            from nebula.partie import checkpoint
             plans = self.__dict__.setdefault("plans", {})
-            plans[self.state.turn] = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-                checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+            plans[self.state.turn] = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+                PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         if RESTORE is not None:
-            payload = checkpoint.capture(self.app, plans)
+            payload = capture(self.app, plans)
             try:
-                app2, plans2 = checkpoint.restore(payload, lambda: self.deadline)
+                app2, plans2 = restore(payload, lambda: self.deadline)
                 VERIFY["tour:" + verdict_of(_verify_turn(app2, plans2, self.state.turn))] += 1
-                RESTORE["reprise_ok" if checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
+                RESTORE["reprise_ok" if capture(app2, plans2) == payload else "REPRISE_differente"] += 1
                 if terminal:
                     same = all(app2.own_archive("c-" + p.id) == self.app.own_archive("c-" + p.id)
                                for p in self.state.players)
@@ -881,9 +883,8 @@ class Game(rm.Game):
     def forge(self, closed, batch, result, seed):
         """Lot S1-c (bloc 8) : chaque contrefaçon du tour, résolue sur une copie restaurée de la partie close, publiée,
         puis reprise ; la reprise doit la refuser. Registres actifs du tour comptés (`chaines:<n>`)."""
-        from nebula.partie import checkpoint
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         # Lot S1-d : familles de la finale au dernier tour et à l'avant-dernier (bonus hors du dernier tour) ; chaque
         # contrefaçon reprend toute la partie, d'où cette borne.
         forged = forgeries(result, self.state.turn >= self.state.final_turn - 1)
@@ -892,7 +893,7 @@ class Game(rm.Game):
                                         any(e.kind == "piratage_flotte" for e in result.events),
                                         result.bombs and result.bombs.worlds))
         for name, fake in sorted(forged.items()):
-            app, plans = checkpoint.restore(closed, lambda: self.deadline)
+            app, plans = restore(closed, lambda: self.deadline)
             app.resolve(self.state.turn, rm.seeded_draws(seed))
             stored = app._publication._resolved[self.state.turn]
             app._publication._resolved[self.state.turn] = replace(stored, result=fake)
@@ -903,9 +904,9 @@ class Game(rm.Game):
                 continue
             plans = dict(plans)
             plans[self.state.turn] = plan
-            payload = checkpoint.capture(app, plans)
+            payload = capture(app, plans)
             try:
-                app, plans = checkpoint.restore(payload, lambda: self.deadline)
+                app, plans = restore(payload, lambda: self.deadline)
             except ValueError:
                 FORGE[name + ":refusee"] += 1
                 continue
@@ -919,13 +920,12 @@ class Game(rm.Game):
 
     def forge_snapshot(self):
         """NBL-D330 : l'instantané du tour qui vient de s'ouvrir, falsifié, doit être refusé à la reprise."""
-        from nebula.partie import checkpoint
         turn = self.app._turns[self.state.turn]
         for name, fake in snapshot_forgeries(self.state).items():
             turn.initial = fake
-            payload = checkpoint.capture(self.app, self.plans)
+            payload = capture(self.app, self.plans)
             try:
-                checkpoint.restore(payload, lambda: self.deadline)
+                restore(payload, lambda: self.deadline)
             except ValueError:
                 FORGE[f"instantane:{name}:refusee"] += 1
             else:
@@ -934,11 +934,10 @@ class Game(rm.Game):
 
     def verify_durable(self):
         """Toute la partie, installée dans un fichier SQLite neuf, rouverte, puis vérifiée par rejeu."""
-        from nebula.partie import checkpoint
         from nebula.partie.durable import DurabilityError, DurableGame
         with TemporaryDirectory() as folder:
             path = Path(folder) / "partie.sqlite"
-            DurableGame._install_checkpoint(path, checkpoint.capture(self.app, self.plans), lambda: self.now[0])
+            DurableGame._install_checkpoint(path, capture(self.app, self.plans), lambda: self.now[0])
             stored = path.read_bytes()
             try:
                 game = DurableGame.reopen(path, clock=lambda: self.now[0])

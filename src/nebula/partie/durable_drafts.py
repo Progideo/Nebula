@@ -9,11 +9,9 @@ from typing import Optional, Union
 
 from nebula.regles.order_shape import order_shape
 from nebula.regles.orders import Action, Order, RouteOrder, WorldNameOrder
-from .drafts import (
-    DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS, Draft, DraftStorageError,
-    DraftUnavailable, _change_draft, _check_draft, _new_draft,
-)
+from .drafts import Draft, DraftStorageError, DraftUnavailable, _change_draft, _check_draft, _new_draft
 from .knowledge import Knowledge
+from .order_families import DRAFT_ACTIONS, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TARGETED_ORDERS
 
 
 _FORMAT = 1

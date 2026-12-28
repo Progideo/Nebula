@@ -6,7 +6,9 @@ from nebula.regles.orders import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, EMIGRATIONS, FLEET_BUILD_TYPES, MOVEMENTS, MP_ACTIONS,
     POPULATION_CARGO_ACTIONS, POSTURES, PROTECTION_FIRES, VESSEL_TRANSFERS, WORLD_FIRE_ACTIONS, Action, Order,
 )
-from .knowledge import ActiveIndustryMineDetails, ActiveMevaMineDetails, Knowledge, OwnTreasure
+from .knowledge import Knowledge
+from .known_worlds import ActiveIndustryMineDetails, ActiveMevaMineDetails
+from .player_report import OwnTreasure
 
 
 _FLEET_SUBJECTS = (MOVEMENTS | MP_ACTIONS | POPULATION_CARGO_ACTIONS | frozenset(POSTURES) | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | {

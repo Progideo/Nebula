@@ -5,7 +5,9 @@ from itertools import permutations
 import unittest
 from unittest.mock import Mock
 
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import avec, etat, resoudre

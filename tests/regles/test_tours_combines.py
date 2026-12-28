@@ -13,8 +13,10 @@ Chaque tour nouvellement résolu passe par le point de reprise.
 """
 
 from dataclasses import replace
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.result import Event
 from tests.aides import parties
 from tests.regles import test_robotron_cargaison as r8, test_robotron_combat as r2
 from tests.regles.test_missionnaire_conversion import war
@@ -114,13 +116,13 @@ def restore_forged(state, lots, forge):
     batch = app.close(state.turn)
     app.resolve(state.turn, seeded_draws(0))
     record = app._publication._resolved[state.turn]
-    plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-        checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(record.result.draws, key=lambda d: d.key)))
+    plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+        PlannedDraw(d.key, d.bound, d.value) for d in sorted(record.result.draws, key=lambda d: d.key)))
     app._publication._resolved[state.turn] = replace(record, result=forge(record.result))
     app.publish(state.turn)
-    payload = checkpoint.capture(app, {state.turn: plan})
+    payload = capture(app, {state.turn: plan})
     try:
-        checkpoint.restore(payload, lambda: H)
+        restore(payload, lambda: H)
     except ValueError as exc:
         return str(exc)
     return None
@@ -164,7 +166,7 @@ class EmptiedAttackCheckpointTests(unittest.TestCase):
                 def old_outcome(r):
                     forged = forge_attack(applied=True, reason=None)(r)
                     return replace(forged, events=forged.events + (
-                        checkpoint.Event("14", "attaque_robots", "FJ", "J", "E0", 0),))
+                        Event("14", "attaque_robots", "FJ", "J", "E0", 0),))
 
 
 class WorldAndProtectionFireTests(unittest.TestCase):
