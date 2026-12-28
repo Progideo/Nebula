@@ -432,6 +432,18 @@ test("un texte Legacy refusé ou dépassé par un autre onglet n'est jamais perd
     await text.press("Backspace");
     await page.getByText("Modifié, pas encore enregistré").waitFor();
   }
+  // Tant que la réponse n'est pas revenue, ni la frappe ni un clic sur un monde ne font perdre le texte.
+  let answer;
+  const held = new Promise(resolve => { answer = resolve; });
+  await page.route("**/carte/texte", async route => { await held; await route.fulfill({ status: 503, body: "panne" }); });
+  await save();
+  await text.pressSequentially("perdu");
+  await page.locator('#dessin a.monde:not([aria-current="true"])').first().click();
+  answer();
+  await page.getByText("Non enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
+  assert.equal(await text.evaluate(t => t.readOnly), false);
+  await page.unroute("**/carte/texte");
   const cookies = await page.context().cookies();
   await page.context().clearCookies();
   await save();

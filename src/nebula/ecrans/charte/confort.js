@@ -168,7 +168,7 @@
   const texteRecu = reponse => reponse.ok && (!reponse.redirected || /\/(carte|envoi|simulation)$/.test(new URL(reponse.url).pathname));
   const garderLeTexte = () => {
     const mot = $("#texte-modifie");
-    sortie = false;
+    sortie = false; zone().readOnly = false;
     mot.textContent = "Non enregistré : le site ne répond pas, ou vous êtes déconnecté. Votre texte est toujours là : réessayez dans un instant.";
     mot.classList.add("condition"); mot.scrollIntoView({ block: "nearest" });
   };
@@ -249,7 +249,9 @@
       return;
     }
     if (!adresse || adresse.startsWith("#") || !interne(adresse)) return;
-    e.preventDefault(); aller(adresse);
+    e.preventDefault();
+    if (texteEcrit) return;  // Changer de monde maintenant ferait oublier la réponse à l'enregistrement.
+    aller(adresse);
     if (monde && $("#feuille-basse")?.checked) $("#feuille-mi").checked = true;  // Sur un téléphone, choisir un monde rouvre sa fiche.
   });
   document.addEventListener("submit", e => {
@@ -266,10 +268,11 @@
     if (f.method === "get") aller(action + "?" + champs);
     else {
       ecrit = true; texteEcrit = f.id === "texte-des-ordres"; sortie = texteEcrit;
+      if (texteEcrit) zone().readOnly = true;  // Ce qui serait tapé avant la réponse disparaîtrait avec elle.
       aller(action, { method: "POST", body: champs }).finally(() => { ecrit = texteEcrit = false; setTimeout(() => { sortie = false; }, 1000); });
     }
   });
-  addEventListener("popstate", () => aller(location.href, undefined, false));
+  addEventListener("popstate", () => { if (!texteEcrit) aller(location.href, undefined, false); });
   let clavier = false;  // Le dernier geste : ":focus-visible" ne le dit pas de la même façon dans Safari.
   addEventListener("keydown", () => { clavier = true; }, true);
   addEventListener("pointerdown", () => { clavier = false; }, true);
