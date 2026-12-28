@@ -4,10 +4,11 @@ La forme de chaque ordre vient de `CATALOGUE` : « F_f D (x) MP » donne « F_12
 soulignés et casse ne comptent pas. Ce module ne juge que l'écriture : l'appelant vérifie que l'ordre est possible.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from re import IGNORECASE, compile as pattern
-from typing import Iterator, Optional
+from types import MappingProxyType
+from typing import Iterator, Mapping, Optional
 
 from nebula.regles.orders import CATALOGUE, MOVEMENTS, Action, Order, RouteOrder, WorldNameOrder
 from .draft_route import encode_path
@@ -53,6 +54,7 @@ _DECLARED = pattern(rf"({'|'.join(sorted(_DECLARATIONS, key=len, reverse=True))}
 _GIFT = pattern(r"([FM])[\s_]*([0-9]+)[\s_]*C[\s_]*:(.+)", IGNORECASE)
 _NAMED = pattern(rf"M[\s_]*([0-9]+)[\s_]*=\s*({_QUOTED})", IGNORECASE)
 _GIFTS = {"F": Action.GIFT_FLEET, "M": Action.GIFT_WORLD}
+_NAMING = frozenset((*_DECLARATIONS.values(), *_GIFTS.values()))
 _MOVE = pattern(r"Fn(?:MMn+|(?:Mn)+)")
 _ARROW = pattern(r"Fn->M?n")
 _UNFINISHED = pattern(r"MnCn?|Fn->|Fn?T[nX]VCFn")
@@ -162,8 +164,11 @@ def _quoted(name: str) -> str:
     return '"' + name.replace('"', '""') + '"' if any(mark in name for mark in ';#"') else name
 
 
-def write_order(order: Order) -> str:
-    """L'ordre en une ligne, telle que `read_line` la relit."""
+def write_order(order: Order, numbers: Mapping[str, int] = MappingProxyType({})) -> str:
+    """L'ordre en une ligne, telle que `read_line` la relit. Un joueur de `numbers` s'écrit par son numéro, comme les
+    outils d'origine l'attendent, et son pseudonyme suit en commentaire."""
+    if order.action in _NAMING and order.target in numbers:
+        return f"{write_order(replace(order, target=str(numbers[order.target])))} ; {order.target}"
     if isinstance(order, RouteOrder):
         return f"F_{order.subject} MM {' '.join(order.path)}"
     if isinstance(order, WorldNameOrder):

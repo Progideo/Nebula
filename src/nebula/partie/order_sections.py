@@ -5,6 +5,7 @@ sous « ; Autres ordres (@M_0@) », toujours en dernier.
 """
 
 from re import compile as pattern
+from types import MappingProxyType
 from typing import Mapping, Optional, Sequence
 
 from nebula.regles.orders import MOVEMENTS, Order
@@ -38,9 +39,9 @@ def _open(lines: list[str], world: str) -> int:
     return last
 
 
-def _insert(lines: list[str], world: str, order: Order) -> None:
+def _insert(lines: list[str], world: str, order: Order, text: str) -> None:
     """Après le dernier ordre de la rubrique, sinon après ses commentaires de tête."""
-    start, text = _open(lines, world), write_order(order)
+    start = _open(lines, world)
     end = next((rank for rank in range(start + 1, len(lines)) if _TAG.match(lines[rank])), len(lines))
     if order.action in MOVEMENTS:  # Le déplacement prend la place de sa proposition « F_12 -> ».
         for rank in range(start + 1, end):
@@ -58,15 +59,17 @@ def _insert(lines: list[str], world: str, order: Order) -> None:
     lines[place:place] = ["", text]
 
 
-def revised(text: str, dropped: frozenset[int], added: Sequence[tuple[Optional[str], Order]]) -> str:
+def revised(text: str, dropped: frozenset[int], added: Sequence[tuple[Optional[str], Order]],
+            numbers: Mapping[str, int] = MappingProxyType({})) -> str:
     """Le texte sans les lignes `dropped`, comptées à partir de 1, avec chaque ordre `added` rangé sous son monde."""
     lines = [line for rank, line in enumerate(text.split("\n"), 1) if rank not in dropped]
     for world, order in added:
-        _insert(lines, world or GENERAL, order)
+        _insert(lines, world or GENERAL, order, write_order(order, numbers))
     return "\n".join(lines)
 
 
-def developed(text: str, answers: Mapping[int, tuple[Order, ...]]) -> str:
+def developed(text: str, answers: Mapping[int, tuple[Order, ...]],
+              numbers: Mapping[str, int] = MappingProxyType({})) -> str:
     """Remplace chaque raccourci compris par ses ordres ; ce que le joueur avait écrit reste en commentaire."""
     lines = []
     for rank, line in enumerate(text.split("\n"), 1):
@@ -74,6 +77,7 @@ def developed(text: str, answers: Mapping[int, tuple[Order, ...]]) -> str:
         if not orders or read_line(line).state is not State.SHORTCUT:
             lines.append(line)
             continue
-        first, *others = map(write_order, orders)
-        lines += [f"{first} ; {line.strip()}", *others]
+        first, *others = (write_order(order, numbers) for order in orders)
+        steps = len(getattr(orders[0], "path", ".")) if orders[0].action in MOVEMENTS else 0
+        lines += [f"{first} ; {line.strip()}{f' [dist = {steps}]' if steps else ''}", *others]
     return "\n".join(lines)

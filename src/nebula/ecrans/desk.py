@@ -64,6 +64,16 @@ class Desk:
     typed: Optional[str] = field(default=None, repr=False)  # Texte refusé, à remontrer tel que le joueur l'a écrit.
     _saved_text: Callable[[], Optional[str]] = field(default=lambda: None, repr=False)
 
+    _numbers: Callable[[], dict[str, int]] = field(default=dict, repr=False)  # De tous : voir `number_of`.
+
+    @cached_property
+    def _all_numbers(self) -> dict[str, int]:
+        return self._numbers()
+
+    def number_of(self, name: str) -> Optional[int]:
+        """Le numéro d'un joueur dont l'appelant tient déjà le nom du rapport (NBL-D506)."""
+        return self._all_numbers.get(name)
+
     @cached_property
     def order_text(self) -> OrderText:
         """Le texte des ordres du tour en mode Legacy, avec les lignes qui ne donnent aucun ordre."""

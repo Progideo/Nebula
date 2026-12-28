@@ -296,7 +296,8 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
     shown = name or next(iter(sorted(known, key=lambda n: n not in desk.view.encounters)), None)
     levels, met, rows = {t.player: t for t in report.known_military}, first_meetings(desk), ""
     for one in known:
-        facts = [_met(one, desk, met)]
+        number = desk.number_of(one)
+        facts = ([] if number is None else [f"n° {number}"]) + [_met(one, desk, met)]
         if one in levels:
             facts.append(f"DEF {levels[one].defence}" + ("" if levels[one].attack is None else f", ATT {levels[one].attack}"))
         trust = desk.player_notes.get(one, PlayerNote()).trust

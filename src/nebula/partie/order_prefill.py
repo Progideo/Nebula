@@ -26,7 +26,7 @@ class PrefillFacts:
     car: int = 1
     start: Optional[str] = None  # Son monde de départ.
     origins: Mapping[str, str] = None  # Par flotte qui vient d'arriver, le monde d'où elle vient.
-    names: tuple[str, ...] = ()  # Joueurs qu'il peut nommer dans un ordre.
+    names: tuple[str, ...] = ()  # Joueurs qu'il peut nommer dans un ordre, chacun précédé de son numéro.
 
 
 def prefill(report: PublishedReport, facts: PrefillFacts) -> str:

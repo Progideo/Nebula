@@ -101,7 +101,8 @@
 
   // Mode Legacy : le texte des ordres reste celui du joueur tant qu'il ne l'enregistre pas, quel que soit le monde qu'il regarde.
   const zone = () => $("#texte");
-  const change = t => !!t && !t.readOnly && t.value !== t.defaultValue;
+  // `refuse` : le serveur a remontré ce texte sans l'enregistrer.
+  const change = t => !!t && ("refuse" in t.dataset || !t.readOnly && t.value !== t.defaultValue);
   const signaler = () => {
     const mot = $("#texte-modifie");
     if (mot) { mot.textContent = change(zone()) ? "Modifié, pas encore enregistré" : "Enregistré"; mot.classList.toggle("condition", change(zone())); }
@@ -127,7 +128,7 @@
     // Après un ordre préparé sur le même monde, l'œil reste où il était, et l'icône ouverte le reste.
     const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde(), ouverte = $(".bascule[name=piece]:checked")?.id;
     const volets = [$("#panneau"), document.scrollingElement], hauts = volets.map(v => v.scrollTop);
-    const lu = zone(), garde = change(lu) && !texteEcrit && [lu.value, lu.selectionStart, lu.scrollTop];
+    const lu = zone(), garde = change(lu) && !texteEcrit && [lu.value, lu.selectionStart, lu.scrollTop, "refuse" in lu.dataset, tous("input[type=hidden]", lu.form).map(c => [c.name, c.value])];
     const surOrdres = lu && $("#ong-ordres")?.checked;
     const repere = tous(".monde", carte).find(m => m.dataset.monde !== depose), avant = repere?.getBoundingClientRect();
     depose = null;
@@ -143,7 +144,12 @@
     if (apres) { carte.scrollLeft += apres.left - avant.left; carte.scrollTop += apres.top - avant.top; }
     if (!visible()) recentrer();
     if (zone()) {
-      if (garde) { zone().value = garde[0]; zone().setSelectionRange(garde[1], garde[1]); zone().scrollTop = garde[2]; }
+      if (garde) {
+        zone().value = garde[0]; zone().setSelectionRange(garde[1], garde[1]); zone().scrollTop = garde[2];
+        if (garde[3]) zone().dataset.refuse = "";
+        // Le texte reste lié au brouillon d'où il vient : si un autre onglet l'a changé, le serveur le verra et préviendra.
+        for (const [nom, valeur] of garde[4]) zone().form.elements[nom].value = valeur;
+      }
       if (surOrdres && ici !== monde()) $("#ong-ordres").checked = true;  // Choisir un monde sur la carte y mène dans le texte.
       if (ici !== monde() || !lu || !surOrdres) allerAuMonde(zone().dataset.monde);
       else if (!garde && texteEcrit) zone().scrollTop = lu.scrollTop;
@@ -166,7 +172,9 @@
       const texte = await reponse.text();
       if (numero !== demande) return;
       if (!reponse.ok) { location.assign(options ? location.href : adresse); return; }
-      poser(texte, reponse.url, empiler);
+      // Un texte refusé revient sans redirection : l'adresse de l'envoi ne se visite pas, on garde celle de la carte.
+      poser(texte, options && !reponse.redirected ? location.href : reponse.url, empiler);
+      sortie = false;
     } catch { location.assign(options ? location.href : adresse); }
     finally { if (numero === demande) $("#panneau").removeAttribute("aria-busy"); }
   };

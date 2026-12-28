@@ -18,7 +18,7 @@ def order(text):
 
 
 def kept(*lines):
-    return settled(COMPLETE_PROFILE, {number: order(text) for number, text in enumerate(lines, 1)})
+    return settled(COMPLETE_PROFILE, {number: order(text) for number, text in enumerate(lines, 1)})[:2]
 
 
 class ConflictTests(unittest.TestCase):
@@ -43,6 +43,15 @@ class ConflictTests(unittest.TestCase):
         orders, refused = kept("F_1 C 2 MP", "F_2 C 9 MP", "F_1 C 3 MP", "F_1 D 4 MP", "F_1 D MP", "F_1 C 1 N", "F_1 C 1 C")
         self.assertEqual({number: found.amount for number, found in orders.items()}, {1: 5, 2: 9, 4: None, 6: 1, 7: 1})
         self.assertEqual(refused, {})
+
+    def test_seule_la_ligne_de_trop_est_ecartee(self):
+        orders, refused = kept("F_1 C 1 N", "F_1 C 1 C", "F_1 C 1 P")
+        self.assertEqual((list(orders), list(refused)), ([1, 2], [3]))
+
+    def test_de_quelle_ligne_depend_une_ligne_ecartee(self):
+        lines = ("F_1 C : Bob", "F_1 * F_2", "F_1 MM 4", "F_2 C 2 MP", "F_2 C 3 MP")
+        written = {number: order(text) for number, text in enumerate(lines, 1)}
+        self.assertEqual(settled(COMPLETE_PROFILE, written).behind, {2: 1, 3: 1, 5: 4})
 
     def test_des_ordres_qui_vont_ensemble(self):
         lines = ("VI M_1 * F_2", "VP M_1 * F_2", "M_1 C 2 VI", "M_1 C 2 VI", "A : Bob", "C : Bob", "E : Zoé")

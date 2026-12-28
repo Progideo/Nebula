@@ -390,5 +390,13 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Écran** : l'onglet « Ordres » porte un texte rangé par monde, pré-rempli : rapport en commentaires, puis ordres à compléter. Il s'exporte et s'importe (UTF-8 ou Windows-1252). Changer de mode ne perd rien.
 - **Un seul brouillon** : enregistrer le texte remplace les ordres préparés, par le même contrôle que les formulaires. Une ligne refusée reste dans le texte, avec sa raison, et ne part pas ; les autres partent.
 - **Lignes contraires** : comme dans le programme d'origine, la première valable compte ; pour une posture ou une déclaration, la dernière ; les cargaisons d'une même flotte s'additionnent. Les formulaires refusent toujours l'envoi.
-- **Écarts avec Nebutil** : un joueur s'écrit par son pseudonyme, car le site ne montre pas de numéros ; `F_12 -> 34` devient, à l'enregistrement, le trajet le plus sûr.
+- **Trajets** : `F_12 -> 34` devient un trajet choisi avec les critères de Nebutil, dans leur ordre : mondes traversés jamais vus, absents du rapport, vaisseaux dont se méfier, mondes d'autrui, longueur. Nebutil le remplace à la touche Entrée, le site à l'enregistrement.
 - **Tests** : `tests/partie/test_texte_des_ordres.py`, `tests/partie/test_ordres_contraires.py`, `tests/ecrans/test_mode_legacy.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D506 — Un numéro par joueur (acceptée le 28 décembre 2026)
+
+- **Origine** : les ordres d'origine désignent un joueur par son numéro (`A : 3`). Le propriétaire demande de garder cette forme, pour les fichiers écrits par d'autres outils.
+- **Décision** : dans chaque partie, les joueurs ont un numéro, de 1 à leur nombre. Il ne change jamais et vaut aussi pour les parties commencées. Le texte des ordres accepte le numéro ou le pseudonyme et écrit le numéro, suivi du pseudonyme en commentaire.
+- **Secret** : un joueur ne voit que le numéro de ceux dont il connaît le nom. L'ordre vient d'une empreinte de la partie et du pseudonyme : un rang alphabétique renseignerait sur les noms inconnus.
+- **Conséquence** : rien de plus n'est enregistré, et le moteur ne connaît toujours que les pseudonymes. Ces numéros ne sont pas ceux des archives importées.
+- **Tests** : `tests/partie/test_numeros_des_joueurs.py`, `tests/ecrans/test_mode_legacy.py`.

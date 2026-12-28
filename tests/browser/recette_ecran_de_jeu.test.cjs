@@ -379,3 +379,42 @@ test("écrire ses ordres dans le texte du mode Legacy, l'exporter et l'importer,
   await plain.locator("#texte").waitFor();
   assert.deepEqual(problems, []);
 });
+
+test("un texte Legacy refusé ou dépassé par un autre onglet n'est jamais perdu", async t => {
+  const links = await start(t);
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const problems = [];
+  const page = await enter(browser, links[0], { viewport: { width: 1440, height: 900 } }, problems);
+  await page.locator("label", { hasText: "Ordres (0)" }).click();
+  await page.getByRole("button", { name: "Legacy (texte)" }).click();
+  const text = page.locator("#texte");
+  await text.waitFor();
+  const other = await page.context().newPage();
+  const elsewhere = async (content) => {
+    await other.goto(new URL("/carte?voir=ordres", page.url()).href);
+    await other.locator("#texte").fill(content);
+    await other.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await other.getByText("Texte enregistré").waitFor();
+  };
+  const visit = async () => {
+    const world = page.locator('#dessin a.monde:not([aria-current="true"])').first();
+    const ident = await world.getAttribute("data-monde");
+    await world.click();
+    await page.locator(`#dessin a.monde[aria-current="true"][data-monde="${ident}"]`).waitFor();
+  };
+  const save = () => page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await text.fill("; ici");
+  await elsewhere("; ailleurs\nZ");
+  await visit();  // Changer de monde ne fait pas passer ce texte pour la suite de l'autre.
+  await save();
+  await page.getByText("Vos ordres ont changé entre-temps").waitFor();
+  assert.equal(await text.inputValue(), "; ici");
+  assert.equal(await page.locator("#texte-modifie").textContent(), "Modifié, pas encore enregistré");
+  await visit();
+  assert.equal(await text.inputValue(), "; ici");
+  await save();  // Prévenu, le joueur peut remplacer.
+  await page.getByText("Texte enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; ici");
+  assert.deepEqual(problems, []);
+});

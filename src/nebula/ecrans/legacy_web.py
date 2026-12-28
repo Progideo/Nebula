@@ -15,7 +15,7 @@ from .uploads import multipart
 
 SAVE, IMPORT, EXPORT = "/carte/texte", "/carte/importer", "/carte/exporter"
 POSTS = frozenset((SAVE, IMPORT, EXPORT))
-_BODY_LIMIT = 1 << 20
+_BODY_LIMIT = 1 << 22  # Un caractère accentué du texte prend jusqu'à neuf octets dans un formulaire.
 _NEXT = {"envoi": "/envoi", "simulation": "/simulation"}
 
 

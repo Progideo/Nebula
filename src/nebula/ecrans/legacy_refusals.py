@@ -44,7 +44,7 @@ def refusal(desk, action: Action, fields: Fields) -> str:
 
 def unknown_player(name: Optional[str]) -> str:
     if name is not None and name.isdigit():
-        return "Écrivez le pseudonyme du joueur, pas son numéro : les joueurs n’ont pas de numéro sur ce site."
+        return f"Vous ne connaissez pas de joueur numéro {name}."
     return f"Vous ne connaissez pas de joueur « {name} »."
 
 

@@ -13,6 +13,7 @@ from .page_frame import banner, hidden, plural
 
 _FORM = "texte-des-ordres"
 _IMPORT = "fichier-d-ordres"
+_SHOWN = 100  # Lignes écartées montrées, au plus.
 _NAMES = {**ACTIONS, Action.ROUTE: "Suivre un trajet"}
 
 
@@ -50,9 +51,10 @@ def _fold(title: str, body: str, *, opened: bool = False) -> str:
 
 def _area(desk, read, world) -> str:
     """Un navigateur retire le premier retour à la ligne d'une zone de texte : on en met un de trop."""
+    state = ("" if desk.open else " readonly") + (" data-refuse" if desk.typed is not None else "")
     return (f'<textarea id="texte" name="texte" rows="24" maxlength="{MAX_TEXT}" wrap="off" spellcheck="false" '
             f'autocomplete="off" autocapitalize="off" aria-label="Texte des ordres" data-monde="{escape(world or "")}"'
-            f'{"" if desk.open else " readonly"}>\n{escape(read.text)}</textarea>')
+            f'{state}>\n{escape(read.text)}</textarea>')
 
 
 def _commands(desk, read) -> str:
@@ -95,7 +97,9 @@ def _left_lines(read) -> str:
     if not read.problems:
         return ""
     rows = "".join(f'<li>{_line_link(line.number)} · <code>{escape(line.text[:80])}</code><br>'
-                   f'{escape(line.problem)}</li>' for line in read.problems)
+                   f'{escape(line.problem)}</li>' for line in read.problems[:_SHOWN])
+    if len(read.problems) > _SHOWN:
+        rows += f"<li>… et {len(read.problems) - _SHOWN} autres.</li>"
     if len(read.problems) == 1:
         title, advice = "1 ligne n’est pas dans vos ordres", "Corrigez-la, ou mettez-la en commentaire."
     else:
@@ -133,8 +137,8 @@ def cheat_sheet(desk) -> str:
                    for action, code in codes() if action in DRAFT_ACTIONS and action_supported(desk.profile, action))
     return ('<p class="muted">Un ordre par ligne. Majuscules, espaces et soulignés ne comptent pas ; <code>;</code> et '
             '<code>#</code> ouvrent un commentaire. <code>(x)</code> : nombre facultatif. <code>j</code> : le '
-            'pseudonyme du joueur. <code>M_m C x E y</code> : <code>y</code> est CM, P, CAR, M, F, I, V, T ou IA. '
-            '<code>F_12 -&gt; 34</code> cherche le chemin le plus sûr à l’enregistrement, <code>F_12 -&gt; Md</code> '
-            'celui de votre monde de départ. Si deux lignes se contredisent, la première compte ; pour une posture ou '
+            'numéro du joueur, ou son pseudonyme. <code>M_m C x E y</code> : <code>y</code> est CM, P, CAR, M, F, '
+            'I, V, T ou IA. <code>F_12 -&gt; 34</code> cherche un trajet à l’enregistrement ; <code>Md</code> : '
+            'votre monde de départ. Si deux lignes se contredisent, la première compte ; pour une posture ou '
             'une déclaration, c’est la dernière. Deux chargements d’une même flotte s’additionnent.</p>'
             f'<dl class="codes">{rows}</dl>')

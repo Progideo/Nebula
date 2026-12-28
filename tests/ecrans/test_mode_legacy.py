@@ -58,13 +58,13 @@ class LegacyTests(LegacyCase):
         page = self.choose()
         ship, other, *_ = self.fleets
         text = (self.text(page).replace(f"M_{self.world} C 30 ", f"; ma note\nm{self.world}c20vcf{ship}\nM {self.world} C 10 VP")
-                .replace(f"F_{ship} -> ", f"F_{ship} -> {self.near[0]}") + f"\nF_{other} MM 99999\nF_99999 C MP\nblabla\nA : 12")
+                .replace(f"F_{ship} -> ", f"F_{ship} -> {self.near[0]}") + f"\nF_{other} MM 99999\nF_99999 C MP\nblabla\nA : 99")
         saved = self.save(page, text)["body"]
         kept = self.text(saved)
         self.assertIn(f"; ma note\nm{self.world}c20vcf{ship}\n", kept)
         self.assertIn(f"F_{ship} MM {self.near[0]} ; F_{ship} -> {self.near[0]}", kept)
         for reason in ("4 lignes à corriger", f"Les mondes {self.world} et 99999 ne sont pas reliés",
-                       "La flotte 99999 n’est pas à vous.", "n’est pas un ordre reconnu", "pas son numéro"):
+                       "La flotte 99999 n’est pas à vous.", "n’est pas un ordre reconnu", "pas de joueur numéro 99"):
             self.assertIn(reason, saved)
         self.assertEqual(self.orders(), ["Construire 20 VC", "Construire 10 VP", f"Déplacer la flotte {ship}"])
         sending = self.call("/envoi")["body"]
@@ -152,15 +152,36 @@ class LegacyTests(LegacyCase):
         self.assertIn("Le tour est clos", closed)
         self.assertEqual(self.text(closed), "; trop tard")
 
-    def test_un_joueur_se_nomme_par_son_pseudonyme(self):
+    def test_un_joueur_se_nomme_par_son_numero_ou_son_pseudonyme(self):
         with self.met("Ariane", "Bellatrix"):
             page = self.choose()
-            self.assertIn("Joueurs que vous pouvez nommer : Bellatrix", self.text(page))
-            text = self.text(self.save(page, "A : BELLATRIX\n@C : bellatrix\nE : Deneb")["body"])
-            self.assertEqual(text.split("\n"), ["A : BELLATRIX", "C : Bellatrix ; @C : bellatrix", "CP : Bellatrix",
-                                                "DP : Bellatrix", "E : Deneb"])
-            self.assertIn("Vous ne connaissez pas de joueur « Deneb ».", self.call("/carte?voir=ordres")["body"])
+            number = re.search(r"Joueurs que vous pouvez nommer : (\d+) = Bellatrix\n", self.text(page))[1]
+            self.assertIn(f"n° {number} · ", self.call("/joueurs")["body"])
+            others = {str(n) for n in range(1, 8)} - {number}
+            text = self.text(self.save(page, f"A : {number}\n@C : bellatrix\nE : Deneb\nN : {min(others)}")["body"])
+            who = f"{number} ; Bellatrix"
+            self.assertEqual(text.split("\n"), [f"A : {number}", f"C : {who} ; @C : bellatrix", f"CP : {who}", f"DP : {who}",
+                                                "E : Deneb", f"N : {min(others)}"])
+            page = self.call("/carte?voir=ordres")["body"]
+            self.assertIn("Vous ne connaissez pas de joueur « Deneb ».", page)
+            self.assertIn(f"Vous ne connaissez pas de joueur numéro {min(others)}.", page)  # Son nom reste secret.
             self.assertEqual(len(self.orders()), 4)
+
+    def test_modifier_ailleurs_un_chargement_additionne(self):
+        """Sans la première ligne, le reste de l'addition donnerait un ordre que le joueur n'a plus."""
+        ship = self.fleets[0]
+        self.save(self.choose(), f"; note\nF_{ship} C 3 MP\nF_{ship} C 2 MP")
+        self.assertEqual(len(self.orders()), 1)
+        self.assertIn(f"flotte {ship} · 5", self.call("/envoi")["body"])
+        self.call("/carte", next(f for _, f in self.forms(self.call("/envoi")["body"]) if f.get("operation") == "enlever"))
+        self.assertEqual(self.text(self.call("/carte")["body"]), "; note")
+
+    def test_un_texte_tres_long_reste_rapide(self):
+        """Lignes en trop signalées, sans calcul qui s'emballe."""
+        text = "\n".join(f"F_{self.fleets[0]} {'PG'[n % 2]}" for n in range(2_500))
+        page = self.save(self.choose(), text)["body"]
+        self.assertIn("2499 lignes à corriger", page)
+        self.assertEqual(len(self.orders()), 1)
 
     def test_le_texte_ne_se_lit_que_par_son_auteur(self):
         page = self.choose()
