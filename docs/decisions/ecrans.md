@@ -397,6 +397,6 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 
 - **Origine** : les ordres d'origine désignent un joueur par son numéro (`A : 3`). Le propriétaire demande de garder cette forme, pour les fichiers écrits par d'autres outils.
 - **Décision** : dans chaque partie, les joueurs ont un numéro, de 1 à leur nombre. Il ne change jamais et vaut aussi pour les parties commencées. Le texte des ordres accepte le numéro ou le pseudonyme et écrit le numéro, suivi du pseudonyme en commentaire.
-- **Secret** : un joueur ne voit que le numéro de ceux dont il connaît le nom. L'ordre vient d'une empreinte de la partie et du pseudonyme : un rang alphabétique renseignerait sur les noms inconnus.
+- **Secret** : un joueur ne voit que le numéro de ceux dont il connaît le nom. L'ordre vient d'une empreinte de la partie et du pseudonyme, pas de l'alphabet. Un joueur qui la recalcule peut écarter certains noms supposés, jamais en découvrir un.
 - **Conséquence** : rien de plus n'est enregistré, et le moteur ne connaît toujours que les pseudonymes. Ces numéros ne sont pas ceux des archives importées.
 - **Tests** : `tests/partie/test_numeros_des_joueurs.py`, `tests/ecrans/test_mode_legacy.py`.

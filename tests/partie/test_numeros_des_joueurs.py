@@ -1,4 +1,4 @@
-"""Chaque joueur a un numéro qui ne change jamais et ne dit rien des autres (NBL-D506)."""
+"""Chaque joueur a un numéro qui ne change jamais et ne suit pas l’ordre alphabétique (NBL-D506)."""
 
 import unittest
 

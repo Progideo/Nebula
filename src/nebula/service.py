@@ -27,7 +27,7 @@ from threading import Event, Thread
 from typing import Mapping
 
 from nebula.comptes.courier import SmtpSettings, smtp_sender
-from nebula.partie.nbt import MAX_BYTES
+from nebula.ecrans.legacy_web import BODY_LIMIT
 from nebula.site.backups import COPIES, COPY_EVERY, back_up, daily_copy
 from nebula.site.game_folder import _LOG, Settings, build_site, create_game, entry_link, read_players, run_clock, status
 from nebula.site.site import Site, is_site, open_site
@@ -61,7 +61,7 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
         worker.start()
     try:
         # Waitress efface sinon `X-Forwarded-For`, et tous les visiteurs partageraient la limite d'un seul (NBL-D418).
-        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=MAX_BYTES + 4096,
+        listen(app, host=host, port=port, threads=8, ident=None, max_request_body_size=BODY_LIMIT,
                clear_untrusted_proxy_headers=False)
     finally:
         stop.set()

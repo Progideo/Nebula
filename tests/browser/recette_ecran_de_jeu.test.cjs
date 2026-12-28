@@ -417,4 +417,28 @@ test("un texte Legacy refusé ou dépassé par un autre onglet n'est jamais perd
   await page.getByText("Texte enregistré").waitFor();
   assert.equal(await text.inputValue(), "; ici");
   assert.deepEqual(problems, []);
+
+  // Une panne ou une session expirée pendant l'enregistrement laisse le texte à l'écran, et le dit.
+  await text.fill("; panne");
+  const failures = [route => route.fulfill({ status: 503, body: "panne" }), route => route.abort()];
+  for (const fail of failures) {
+    await page.route("**/carte/texte", fail);
+    await save();
+    await page.getByText("Non enregistré").waitFor();
+    assert.equal(await text.inputValue(), "; panne");
+    await page.unroute("**/carte/texte");
+    await text.press("End");
+    await text.pressSequentially("!");
+    await text.press("Backspace");
+    await page.getByText("Modifié, pas encore enregistré").waitFor();
+  }
+  const cookies = await page.context().cookies();
+  await page.context().clearCookies();
+  await save();
+  await page.getByText("Non enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
+  await page.context().addCookies(cookies);
+  await save();
+  await page.getByText("Texte enregistré").waitFor();
+  assert.equal(await text.inputValue(), "; panne");
 });

@@ -163,7 +163,15 @@
     if (vise && !reste) vise.scrollIntoView({ block: "nearest" });
     heures(); devoiler(); quantites(); montrer();
   };
-  let texteEcrit = false;  // Le serveur vient de recevoir le texte : sa réponse fait foi.
+  let texteEcrit = false;  // Le texte part au serveur : sa réponse fera foi.
+  // Panne, réseau coupé, ou renvoi vers la connexion : quitter la page effacerait le texte du joueur.
+  const texteRecu = reponse => reponse.ok && (!reponse.redirected || /\/(carte|envoi|simulation)$/.test(new URL(reponse.url).pathname));
+  const garderLeTexte = () => {
+    const mot = $("#texte-modifie");
+    sortie = false;
+    mot.textContent = "Non enregistré : le site ne répond pas, ou vous êtes déconnecté. Votre texte est toujours là : réessayez dans un instant.";
+    mot.classList.add("condition"); mot.scrollIntoView({ block: "nearest" });
+  };
   const aller = async (adresse, options, empiler = true) => {
     const numero = ++demande;
     $("#panneau").setAttribute("aria-busy", "true");
@@ -171,11 +179,12 @@
       const reponse = await fetch(adresse, options);
       const texte = await reponse.text();
       if (numero !== demande) return;
+      if (texteEcrit && !texteRecu(reponse)) { garderLeTexte(); return; }
       if (!reponse.ok) { location.assign(options ? location.href : adresse); return; }
       // Un texte refusé revient sans redirection : l'adresse de l'envoi ne se visite pas, on garde celle de la carte.
       poser(texte, options && !reponse.redirected ? location.href : reponse.url, empiler);
       sortie = false;
-    } catch { location.assign(options ? location.href : adresse); }
+    } catch { if (texteEcrit) garderLeTexte(); else location.assign(options ? location.href : adresse); }
     finally { if (numero === demande) $("#panneau").removeAttribute("aria-busy"); }
   };
   const interne = a => new URL(a, location.href).pathname === location.pathname;

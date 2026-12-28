@@ -15,7 +15,7 @@ from .uploads import multipart
 
 SAVE, IMPORT, EXPORT = "/carte/texte", "/carte/importer", "/carte/exporter"
 POSTS = frozenset((SAVE, IMPORT, EXPORT))
-_BODY_LIMIT = 1 << 22  # Un caractère accentué du texte prend jusqu'à neuf octets dans un formulaire.
+BODY_LIMIT = 1 << 22  # Un caractère accentué du texte prend jusqu'à neuf octets dans un formulaire.
 _NEXT = {"envoi": "/envoi", "simulation": "/simulation"}
 
 
@@ -31,7 +31,7 @@ def legacy_post(desks: Desks, desk: Desk, environ) -> Answer:
         if len(text) > MAX_TEXT:
             return go(f"{desk.base}/carte", voir="ordres", avis="texte_long")
     else:
-        form = _body(environ, max_fields=16, limit=_BODY_LIMIT)
+        form = _body(environ, max_fields=16, limit=BODY_LIMIT)
         text, done = form.pop("texte", "").replace("\r\n", "\n").replace("\r", "\n"), "texte"
         if environ["PATH_INFO"] == EXPORT:
             return _exported(desk, text)
