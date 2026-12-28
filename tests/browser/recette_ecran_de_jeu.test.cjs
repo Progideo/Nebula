@@ -11,7 +11,7 @@ const engine = process.env.NEBULA_NAVIGATEUR || "chromium";  // Ou firefox, ou w
 
 async function start(t) {
   const child = spawn(process.env.NEBULA_PYTHON || "python3", ["-u", path.join(__dirname, "ecran_de_jeu_fixture.py")], {
-    cwd: root, env: { ...process.env, PYTHONPATH: ["src", "tests"].join(path.delimiter) }, stdio: ["pipe", "pipe", "inherit"],
+    cwd: root, env: { ...process.env, PYTHONPATH: ["src", "."].join(path.delimiter) }, stdio: ["pipe", "pipe", "inherit"],
   });
   t.after(() => child.stdin.end());
   const links = [];

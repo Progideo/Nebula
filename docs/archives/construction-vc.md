@@ -60,7 +60,7 @@ le monde qui garde sa population de 3. Au poids 14, FA et ses trois VC
 arrivent en N. Sans construction, FA ne saute pas et son enveloppe se
 neutralise à la phase de capture. Ces deux cas ne tirent aucun aléa.
 
-Les [tests T02](../../tests/test_construction_vc.py) vérifient aussi la
+Les [tests T02](../../tests/regles/test_construction_vc.py) vérifient aussi la
 permutation des ordres, chaque borne d’UP, l’agrégation avec l’émigration,
 l’orbite et la possession, l’absence de fuite entre deux projections, le
 profil figé et le rejeu SQLite avec un ordre de construction ou une

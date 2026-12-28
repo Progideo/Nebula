@@ -106,7 +106,7 @@ pire cas pour ce qu’il ignore :
   le propriétaire publié, l’admet).
 
 Mesures sur les vrais rapports publiés, après la seconde revue (générateur
-`fuzz_state`/`fuzz_orders` de `tests/test_robotron_combat.py`, élargi : jusqu’à
+`fuzz_state`/`fuzz_orders` de `tests/regles/test_robotron_combat.py`, élargi : jusqu’à
 quatre ordres par flotte et trois par monde, DEP 3 à 7 avec crédit et trajets
 jusqu’à DEP + 2, mondes possédés en surpopulation, mines possédées protégées) :
 graines 4 à 12, 400 parties chacune, 5 841 lots acceptés, résolus seuls puis
@@ -119,7 +119,7 @@ Après la troisième revue (trajet aller-retour oublié à la capture, mondes de
 plafond insuffisant qui redeviennent neutres à l’ouverture, prise d’un monde
 neutre industriel refusée sans témoin, contrôle de capture non incrémental),
 trois générateurs, code final : générateur de mi-partie du réviseur
-(`tests/robotron_mi_partie.py`, repris de `gen3.py` : vraie galaxie, 5 à 10
+(`tests/aides/robotron_mi_partie.py`, repris de `gen3.py` : vraie galaxie, 5 à 10
 tours d’amorce scriptés, puis 5 tours d’ordres tirés du seul rapport publié),
 graines 11 à 40, 250 parties chacune : 146 520 lots acceptés, résolus seuls puis
 suivis de trois tours sans ordre, 0 levée d’un lot seul hors monde non observé
@@ -261,7 +261,7 @@ Lectures écartées :
 
 - **Publier `own_role` dès le rapport du tour zéro** : nouveau format du rapport de
   départ, rapports déjà publiés différents de ceux d’une partie rejouée ;
-- **Contrôle dans la seule garde du Robotron** (`_combat_guard`) : laisse l’Antiquaire, le
+- **Contrôle dans la seule garde du Robotron** (`deposit_guard`) : laisse l’Antiquaire, le
   Marchand, le Missionnaire et le Pirate lever au tour gelé, et double un contrôle que
   `validate` sait déjà faire ;
 - **Le plus haut coût des classes** quand le rapport se tait : refuserait des lots
@@ -389,10 +389,10 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 ## NBL-D252 — Lot Q, bloc E (Q33) : plafond de recherche d’après la fiche, hors garde (acceptée le 19 décembre 2026)
 
 - **Question** : hors garde, `knowledge.validate` ne refusait que le plafond DEP, d’après le niveau publié ; ATT,
-  DEF, RAD, CAR et ALI n’avaient qu’une condition, et la base lève `up_au_dela_du_plafond` (`_research_turn._allocate`)
+  DEF, RAD, CAR et ALI n’avaient qu’une condition, et la base lève `up_au_dela_du_plafond` (`research_turn._allocate`)
   quand le total investi dépasse la tranche (fuite).
 - **Décision** : `GameTurns.submit` appelle, dans tout profil de `research_supported` hors garde (la garde le fait
-  déjà), `_combat_guard.fiche_research_refusals` : la règle de la base (`_allocate`) sur la fiche du joueur (niveau
+  déjà), `deposit_guard.fiche_research_refusals` : la règle de la base (`_allocate`) sur la fiche du joueur (niveau
   et crédit), pour toutes les technologies raccordées ; et `dep_insuffisant` pour un trajet plus long que le DEP
   atteint après la recherche du lot (le contrôle de `validate` n’utilisait que le niveau publié, sans le crédit).
   Mêmes codes que la base. La recherche est supposée exécutée en entier : une dépense refusée au poids 1 ne peut que
@@ -403,7 +403,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 ## NBL-D253 — Lot Q, bloc E (Q34, Q39) : ALI au-delà du niveau 1 refusé partout ; protections mixtes hors garde (acceptée le 19 décembre 2026)
 
 - **Q34, question** : sans `ali_intelligence_supported`, la base lève `niveau_ali_hors_tranche` dès que la recherche
-  porte l’ALI au-delà du niveau 1 (`_research_turn.advance_research`) ; seule la garde le refusait au dépôt.
+  porte l’ALI au-delà du niveau 1 (`research_turn.advance_research`) ; seule la garde le refusait au dépôt.
 - **Options** : refuser partout ; ou rendre l’ALI au-delà de 1 sans effet. R02 § IV.3.6 p. 18 donne un effet à chaque
   niveau (défense au niveau 2, attaque au niveau 3, contre-espionnage à partir du niveau 4) : un niveau « sans effet »
   inventerait une règle et changerait la résolution (NBL-D55).
@@ -433,7 +433,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   CAR (NBL-D157) : il acceptait un lot que le dépôt refusait.
 - **Décision** : `PlayerTurn` porte `fiche_role` et `fiche_car` (fiche du joueur, données propres, dans tout
   profil ; `own_role` reste limité aux profils qui l’offraient) ; `knowledge.preview(own_role=, own_car=)` les passe à
-  `validate`, comme le dépôt ; le brouillon (`_draft_html.render_draft`, `_draft_web`, `web.py`, `_deposit_web.py`)
+  `validate`, comme le dépôt ; le brouillon (`draft_html.render_draft`, `draft_web`, `ecrans/web.py`, `ecrans/deposit_web.py`)
   les transmet. Aucun affichage nouveau.
 - **Reste** : l’aperçu ne lit toujours pas le crédit de recherche (NBL-D252, NBL-D255) : ces refus n’apparaissent
   qu’au dépôt.
@@ -444,7 +444,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 - **Question** : la garde refusait `vc_de_bombe_insuffisants` (VC au pire cas sous 25) alors que la base, quand les VC
   manquent au poids 15, refuse la construction d’un motif d’issue (`vc_insuffisants_au_poids_15`), sans lever.
 - **Décision** : quand même au plus haut (VC publiés et tous les apports propres du lot : constructions, transformations,
-  transferts entrants ; sans aucun retrait) la flotte n’atteint pas 25 VC (`_combat_guard.bomb_build_idle`), l’ordre
+  transferts entrants ; sans aucun retrait) la flotte n’atteint pas 25 VC (`deposit_guard.bomb_build_idle`), l’ordre
   est sans effet et n’est plus refusé. Entre les deux bornes (VC au plus haut ≥ 25, au plus bas < 25), le refus demeure :
   la construction peut réussir et vider la flotte (`bombe_flotte_videe_hors_tranche`) ou partir chargée.
 - **Lien** : `BombBuildTests`.
@@ -465,13 +465,13 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   joueur, vu au tour et non minier, et pour le Missionnaire seulement là où ses tirs sont admis (M6) ; la cargaison
   du lot C5 sur son propre monde ordinaire et humain (« C x C » au seul Missionnaire, ses propres convertis) ;
   « J:j » au Missionnaire, vers un joueur rencontré (NBL-D62). Ce sont des propositions : le serveur confronte
-  chaque saisie aux choix (`_draft_web._order`), puis `knowledge.validate` juge le lot, comme au dépôt
+  chaque saisie aux choix (`draft_web._order`), puis `knowledge.validate` juge le lot, comme au dépôt
   (`GameTurns.submit`). Aucun ordre ne contourne le dépôt ; ni la résolution ni le format publié ne changent.
 - **Ordres généraux** : `drafts.GENERAL_ORDERS` (déclarations directionnelles et Jihad) sont les seuls ordres sans
   monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
   autres ordres se créeront sur l’écran de la carte.
-- **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`_send_checks`).
-- **Lien** : `tests/test_lot_q_interface.py` (`Q40InventoryTests`).
+- **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`send_checks`).
+- **Lien** : `tests/ecrans/test_lot_q_interface.py` (`Q40InventoryTests`).
 
 ## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
 
@@ -499,7 +499,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 - **Décision** : dans `alliances/1`, « A : j » et « E : j » forment un seul formulaire « Alliances » parmi les ordres
   généraux : choix de la déclaration (`action`) et du joueur connu dans le rapport (`cible`), aide sur la durée, la
   non-réciprocité et les effets (NBL-D170 à NBL-D178). La modification d’une déclaration réutilise ce formulaire,
-  présélectionné. Le serveur traite la déclaration choisie comme toute action du brouillon (`_draft_web._order`,
+  présélectionné. Le serveur traite la déclaration choisie comme toute action du brouillon (`draft_web._order`,
   puis `validate` : `declarations_contradictoires`, noms connus).
 - **Limite** : le registre des alliances n’est pas publié (R5) : le brouillon ne montre pas les alliances en cours.
 - **Maquette** : aucune. Selon la consigne du propriétaire du projet, l’interface reste fonctionnelle et sobre, dans
@@ -523,7 +523,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   (trésor, posture, déclaration, cadeau) n'est pas ajouté une seconde fois : l'écran dit qu'il est déjà dans la liste. Les ordres avec
   quantité s'additionnent toujours. « Émigrer » (E x N) devient « Émigrer des non-convertis » et E x P « Émigrer des populations,
   converties ou non ».
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D411 — Ordres préparés mais pas envoyés (acceptée le 25 décembre 2026)
 
@@ -531,4 +531,4 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 - **Avant la clôture** : la carte prévient dès qu'un ordre est au brouillon sans envoi, ou que le brouillon a changé depuis l'envoi.
 - **Après** : le compte rendu dit qu'aucun ordre n'avait été envoyé et liste les ordres restés au brouillon. L'envoi reste volontaire : un
   brouillon ne part jamais seul.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.

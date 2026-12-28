@@ -794,7 +794,7 @@ plutôt qu’à la Foi (identique ici, la Foi étant le propriétaire de la flot
 
 R02 § V.3 p. 24 : « C x P » et « D x P » chargent ou déchargent « en conservant le rapport avec lequel ils sont
 présents ». Même règle que « E x P » (NBL-D53), sans tirage : la part convertie est `x × C / (N + C)` arrondie au
-plus proche, la demi-unité aux non-convertis (`_half_down`).
+plus proche, la demi-unité aux non-convertis (`half_down`).
 
 - **« C x P »** : N = non-convertis libres du monde (population moins tous les convertis présents, toutes Foi),
   C = convertis de la Foi du chargeur s’il est Missionnaire, 0 sinon : « C x P » ne prend jamais les convertis
@@ -839,7 +839,7 @@ l’Empereur et l’Antiquaire perdent un point par population « (convertie ou 
 
 - **Partage** : le nombre de populations perdues reste celui de C2 (NBL-D115, place des vaisseaux restants,
   populations après les MP). Il se répartit entre non-convertis et convertis au rapport de la cargaison, au
-  prorata de NBL-D53, demi-unité aux non-convertis (`_split_cargo_loss`) : une flotte ne choisit pas.
+  prorata de NBL-D53, demi-unité aux non-convertis (`split_cargo_loss`) : une flotte ne choisit pas.
 - **Martyrs** : chaque converti tué par un autre joueur rapporte 2 points à sa Foi (le propriétaire de la flotte),
   motif `martyrs`, publié seulement s’il n’est pas nul ; aucun si le tireur est la cible du Jihad de cette Foi.
   Trace interne `martyrs_en_cargaison` (flotte, Foi, tireur, nombre), non publiée.
@@ -859,7 +859,7 @@ l’Empereur et l’Antiquaire perdent un point par population « (convertie ou 
   du lot à la flotte tireuse comptés comme des VC. Refus `tir_destruction_complete_hors_tranche` (code du lot R2),
   ou `tir_en_jihad_destruction_complete_hors_tranche` avec le +4 contre la cible du Jihad. Ce n’est pas une
   information cachée : la cargaison d’autrui n’est pas publiée (`[?]`), mais son pire cas l’est.
-- **Reprise** : le point de reprise exige, flotte par flotte, (perte N, perte C) = `_split_cargo_loss` sur la
+- **Reprise** : le point de reprise exige, flotte par flotte, (perte N, perte C) = `split_cargo_loss` sur la
   cargaison à l’ouverture du poids 14 (ouverture − déchargés + chargés), des martyrs au plus égaux aux convertis
   perdus et de la Foi de la flotte, et un motif `martyrs` égal à 2 × les martyrs de chaque joueur.
 
@@ -880,10 +880,10 @@ populations (contraire à « par vaisseau, population ou par industrie »).
 Nouveau profil `missionnaire-tirs/1` sur `missionnaire-cargaison/1` (C5), prédicat chaîné
 `missionary_world_fire_supported` (appelé par `missionary_population_cargo_supported`) et prédicat de mécanique
 `world_fire_martyrs_supported` ; `world_fire_supported` devient vrai dans ce profil, qui raccorde « F_f * P » et
-« F_f * I » du lot R9 avec le même plan (`_world_fire_turn.py`), les mêmes gardes et les mêmes refus motivés
+« F_f * I » du lot R9 avec le même plan (`regles/world_fire_turn.py`), les mêmes gardes et les mêmes refus motivés
 (NBL-D145 à NBL-D152). R02 § VII.1.1 p. 36 tire « sans distinction de convertis et de non-convertis » et § VI.4.2
 p. 30 réserve le tir sélectif aux VP : la perte de populations d’un monde qui porte des convertis d’une seule Foi au
-poids 14 se partage au prorata N / C avec l’arrondi de NBL-D53 (`_split_cargo_loss`, demi-unité aux non-convertis),
+poids 14 se partage au prorata N / C avec l’arrondi de NBL-D53 (`split_cargo_loss`, demi-unité aux non-convertis),
 comme une cargaison (NBL-D134). Plusieurs tireurs : D11 pour la perte commune, puis non-convertis et convertis
 partagés séparément au prorata de la puissance exacte (NBL-D60). Les paramètres nouveaux (`converted` de
 `plan_world_fire`, `faiths` et `jihads` de `world_fire_events`, champ `converts_lost` à zéro par défaut) sont
@@ -938,7 +938,7 @@ le poids 14 (§ VIII.1 p. 47).
   points ; un tiers sans lien avec la cible subirait le bonus du Jihad).
 - **Politique de version** : aucune ; comportement de `main` inchangé.
 - **Point de reprise** : inchangé (la puissance des tirs n’est pas recalculée, niveau existant).
-- **Lien** : `tests/test_lot_q.py` (`JihadThirdPartyTests`), `tests/test_missionnaire_jihad.py`
+- **Lien** : `tests/regles/test_lot_q.py` (`JihadThirdPartyTests`), `tests/regles/test_missionnaire_jihad.py`
   (`test_no_bonus_on_a_corrupted_world_of_another_owner`, `test_third_party_fleet_on_a_corrupted_world`).
 
 ## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (acceptée le 23 décembre 2026)
@@ -951,47 +951,47 @@ le poids 14 (§ VIII.1 p. 47).
   `convertis_sur_monde_robotise_hors_tranche` disparaissent. Un instantané qui réunit robots et convertis sur un même monde
   est invalide (`convertis_sur_monde_robotise`).
 - **Reprise** : la conversion est rejouée avec les mondes robotisés du résultat.
-- **Tests** : `tests/test_partie_complete_foi_robots.py`.
+- **Tests** : `tests/regles/test_partie_complete_foi_robots.py`.
 
 ## NBL-D445 — Part des convertis, arrondie vers le bas (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : émigration, chargements.
 - **Décision** (`complet/1`) : quand un ordre vise les populations sans distinguer, la part des convertis est arrondie vers le bas, ordre après ordre.
 - **Remplace** : NBL-D53 dans `complet/1`.
-- **Tests** : `tests/test_regles_code_source.py` (`ProductionTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`).
 
 ## NBL-D455 — Vingt points pour tout monde entièrement converti (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : le Missionnaire les reçoit pour chaque monde qu'il possède et dont toute la population est convertie, quelle que soit sa Foi.
 - **Remplace** : NBL-D47 sur ce point.
-- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ScoreTests`).
 
 ## NBL-D456 — Convertis tués, bombe sur un monde corrompu (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : des convertis tués par le tir des VP d'un monde sur les convertis sont des populations de leur Missionnaire, non du monde. La bombe d'un Missionnaire sur un monde corrompu par la cible de son Jihad ne coûte rien.
 - **Remplace** : NBL-D274 sur ce point.
-- **Tests** : `tests/partie_complete_mesure.py` (oracle des points).
+- **Tests** : `tests/aides/partie_complete_mesure.py` (oracle des points).
 
 ## NBL-D457 — Industries détruites par le Missionnaire (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : elles ne lui rapportent et ne lui coûtent rien.
-- **Tests** : `tests/test_partie_complete_bareme.py`.
+- **Tests** : `tests/regles/test_partie_complete_bareme.py`.
 
 ## NBL-D462 — Jihad : les vaisseaux d'une flotte (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : ils ne comptent pour le Jihad que si la flotte appartient à sa cible, quel que soit le monde.
-- **Tests** : `tests/test_partie_complete_bareme.py`.
+- **Tests** : `tests/regles/test_partie_complete_bareme.py`.
 
 ## NBL-D473 — Conflit entre plusieurs Foi : les plus faibles d'abord écartées (acceptée le 26 décembre 2026)
 
 - **Code d'origine** (`ResolConflitsConversion`) : une Foi qui n'a pas plus du tiers de la première, ou pas plus de la moitié de la moyenne, est écartée ; la moyenne se recalcule entre celles qui restent, et
   ainsi de suite. Le tirage se fait ensuite entre les dernières, selon la formule des règles.
 - **Règle** (`complet/1`, `cruel/1`) : la même. Rien ne change entre deux Foi ; à trois ou plus, une Foi faible ne fausse plus la moyenne. Exemple : 10, 3 et 3 donnent la victoire à la première, sans tirage.
-- **Tests** : `tests/test_regles_code_source.py` (`FaithTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FaithTests`).
 
 ## NBL-D474 — Des convertis de Foi différentes se départagent dès leur arrivée (acceptée le 26 décembre 2026)
 
@@ -1000,4 +1000,4 @@ le poids 14 (§ VIII.1 p. 47).
 - **Avec des robots** : si les humains l'emportent, les Foi se départagent avant de compter les morts, et seule la gagnante a des martyrs. Si les robots l'emportent, il n'y a pas de tirage : chaque Foi a les siens
   (NBL-D334).
 - **Pas repris** : un monde neutre dont les convertis arrivés égalent par hasard la population d'avant leur arrivée passe aussitôt à leur Foi dans l'original. C'est jugé comme un défaut du programme.
-- **Tests** : `tests/test_regles_code_source.py` (`FaithTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FaithTests`).

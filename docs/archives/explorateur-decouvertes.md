@@ -19,7 +19,7 @@ Le barème individuel est 40 moins 10 par unité déjà comptée.
 La [note publique des règles de septembre 1999](https://nebula.ludimail.net/regles/new_regles.html)
 précise le plancher de zéro et explique que le compteur intègre
 les premières observations gratuites et les mises en valeur.
-La [recette](../../tests/test_exploration_discovery.py) fixe le
+La [recette](../../tests/regles/test_exploration_discovery.py) fixe le
 barème, les distinctions de présence, les répétitions et les
 faits nécessaires au calcul.
 
@@ -37,7 +37,7 @@ le même barème à tous les joueurs qui découvrent le même monde
 par présence ce tour. À compteur zéro, deux observateurs marquent
 40 points chacun et le résultat ajoute deux observations.
 
-La [recette](../../tests/test_exploration_simultanee.py) couvre aussi
+La [recette](../../tests/regles/test_exploration_simultanee.py) couvre aussi
 les compteurs différents d’un monde à l’autre, le plancher zéro
 et l’invariance à l’ordre des joueurs. Le calcul renvoie les
 points et les incréments séparément, sans ouvrir un profil,
@@ -62,7 +62,7 @@ Le résultat ordonne les joueurs et les compteurs par identifiant
 pour le rejeu. Il ne modifie ni les entrées ni une archive. Il ne
 sélectionne pas les mentions, ne publie aucune information et
 n’active ni tour zéro, ni MEVA, ni potentiel de départ, ni nouveau
-profil jouable. Voir les [tests du bilan](../../tests/test_exploration_turn.py).
+profil jouable. Voir les [tests du bilan](../../tests/regles/test_exploration_turn.py).
 
 ## T09w — Prendre les présences dans l’état final commun
 
@@ -84,7 +84,7 @@ le bilan T09v et son D30. Il ne traite ni le PE, ni la MEVA,
 ni le tour zéro, ne produit aucun rapport public et n’active
 pas de profil jouable.
 
-La [recette](../../tests/test_exploration_turn.py) vérifie 40 points
+La [recette](../../tests/regles/test_exploration_turn.py) vérifie 40 points
 d’observation pour deux Explorateurs présents au même monde à
 compteur zéro, sans attribuer les présences d’un tiers et sans
 effet de l’ordre des entrées.
@@ -107,7 +107,7 @@ classe, et un monde caché modifié ne change pas les mentions.
 Le choix des mentions qui rapportent 20 points n’est pas tranché :
 un voisin signalé par son seul numéro vaut-il une localisation ? Ce
 lot ne compte aucun point et fonctionne sous les deux lectures. La
-[recette](../../tests/test_report_mentions.py) vérifie, sur huit
+[recette](../../tests/regles/test_report_mentions.py) vérifie, sur huit
 scénarios réels, que les entrées du rapport sont exactement les
 souvenirs précédents plus ces mentions.
 
@@ -132,7 +132,7 @@ et le tour suivant doit reprendre celui du résultat à l’identique,
 sinon l’ouverture est refusée. Le point de reprise SQLite le
 conserve.
 
-Exemple de la [recette](../../tests/test_explorer_discovery_turn.py).
+Exemple de la [recette](../../tests/regles/test_explorer_discovery_turn.py).
 A part de son départ et arrive sur W1, inconnu, qui a pour voisins
 W2 et le trou noir H. A marque 40 points de localisation (W2 et H)
 et 40 points d’observation. C arrive sur le départ de B, qu’il avait
@@ -167,7 +167,7 @@ Au tour 1, un Explorateur resté sur son départ ne marque rien et
 chaque départ reçoit son premier crédit de 100 PE. Celui qui gagne
 un voisin marque 40 points d’observation, plus 20 par voisin de ce
 monde absent de son rapport du tour zéro. La
-[recette](../../tests/test_explorer_turn_zero.py) part d’une galaxie
+[recette](../../tests/creation/test_explorer_turn_zero.py) part d’une galaxie
 générée et d’un dossier figé à trois joueurs.
 
 ## T09z-c — Profil `explorateur-meva/1` : ordre MEVA et effet population
@@ -209,7 +209,7 @@ Ce profil reprend `explorateur-decouvertes/1` et ajoute l’ordre
   reprise le conserve et le contrôle, et le registre d’un ancien profil
   se relit sans changement.
 
-Exemple de la [recette](../../tests/test_explorer_meva_turn.py). A
+Exemple de la [recette](../../tests/regles/test_explorer_meva_turn.py). A
 sacrifie 2 VC P sur W1, à 10 populations pour un maximum de 10 et
 E = 0. Il perd 2 VC et marque 40 points. W1 passe à un maximum de 20
 et à 15 % de croissance : 1 population de plus, et une seconde avec
@@ -271,7 +271,7 @@ le profil `explorateur-meva/1`.
   le marque comme effet conditionnel au poids 12, sans réserver de
   place.
 
-Exemple de la [recette](../../tests/test_explorer_meva_screens.py). W1
+Exemple de la [recette](../../tests/ecrans/test_explorer_meva_screens.py). W1
 est publié avec E = 6/8. A, Explorateur, prépare 3 VC de FA en
 Population. Le formulaire et le brouillon annoncent 2 places et
 l’avertissement D35. B, Empereur, ne voit que l’indicateur. Après
@@ -353,7 +353,7 @@ sans compteur), [D08, D09, D35, D37, D41 à D44](../decisions/README.md).
   ce plafond ferait échouer à la résolution. Les points restent ceux de
   T09z-c (motif « Mises en valeur »).
 
-Exemples de la [recette](../../tests/test_explorer_meva_mines_turn.py) :
+Exemples de la [recette](../../tests/regles/test_explorer_meva_mines_turn.py) :
 
 - D37 : M1, possédé depuis 5 tours, de capacité 2, reçoit 1 VC CM. La
   MEVA porte son compteur à 8, la mise au point à 9 : la capacité passe

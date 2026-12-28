@@ -239,7 +239,7 @@ clavier sont vérifiés dans Chromium, sans prétendre couvrir tous les
 navigateurs ni remplacer la lecture visuelle de la recette manuelle.
 Le scénario v6 vérifie le choix de la classe marchand et ouvre le
 formulaire de nommage. Il ne simule pas de traversée de trou noir. Le
-[test WSGI de la traversée](../../tests/test_black_hole_traversal.py)
+[test WSGI de la traversée](../../tests/regles/test_black_hole_traversal.py)
 vérifie cette règle séparément.
 
 Pour exécuter le même test depuis la racine sur une machine où les écoutes

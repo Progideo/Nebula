@@ -45,5 +45,19 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(controle.circular_modules(controle.imports(trees, source)), ["jeu.a", "jeu.b"])
 
 
+class SensDesImportsTests(unittest.TestCase):
+    def test_les_regles_n_importent_pas_les_ecrans(self):
+        graph = {"nebula.regles.duel": {"nebula.ecrans.web"}, "nebula.ecrans.web": {"nebula.regles.duel"}}
+        self.assertEqual(controle.upward_imports(graph), ["nebula.regles.duel vers nebula.ecrans.web"])
+
+    def test_chaque_dossier_a_sa_place_dans_l_ordre(self):
+        folders = {path.name for path in (controle.ROOT / "src/nebula").iterdir() if any(path.glob("*.py"))}
+        self.assertEqual(folders, set(controle.FOLDERS))
+
+    def test_la_commande_peut_tout_importer_mais_personne_ne_l_importe(self):
+        graph = {"nebula.service": {"nebula.site.site"}, "nebula.site.site": {"nebula.service"}}
+        self.assertEqual(controle.upward_imports(graph), ["nebula.site.site vers nebula.service"])
+
+
 if __name__ == "__main__":
     unittest.main()

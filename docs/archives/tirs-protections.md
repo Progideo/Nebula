@@ -12,7 +12,7 @@ La répartition d’une perte partielle sur une défense mixte reste hors du pro
 
 Le serveur n’autorise la préparation que sur les protections figurant dans le renseignement courant de la flotte. Si le rapport montre un mélange, l’aperçu signale simplement la limite de la tranche. Il ne révèle ni CDef, ni perte probable, ni succès. Un tir concentré, une traversée multi-sauts d’un monde visé, une protection absente au poids 14 ou un état hors tranche refuse le lot concerné. Les règles existantes du blocus, de la fuite, de la capture et de la publication continuent de s’appliquer.
 
-Les [oracles M10a](../../tests/test_protection_fire_turn.py) couvrent les deux protections, les refus et la simultanéité, l’invariance de l’aperçu face à une défense cachée, les rapports avant et après publication et le dossier de rejeu après réouverture SQLite. Aucun nouveau formulaire, aucun nouveau barème de score et aucun changement de format des anciens profils.
+Les [oracles M10a](../../tests/regles/test_protection_fire_turn.py) couvrent les deux protections, les refus et la simultanéité, l’invariance de l’aperçu face à une défense cachée, les rapports avant et après publication et le dossier de rejeu après réouverture SQLite. Aucun nouveau formulaire, aucun nouveau barème de score et aucun changement de format des anciens profils.
 
 ## M11 · Défense mixte avec pertes partielles
 

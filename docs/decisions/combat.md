@@ -226,7 +226,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 
 ## NBL-D198 — Lot H : attaque de robots d’une flotte vidée par les tirs, sans effet (acceptée le 17 décembre 2026)
 
-- **Périmètre** : résolution du poids 14 (`coloniser._resolve_robot_attacks`), tous les profils dotés de l’attaque de
+- **Périmètre** : résolution du poids 14 (`resolution._resolve_robot_attacks`), tous les profils dotés de l’attaque de
   robots (`robotron_attack_supported` : `robotron-attaque/1` et ses successeurs, jusqu’à `robotron-tirs/1`, ainsi
   que `cargaison-populations/1` à `/3`).
 - **Règle** : une attaque de robots (« F_f T x R ») dont la flotte n’a plus aucun vaisseau après les tirs du même
@@ -252,7 +252,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Hors règle (inchangé)** : une flotte vidée de ses VT par le feu après avoir transformé tous ses VC lance ses
   robots et lève toujours `attaque_robots_flotte_videe_hors_tranche` (non mesuré dans le lot) ; la sœur de
   `_check_orders` (attaque qui vide sa propre flotte) reste refusée au dépôt et levée à la résolution.
-- **Lien** : `tests/test_tours_combines.py` (`EmptiedAttackTests`), `tests/tours_combines_mesure.py`.
+- **Lien** : `tests/regles/test_tours_combines.py` (`EmptiedAttackTests`), `tests/tours_combines_mesure.py`.
 
 ## NBL-D199 — Lot H : tir sur les protections et tir sur le monde au même tour, protections d’abord (acceptée le 17 décembre 2026)
 
@@ -277,15 +277,15 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Lecture écartée** : deux tirs lus sur le même état d’avant les tirs, les VP comptés une fois au plus par les deux
   (somme plafonnée, part de chaque tireur au prorata) : elle gaspille la perte du tir sur le monde sur des VP déjà
   détruits, ce que la phase 1 de § VIII.1 exclut, et demande un partage que la règle ne donne pas.
-- **Lien** : `tests/test_tours_combines.py` (`WorldAndProtectionFireTests`), `tests/test_robotron_tirs.py`
+- **Lien** : `tests/regles/test_tours_combines.py` (`WorldAndProtectionFireTests`), `tests/regles/test_robotron_tirs.py`
   (`OutsideSliceTests.test_protection_fire_on_the_same_world`).
 
 ## NBL-D206 — Lot K : trajet par un monde où arrive, ou que traverse aussi, la flotte d’un autre joueur (acceptée le 18 décembre 2026)
 
-- **Périmètre** : résolution du poids 14 (`_route_turn.transit_outside_slice`, paramètre facultatif `crossings`,
-  appelé par `coloniser.resolve_turn`) dans les profils de la garde NBL-D70 (`robotron_combat_supported` :
+- **Périmètre** : résolution du poids 14 (`route_turn.transit_outside_slice`, paramètre facultatif `crossings`,
+  appelé par `resolution.resolve_turn`) dans les profils de la garde NBL-D70 (`robotron_combat_supported` :
   `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3`), sans embuscade. Le dépôt (`knowledge`,
-  NBL-D156 ; `_combat_guard`, NBL-D70) n’est pas touché.
+  NBL-D156 ; `deposit_guard`, NBL-D70) n’est pas touché.
 - **Règle** : sur un monde traversé par un trajet (« F_f MM m n … o », ni le départ ni l’arrivée), le mouvement d’une
   flotte d’un autre joueur — arrivée d’un saut (« F_f M_m »), d’un trajet ou d’une sortie de trou noir, ou traversée
   par un autre trajet — n’est pas une interaction : chaque trajet se résout comme s’il était seul (sauts
@@ -327,7 +327,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   (faux par défaut : comportement de `main`), hors des profils de la garde rien ne change (`trajet-ordinaire/1`,
   profils à embuscade, Missionnaire : limite). Évènements existants : format publié identique.
 - **Point de reprise** : NBL-D207.
-- **Lien** : `tests/test_trajets_croises.py` (`CrossedRouteTests`).
+- **Lien** : `tests/regles/test_trajets_croises.py` (`CrossedRouteTests`).
 
 ## NBL-D208 — Lot L : trajets croisés dans les profils lançables (acceptée le 18 décembre 2026)
 
@@ -369,7 +369,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   ils lèvent comme avant. Exclus aussi : les Explorateurs (découvertes d’un monde atteint par deux joueurs au même
   tour) et les maillons non lançables sans embuscade (`blocage-industriel/1`, `fuite-directe/1`,
   `flottes-videes/1`, `pilote-ordinaire/2`…).
-- **Matrice** (`tests/test_trajets_lancables.py`, `test_matrix`) : changent les 12 profils de `parite_fuzz.py`, les 4
+- **Matrice** (`tests/regles/test_trajets_lancables.py`, `test_matrix`) : changent les 12 profils de `parite_fuzz.py`, les 4
   de `--pirates`, `robotron-destructions/1` et tous les profils à embuscade ; déjà couverts par K et inchangés : `robotron-combat/1` et
   successeurs, `cargaison-populations/1` à `/3` ; inchangés : chaîne du Missionnaire, Explorateurs, maillons non
   lançables sans embuscade.
@@ -382,8 +382,8 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   ordre exclusif (≈ 40 des levées restantes) : le point de reprise devrait recalculer la posture et l’exclusivité de
   chaque flotte du monde traversé depuis les cadres, que rien ne contrôle aujourd’hui ; laissé en limite.
 - **Point de reprise** : NBL-D209.
-- **Lien** : `tests/test_trajets_lancables.py`, `tests/test_ambush_turn.py`, `tests/test_route_turn.py`,
-  `tests/test_black_hole_traversal.py`.
+- **Lien** : `tests/regles/test_trajets_lancables.py`, `tests/regles/test_ambush_turn.py`, `tests/regles/test_route_turn.py`,
+  `tests/regles/test_black_hole_traversal.py`.
 
 ## NBL-D210 — Lot L : protections construites au même tour sur un monde traversé, lecture de R02 (acceptée le 18 décembre 2026)
 
@@ -412,20 +412,20 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   ne fait pas d’embuscade. » § VII.3.1 p. 42 : « Vos vaisseaux ne lui feront plus d’embuscade. Il pourra donc se
   déplacer librement chez vous. » § VIII p. 45 : déplacements simultanés au poids 14. Un trajet traverse donc sans
   interaction une flotte en paix ou d’un joueur qui a déclaré le traversant allié.
-- **Règle** (`_ambush_turn.plan_fleet_ambushes`, contrôle final des trajets croisés de L, prédicat `_tolerated`) :
+- **Règle** (`ambush_turn.plan_fleet_ambushes`, contrôle final des trajets croisés de L, prédicat `_tolerated`) :
   dans les profils à embuscade de `crossed_routes_supported`, une flotte d’un autre camp qui reste sur un monde
   traversé d’un trajet croisé ne fait plus lever si elle est en paix (posture de l’état au poids 14) ou si son
   propriétaire a déclaré allié le joueur du trajet (alliances de NBL-D173). Le trajet se résout comme seul.
 - **Périmètre** : profils à embuscade seulement ; les profils sans embuscade (`transit_outside_slice`) ne comptaient
   aucune levée de ce type (leurs restes sont des protections) et ne changent pas. Missionnaire et Explorateurs restent
   exclus (`crossed_routes_supported` inchangé).
-- **Point de reprise** (`_checkpoint._valid_crossed_routes`) : la flotte restée n’est admise que si elle est en paix au
+- **Point de reprise** (`checkpoint`) : la flotte restée n’est admise que si elle est en paix au
   cadre qui précède « 14 », ou si `(propriétaire, joueur du trajet)` figure dans les alliances publiées du résultat
   (contrôlées par `_valid_result_alliances`). Toute autre flotte restée, non vidée, sans ordre de mouvement, fait
   refuser (sauf l’auteure d’une embuscade, NBL-D213).
 - **Politique de version (NBL-D55)** : correction sur place ; la règle ne joue que là où le tour levait. Aucun
   paramètre nouveau ; format publié, rejeu et restauration inchangés.
-- **Lien** : `tests/test_flottes_presentes.py`, `tests/test_trajets_lancables.py`.
+- **Lien** : `tests/regles/test_flottes_presentes.py`, `tests/regles/test_trajets_lancables.py`.
 
 ## NBL-D212 — Lot M : flotte en guerre avec un ordre exclusif restée sur le monde croisé (acceptée le 18 décembre 2026)
 
@@ -438,8 +438,8 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   condition du moteur : une auteure d’embuscade dont un ordre exclusif du lot gelé n’a pas l’issue
   `budget_du_poids_1_insuffisant` (`HIDDEN_BUDGET_REFUSAL`, recalculée par `_valid_result_budget`) est refusée
   (revue du lot M, lot N). Restes : 3 sans pirates, 1 en `--pirates`.
-- **Lien** : `tests/test_trajets_lancables.py` (`flotte_immobile_en_guerre_ordre_exclusif`),
-  `tests/test_flottes_presentes.py` (`test_author_with_exclusive_order_left_in_batch_is_refused`).
+- **Lien** : `tests/regles/test_trajets_lancables.py` (`flotte_immobile_en_guerre_ordre_exclusif`),
+  `tests/regles/test_flottes_presentes.py` (`test_author_with_exclusive_order_left_in_batch_is_refused`).
 
 ## NBL-D213 — Lot M : embuscade ordinaire sur un trajet croisé, point de reprise, outil et mesures (acceptée le 18 décembre 2026)
 
@@ -458,7 +458,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   `flotte_vide` non appliquée et flotte sur le monde de l’embuscade) ; aucun mouvement croisant pris en embuscade. Les
   montants de l’embuscade ne sont pas recalculés ici, comme pour toute embuscade (niveau de contrôle existant) ; le
   calcul nouveau de M, l’absence d’interaction avec le croisement, l’est.
-- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_flottes_presentes.py`) : flotte en paix
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/regles/test_flottes_presentes.py`) : flotte en paix
   passée en guerre (NBL-D211) ; auteure changée, embuscade retirée ou déplacée, perte négative, perte de MP avant celle
   de VC, auteure passée en paix, seconde flotte en guerre au monde de l’embuscade, trajet arrêté au monde de
   l’embuscade sans être vidé (NBL-D213) ; avec L : flotte en guerre plantée sur le monde traversé sans embuscade.
@@ -486,13 +486,13 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   plusieurs flottes sont prises en embuscade en même temps, puisque chacune se prendra les dégâts. » § VIII p. 45 :
   déplacements simultanés au poids 14. Chaque flotte traversante subit donc sa propre embuscade, calculée sur elle
   seule ; le croisement de deux mouvements n’est pas une interaction (NBL-D208).
-- **Règle** (`_ambush_turn.plan_fleet_ambushes`, `_crossing_clear`, `_clear`) : dans les profils à embuscade de
+- **Règle** (`ambush_turn.plan_fleet_ambushes`, `_crossing_clear`, `_clear`) : dans les profils à embuscade de
   `crossed_routes_supported`, un mouvement qui croise un trajet croisé peut subir une embuscade ordinaire ; le calcul
   existant (`_plan`, `resolve_ambush_attack` de l’auteure et de la victime seules) s’applique tel quel, sans le trajet
   croisé. Condition, la même que NBL-D213 sur le trajet du mouvement : aucune annulation `Z m` sur ses mondes
   traversés, et aucune flotte immobile d’un autre camp autre que tolérée (en paix, alliée, ou son auteure). Une
   flotte vidée est immobilisée au monde de l’embuscade (NBL-D167). Sinon le tour lève toujours.
-- **Point de reprise** (`_checkpoint._valid_crossed_routes`, `ambush_author`) : un mouvement croisant publié avec une
+- **Point de reprise** (`checkpoint`, `ambush_author`) : un mouvement croisant publié avec une
   `embuscade` doit être un trajet (`ROUTE`) ; son trajet est contrôlé comme celui de NBL-D213 (une seule embuscade,
   sur un monde traversé, une seule flotte d’un autre camp restée en guerre, non alliée, non vidée, d’un joueur, sans
   ordre exclusif resté au lot hors `HIDDEN_BUDGET_REFUSAL` (NBL-D212, lot N), au monde de l’embuscade ; aucune `Z m`
@@ -500,13 +500,13 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   flotte, montants entiers positifs, puis les sauts restants ou `flotte_vide`). Les montants de l’embuscade ne sont pas
   recalculés (niveau existant). L’annulation `Z m` est désormais contrôlée sur tous les mondes traversés du trajet
   croisé, comme dans le moteur (avant : jusqu’au monde où une embuscade le vide).
-- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/test_embuscades_multiples.py`) : sur le mouvement
+- **Contrefaçons refusées** (`point_de_reprise_incoherent`, `tests/regles/test_embuscades_multiples.py`) : sur le mouvement
   croisant pris en embuscade : auteure changée, embuscade retirée, embuscade déplacée, perte négative, auteure passée
   en paix, seconde flotte en guerre au monde de l’embuscade, flotte vidée qui poursuit son trajet.
 - **Politique de version (NBL-D55)** : correction sur place ; la règle ne joue que là où le tour levait (elle retire
   une condition de levée). Aucun paramètre nouveau ; format publié, rejeu et restauration inchangés. Dépôt inchangé
   (NBL-D70 non touché).
-- **Lien** : `tests/test_embuscades_multiples.py`.
+- **Lien** : `tests/regles/test_embuscades_multiples.py`.
 
 ## NBL-D215 — Lot O : embuscade par plusieurs flottes d’un trajet croisé (acceptée le 18 décembre 2026)
 
@@ -536,8 +536,8 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   moins ceux dont l’issue porte `budget_du_poids_1_insuffisant` (NBL-D249).
 - **Contrefaçons refusées** : embuscade ajoutée par la flotte à ordre exclusif ; refus du poids 1 publié à tort pour
   son ordre (elle aurait alors embusqué).
-- **Lien** : `tests/test_lot_q_trajets.py` (`ExclusiveOrderTests`), `tests/test_flottes_presentes.py`,
-  `tests/test_trajets_lancables.py`.
+- **Lien** : `tests/regles/test_lot_q_trajets.py` (`ExclusiveOrderTests`), `tests/regles/test_flottes_presentes.py`,
+  `tests/regles/test_trajets_lancables.py`.
 
 ## NBL-D243 — Lot Q, bloc D (Q21) : embuscade par plusieurs flottes (acceptée le 19 décembre 2026)
 
@@ -562,9 +562,9 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   Cependant, il fera des embuscades avec ses vaisseaux » : une flotte neutre embusque. La levée est maintenue (aucun
   niveau d’ATT du joueur neutre n’est fixé par R02 ni tranché ici) ; l’embuscade neutre reste à faire dans un futur
   profil, avec l’arbitrage de ce niveau.
-- **Code** : `_ambush_turn._plan` (avec `extended`), `_strike`, `AmbushLeg`, `Ambush.legs`, `route_trail` (évènements
+- **Code** : `ambush_turn._plan` (avec `extended`), `_strike`, `AmbushLeg`, `Ambush.legs`, `route_trail` (évènements
   du trajet, partagés par la résolution et le point de reprise).
-- **Contrefaçons refusées** (`tests/test_lot_q_trajets.py`, `ConcentratedAmbushTests`) : toute la perte imputée à une
+- **Contrefaçons refusées** (`tests/regles/test_lot_q_trajets.py`, `ConcentratedAmbushTests`) : toute la perte imputée à une
   seule auteure, part réduite ou augmentée d’une unité, auteure passée en paix, embuscade retirée, auteures de deux
   mondes échangées.
 
@@ -583,7 +583,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Profils** : à embuscade (`plan_fleet_ambushes`, `extended`) ; et, nouveau, les profils sans embuscade de flotte de
   `crossed_routes_supported` (garde NBL-D70 `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3` ;
   chaîne `trajet-ordinaire/1` à `pilote-ordinaire/4`, `robotron-destructions/1`) : `transit_outside_slice`
-  (paramètre facultatif `exclusive`) ne compte plus ces protections et `_ambush_turn.plan_shield_ambushes` les fait
+  (paramètre facultatif `exclusive`) ne compte plus ces protections et `ambush_turn.plan_shield_ambushes` les fait
   embusquer. Une protection d’un Robotron (profils de `robotron_destructions_supported`) lui rapporte 2 points par VC
   ou VT détruit (R02 § VI.5 p. 31, comme NBL-D67 et NBL-D69 ; trace interne `destruction_du_robotron`, d’unité le
   monde).
@@ -649,7 +649,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   concentrés sur un monde vide, chaque tir est `cible_vide`. Tous profils dotés du tir sur protections
   (`plan_protection_shots`, paramètre facultatif `idle`). Un tir sans effet ne rend pas le monde « visé » pour
   `traversee_monde_vise_hors_tranche`.
-- **Point de reprise** (`_checkpoint._valid_protection_fire_idle`, nouveau) : monde du tireur au cadre qui précède
+- **Point de reprise** (`checkpoint`, nouveau) : monde du tireur au cadre qui précède
   « 14 » (et à l’instantané) ; ses VI et VP à ce cadre égaux à ceux que donnent l’instantané et le lot gelé
   (`_protections_before_fourteen`) ; `cible_vide` si et seulement si ils sont nuls ; issue unique, non appliquée,
   au joueur et au poids de l’ordre, sans `tir_protections` ni perte de ce tireur.
@@ -673,7 +673,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Ordre des effets** : un monde vidé par un tir du poids 14 est neutre quand ses protections embusquent ensuite.
 - **Dépôt** : une flotte en guerre peut partir vers un monde inconnu et traverser un monde occupé. Ces refus prudents, sans
   source, retiraient des coups que R02 permet.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`.
 
 ## NBL-D352 — « Z m » vaut pour tous les vaisseaux du monde et pour tout le tour (acceptée le 24 décembre 2026)
 
@@ -683,7 +683,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   de laisser passer tout le monde » ; la désactivation dure le tour).
 - **Décision** (`complet/1`) : l'ordre reste acquis si le monde change ensuite de propriétaire, et il retient aussi les flottes
   des autres joueurs et du neutre. Ces deux cas levaient, et le repli annulait alors le trajet d'un tiers.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`.
 
 ## NBL-D354 — Populations tuées à bord : ni pénalité ni martyr (acceptée le 24 décembre 2026)
 
@@ -693,7 +693,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   pas savoir »).
 - **Décision** (`complet/1`) : aucune classe ne perd de point pour une population tuée à bord d'une flotte, aucun martyr n'est
   compté. Le Robotron garde ses 2 points, le Missionnaire ceux de son Jihad : la FAQ n'écarte que la perte (choix du projet).
-- **Remplace** pour ce profil les points de NBL-D116 et NBL-D134. **Tests** : `tests/test_regles_faq_marchand.py`, `tests/test_partie_complete_bareme.py`.
+- **Remplace** pour ce profil les points de NBL-D116 et NBL-D134. **Tests** : `tests/regles/test_regles_faq_marchand.py`, `tests/regles/test_partie_complete_bareme.py`.
 
 ## NBL-D356 — Embuscade : Jihad et cargaison vivante (acceptée le 24 décembre 2026)
 
@@ -702,7 +702,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Décision** (`complet/1`) : une embuscade se calcule comme un tir. Le bonus du Jihad vaut pour les VC, VI et VP du Missionnaire ;
   les populations et robots à bord défendent, et ce qui ne tient plus est perdu après les MP, au prorata (NBL-D115, NBL-D342).
   Points : NBL-D354. Ce cas rendait un trajet sans effet.
-- **Tests** : `tests/test_regles_faq_marchand.py`.
+- **Tests** : `tests/regles/test_regles_faq_marchand.py`.
 
 ## NBL-D359 — Tirs des VI et des VP sur une flotte (acceptée le 24 décembre 2026)
 
@@ -713,7 +713,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   de tir, même conditionnel ou sans effet, n'embusque pas ce tour ; l'ordre d'un joueur qui a perdu le monde avant les tirs
   n'engage pas les protections du nouveau propriétaire. Un groupe vide ne tire pas (`flotte_vide`) et n'agresse
   personne.
-- **Remplace** pour ce profil la limite de NBL-D178 et de NBL-D244. **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Remplace** pour ce profil la limite de NBL-D178 et de NBL-D244. **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D360 — Tirs conditionnels d'une flotte sur un monde (acceptée le 24 décembre 2026)
 
@@ -721,7 +721,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Décision** (`complet/1`) : le tir part si le propriétaire du monde agresse directement, ce tour, l'auteur ou un joueur que
   l'auteur a déclaré allié : tir direct, attaque de robots ou bombe. Il a alors les effets du tir direct correspondant, sans
   compter comme une agression : un tir conditionnel n'en déclenche pas un autre (A7). Sinon, `condition_non_remplie`.
-- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D361 — Tirs des VP sur leur propre population (acceptée le 24 décembre 2026)
 
@@ -734,7 +734,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   un allié. Un monde vidé devient neutre. L'ordre est refusé sur un monde robotisé.
 - **Écart voulu** : `VP M_m ? N` n'est pas proposé, car les non-convertis n'appartiennent à aucun autre joueur et le tir ne
   partirait jamais.
-- **Remplace** pour ce profil la limite de NBL-D61. **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Remplace** pour ce profil la limite de NBL-D61. **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D362 — `Z` général (acceptée le 24 décembre 2026)
 
@@ -743,7 +743,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Sources** : R02 § VII.1.5 p. 40 ; annexe p. 49 (`Z`, `Z M_m`).
 - **Décision** (`complet/1`) : `Z` vaut `Z M_m` sur tous les mondes de l'auteur au poids 1. De plus, ses flottes n'embusquent nulle
   part ce tour. C'est un ordre général, sans monde.
-- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D365 — Traces des flottes observées (acceptée le 24 décembre 2026)
 
@@ -751,7 +751,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Décision** (`complet/1`) : le rapport cite, pour les mondes qu'il décrit, les flottes des autres joueurs qui en sont parties,
   l'ont traversé ou y sont arrivées, avec la provenance et la destination immédiates. L'origine d'une flotte sortie d'un trou noir
   reste inconnue. Une trace ne crée pas de rencontre.
-- **Tests** : `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D366 — Trajet qui repasse à son départ ou à son arrivée (acceptée le 24 décembre 2026)
 
@@ -762,7 +762,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Décision** (`complet/1`) : aucune embuscade sur le monde de départ ni sur celui d'arrivée, même si le trajet y repasse. Les
   flottes qui se croisent sont en mouvement et ne s'embusquent pas ; plus aucun trajet croisé n'est refusé.
 - **Remplace** pour ce profil `embuscade_revisite_extremite_hors_tranche` et `interaction_en_trajet_hors_tranche`.
-- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+- **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`.
 
 ## NBL-D367 — Trou noir sur un trajet, et cargaison vivante (acceptée le 24 décembre 2026)
 
@@ -773,7 +773,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   dans le formulaire. Ce qui ne tient plus à bord est perdu : les MP d'abord, puis les populations et les robots au prorata. Ces
   morts ne donnent ni points ni martyrs, faute d'auteur.
 - **Remplace** pour ce profil `traversee_trou_noir_hors_tranche` et le refus de NBL-D306.
-- **Tests** : `tests/test_regles_trous_noirs_cargaisons.py`.
+- **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`.
 
 ## NBL-D383 — Tirs de plusieurs flottes sur une même cible (acceptée le 24 décembre 2026)
 
@@ -785,7 +785,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   sur une flotte, un monde et ses protections. En embuscade aussi, où les VI et les VP d'un monde font chacun un tir : la règle y rapproche
   les résultats de l'original, sans preuve aussi directe.
 - **Amende** NBL-D11, NBL-D168 et NBL-D243. Le partage des points entre tireurs reste celui de NBL-D60.
-- **Tests** des décisions D383 à D395 : `tests/test_regles_moteur_original.py`.
+- **Tests** des décisions D383 à D395 : `tests/regles/test_regles_moteur_original.py`.
 
 ## NBL-D416 — Embuscade d'une flotte et d'un monde de même numéro (acceptée le 25 décembre 2026)
 
@@ -800,44 +800,44 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   donc encore « arme inconnue » dans ce cas (NBL-D409), et l'oracle des mesures ne sait pas départager. Typer les numéros des
   évènements reste à faire.
 - **Parties en cours** : la reprise ne recalcule aucun tour (NBL-D340) ; un tour déjà joué garde son résultat.
-- **Tests** : `tests/test_partie_complete_bareme.py` (`test_ambush_by_fleet_and_world_of_same_number`).
+- **Tests** : `tests/regles/test_partie_complete_bareme.py` (`test_ambush_by_fleet_and_world_of_same_number`).
 
 ## NBL-D437 — « Z » ne retient que les vaisseaux de son auteur (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : embuscades.
 - **Décision** (`complet/1`) : « Z m » retient les seules flottes de son auteur sur ce monde, qui peut être tout monde connu. « Z » sans monde retient toutes les siennes. Les autres joueurs et les protections embusquent toujours.
 - **Remplace** : NBL-D352, et la portée de « Z » de NBL-D362.
-- **Tests** : `tests/test_regles_neutre_mines_robots.py`, `tests/test_regles_tactique_espionnage.py`.
+- **Tests** : `tests/regles/test_regles_neutre_mines_robots.py`, `tests/regles/test_regles_tactique_espionnage.py`.
 
 ## NBL-D438 — Des tirs sur une même cible se suivent (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : combats.
 - **Décision** (`complet/1`) : les flottes tirent dans l'ordre de leurs numéros. Chacune détruit ce qu'elle aurait détruit seule, tant qu'il en reste, et en reçoit seule les points.
 - **Remplace** : dans `complet/1`, le partage de NBL-D60.
-- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FireTests`).
 
 ## NBL-D439 — Le tir conditionnel répond sur le même monde (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : combats.
 - **Décision** (`complet/1`) : une agression ne déclenche que les tirs conditionnels placés sur le monde où elle a lieu.
-- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FireTests`).
 
 ## NBL-D440 — Tirer sur son propre monde (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : combats.
 - **Décision** (`complet/1`) : l'ordre est permis. Les VP ou les VI du monde sont touchés d'abord. Pour un tir sur les populations ou les industries, la technologie de défense du propriétaire ne protège rien ; pour un tir sur les seuls VI ou VP, elle compte, comme dans l'original.
-- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FireTests`).
 
 ## NBL-D458 — VI et VP perdent moitié moitié (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : combats.
 - **Décision** (`complet/1`) : la moitié des pertes va aux VI, l'autre aux VP, l'unité impaire aux VP. Ce qu'un type ne peut pas perdre passe à l'autre.
 - **Remplace** : NBL-D12 et la réponse R-J04 de la FAQ.
-- **Tests** : `tests/test_regles_code_source.py` (`FireTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`FireTests`).
 
 ## NBL-D463 — Une flotte offerte n'embusque pas (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : embuscades.
 - **Décision** (`complet/1`) : le tour où elle est offerte, elle n'embusque personne.
 - **Remplace** : NBL-D355 sur ce point.
-- **Tests** : `tests/test_regles_faq_marchand.py`.
+- **Tests** : `tests/regles/test_regles_faq_marchand.py`.

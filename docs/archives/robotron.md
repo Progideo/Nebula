@@ -151,7 +151,7 @@ avant et après le lot.
 - **Pilote** : `provision_pilot` amorce le profil avec des Robotrons ; le profil
   de base le refuse (`classe_hors_tranche`).
 
-La [recette](../../tests/test_robotron_destructions.py) couvre la matrice des
+La [recette](../../tests/regles/test_robotron_destructions.py) couvre la matrice des
 profils, le refus de la classe ailleurs et des autres classes ici, l’attaque de
 robots et la bombe refusées au dépôt et à la résolution, les maxima ATT/DEF, le
 tir direct, le tir conditionnel déclenché ou non, les VT détruits et la cargaison

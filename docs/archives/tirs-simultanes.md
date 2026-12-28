@@ -22,7 +22,7 @@ Dans le cycle testé, A, B et C débutent avec respectivement 10, 12 et 14 VC. L
 
 Une cible qui se déplace, une flotte impliquée vide ou une flotte entièrement détruite restent hors tranche. La résolution ne décide donc ni du statut d'une enveloppe vidée ni d'une capture. Les protections planétaires, alliances et scores supplémentaires sont inchangés. Aucun ordre de tir nouveau n'est ouvert dans l'éditeur web. L'aperçu ne révèle ni pertes ni déclenchements, et le rapport publié garde la visibilité ALI et les comptes rendus propres de chaque joueur. Aucun format d'instantané ou de rapport n'est changé.
 
-Les [oracles M08b](../../tests/test_combat_chains_turn.py) couvrent les chaînes, les cycles, les conditionnels, les refus, la non-régression de l'ancien profil, les rapports séparés et le rejeu après disparition de la base SQLite.
+Les [oracles M08b](../../tests/regles/test_combat_chains_turn.py) couvrent les chaînes, les cycles, les conditionnels, les refus, la non-régression de l'ancien profil, les rapports séparés et le rejeu après disparition de la base SQLite.
 
 ## M08c — Préparer un tir dans le brouillon par monde
 
@@ -45,7 +45,7 @@ Dans l’exemple Miria–Gaskor, les 18 VC de Miria touchent 13 fois. Le coeffic
 | Destruction totale | La tranche refuse le lot. Elle ne détermine ni le devenir de l’enveloppe interceptée ni le statut qui en résulterait. |
 | Visibilité | Aucun changement de l’aperçu, des formulaires ou du format des rapports. Un mouvement adverse non publié n’est pas une information d’aperçu. Les archives et profils précédents ne changent pas. |
 
-Les [oracles M08d](../../tests/test_flee_turn.py) comparent le duel d’origine, les coefficients exacts avant et après division, la capacité restante en cas de cargaison plus forte, les cas exclus et une capture déjà attestée à l’arrivée. Le dossier d’arbitrage se rejoue sans base SQLite après la publication.
+Les [oracles M08d](../../tests/regles/test_flee_turn.py) comparent le duel d’origine, les coefficients exacts avant et après division, la capacité restante en cas de cargaison plus forte, les cas exclus et une capture déjà attestée à l’arrivée. Le dossier d’arbitrage se rejoue sans base SQLite après la publication.
 
 ## D11 — Concentrer les tirs visant une flotte
 
@@ -67,7 +67,7 @@ L'aperçu ne calcule ni les pertes ni le nombre de tireurs. Le rapport
 ne publie que les résultats d'ordres propres et les flottes déjà
 autorisées. La concentration sur des protections terrestres, une cible
 qui fuit sous plusieurs tirs et la destruction totale restent hors tranche.
-Les [oracles D11](../../tests/test_concentrated_fire_turn.py) vérifient
+Les [oracles D11](../../tests/regles/test_concentrated_fire_turn.py) vérifient
 le cas discriminant, la cargaison, les conditions, les refus et le rejeu
 SQLite indépendant de la base.
 

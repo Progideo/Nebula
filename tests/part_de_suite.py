@@ -22,13 +22,16 @@ SLOW = {
     "test_robotron_tirs": 6, "test_cargaison_populations": 5, "test_missionnaire_cargaison": 5,
     "test_missionnaire_jihad": 5, "test_partie_complete": 5, "test_partie_complete_noms": 5, "test_alliances": 4,
     "test_missionnaire_tirs": 4, "test_partie_complete_foi_robots": 4, "test_robotron_destructions": 4,
-    "test_local_pilot": 2,
 }
+
+
+def module(path: Path) -> str:
+    return ".".join(path.relative_to(HERE.parent).with_suffix("").parts)
 
 
 def split(parts: int) -> list[list[str]]:
     """Modules de test de chaque part."""
-    weight = {path.stem: SLOW.get(path.stem, 0.4) for path in HERE.glob("test_*.py")}
+    weight = {module(path): SLOW.get(path.stem, 0.4) for path in HERE.rglob("test_*.py")}
     out, load = [[] for _ in range(parts)], [0.0] * parts
     for name in sorted(weight, key=lambda name: (-weight[name], name)):
         lightest = load.index(min(load))
@@ -41,7 +44,7 @@ def main(argv) -> int:
     part, parts = (int(value) for value in argv)
     if not 1 <= part <= parts:
         raise SystemExit("part_hors_bornes")
-    sys.path.insert(0, str(HERE))
+    sys.path.insert(0, str(HERE.parent))
     names = split(parts)[part - 1]
     print(f"Part {part} sur {parts} : {len(names)} fichiers", flush=True)
     suite = unittest.defaultTestLoader.loadTestsFromNames(names)

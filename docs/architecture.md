@@ -5,40 +5,46 @@ le serveur web `waitress`, employé en ligne.
 
 ## Le trajet d’un ordre
 
-1. **Le joueur prépare.** L’écran de la carte (`_board_web.py`) enregistre chaque ordre dans un brouillon privé (`drafts.py`, `durable_drafts.py`).
-2. **Le site contrôle.** À l’envoi, la page passe par `service.py` et `durable.py` jusqu’à `turns.py`. Celui-ci vérifie le lot avec `knowledge.validate`,
-   puis avec les gardes (`_combat_guard.py`), sur ce que le joueur sait seulement : un refus ne doit jamais révéler un secret. Le dernier lot accepté avant
+1. **Le joueur prépare.** L’écran de la carte (`ecrans/board_web.py`) enregistre chaque ordre dans un brouillon privé (`partie/drafts.py`, `partie/durable_drafts.py`).
+2. **Le site contrôle.** À l’envoi, la page passe par `site/game_source.py` et `partie/durable.py` jusqu’à `partie/turns.py`. Celui-ci vérifie le lot avec `knowledge.validate`,
+   puis avec les gardes (`partie/deposit_guard.py`), sur ce que le joueur sait seulement : un refus ne doit jamais révéler un secret. Le dernier lot accepté avant
    l’échéance compte.
-3. **L’horloge clôt le tour.** `site.py` parcourt les parties d’un site ; `service.advance` fait avancer chacune. `runner.py` gèle les ordres, puis
-   enchaîne les étapes suivantes, à travers `durable.py` et `turns.py`.
-4. **Le moteur résout.** `publication.py` appelle `fallback.py`, qui appelle `coloniser.resolve_turn`. Celui-ci joue les phases dans l’ordre des poids 1 à 17.
+3. **L’horloge clôt le tour.** `site/site.py` parcourt les parties d’un site ; `game_folder.advance` fait avancer chacune. `partie/runner.py` gèle les ordres, puis
+   enchaîne les étapes suivantes, à travers `partie/durable.py` et `partie/turns.py`.
+4. **Le moteur résout.** `partie/publication.py` appelle `regles/fallback.py`, qui appelle `resolution.resolve_turn`. Celui-ci joue les phases dans l’ordre des poids 1 à 17.
    Si une situation n’est pas prévue, l’ordre en cause reste sans effet et le tour se termine quand même (NBL-D339).
-5. **Le résultat est publié.** `publication.py` garde l’état réel et rend à chaque joueur son propre rapport, calculé par `knowledge.project_report`.
-   `turn_account.py` en tire le compte rendu, que `_account_html.py` affiche.
-6. **Les joueurs sont prévenus.** `notices.py` note les avis à envoyer. `access.py` garde les courriels en attente ; `courier.py` les remet au serveur de courriel.
+5. **Le résultat est publié.** `partie/publication.py` garde l’état réel et rend à chaque joueur son propre rapport, calculé par `knowledge.project_report`.
+   `partie/turn_account.py` en tire le compte rendu, que `ecrans/account_html.py` affiche.
+6. **Les joueurs sont prévenus.** `partie/notices.py` note les avis à envoyer. `comptes/access.py` garde les courriels en attente ; `comptes/courier.py` les remet au serveur de courriel.
 
-`durable.py` enregistre chaque étape de la partie, de l’envoi à la publication, avant de passer à la suivante. Après une panne, la partie reprend où elle en était.
+`partie/durable.py` enregistre chaque étape de la partie, de l’envoi à la publication, avant de passer à la suivante. Après une panne, la partie reprend où elle en était.
 Un courriel interrompu en plein envoi n’est pas refait : mieux vaut en perdre un que l’envoyer deux fois.
 
 ## Les domaines du code
 
-Tout le code est dans `src/nebula/`. Un module dont le nom commence par `_` est interne : ce n’est pas par lui qu’il faut commencer.
+Tout le code est dans `src/nebula/`, un dossier par domaine. Un dossier n’importe que lui-même et ceux qui sont **au-dessus de lui** dans
+ce tableau ; `outils/controle_lisibilite.py` le vérifie. Les tests sont rangés dans les mêmes dossiers, sous `tests/`.
 
-| Domaine | Rôle | Modules à lire d’abord |
+| Dossier | Rôle | Modules à lire d’abord |
 | --- | --- | --- |
-| Règles | Calculer un tour, sans écran, ni stockage, ni horloge | `fallback.py`, `coloniser.py`, `_combat_turn.py` |
-| Création | Tirer l’univers, les départs et les trésors | `launch.py`, `archive_galaxy.py`, `start_setup.py` |
-| Partie | Recevoir les ordres, clore, publier, enregistrer | `turns.py`, `knowledge.py`, `publication.py`, `durable.py` |
-| Comptes | Connexion, mots de passe, courriels | `access.py`, `_access_web.py`, `courier.py` |
-| Écrans | Montrer les pages et lire les formulaires | `web.py`, `_board_web.py`, `_board_html.py` |
-| Site | Réunir plusieurs parties et leurs inscriptions | `service.py`, `site.py`, `lobby.py` |
+| `regles/` | Calculer un tour, sans écran, ni stockage, ni horloge | `orders.py`, `state.py`, `result.py`, puis `resolution.py` |
+| `partie/` | Recevoir les ordres, clore, publier, enregistrer | `turns.py`, `knowledge.py`, `publication.py`, `durable.py` |
+| `creation/` | Tirer l’univers, les départs et les trésors | `launch.py`, `archive_galaxy.py`, `start_setup.py`, `first_turn.py` |
+| `ecrans/` | Montrer les pages et lire les formulaires | `web.py`, `board_web.py`, `desk.py`, `board_html.py` |
+| `comptes/` | Connexion, mots de passe, courriels | `access.py`, `access_web.py`, `courier.py` |
+| `site/` | Réunir plusieurs parties et leurs inscriptions | `game_folder.py`, `site.py`, `lobby.py` |
 
-Dans les écrans, `_…_web.py` lit la demande et choisit la réponse ; `_…_html.py` écrit la page.
+`service.py`, hors des dossiers, est la commande qui lance le tout : `python3 -m nebula.service`. Le serveur l’emploie, son adresse ne change pas.
+
+Un nom qui commence par `_` ne sert qu’à l’intérieur du projet : ce n’est pas par lui qu’il faut commencer. Les noms de fichiers disent la suite :
+
+- `regles/…_turn.py` joue une partie du tour ; le même nom sans `_turn` porte le barème ou la formule.
+- `ecrans/…_web.py` lit la demande et choisit la réponse ; `ecrans/…_html.py` écrit la page.
 
 ## Les données d’un tour
 
 - `Snapshot` : l’état réel complet au début d’un tour. Un joueur ne le voit jamais.
-- `Order` : un ordre structuré, avec une action nommée. Le catalogue `CATALOGUE` de `coloniser.py` donne sa phase et son code historique.
+- `Order` : un ordre structuré, avec une action nommée. Le catalogue `CATALOGUE` de `regles/orders.py` donne sa phase et son code historique.
 - `Resolution` : le résultat réel, avec l’état après chaque phase, les événements, les tirages et les points.
 - `Knowledge` et `PublishedReport` : ce qu’un joueur sait.
 - `Profile` : la variante de règles. Il n’en reste que deux, celles que le site lance : `complet/1` (partie standard) et `cruel/1`
@@ -48,7 +54,7 @@ Dans les écrans, `_…_web.py` lit la demande et choisit la réponse ; `_…_ht
 
 1. **Le moteur ne connaît que ses entrées.** Même état, mêmes ordres et même graine donnent le même résultat : c’est ce qui permet de rejouer un tour.
 2. **Les droits se vérifient sur le serveur.** Une page ne reçoit que ce que son lecteur peut voir.
-3. **Une partie commencée reste lisible.** Tout changement du format enregistré (`_checkpoint.py`) doit relire les anciennes parties.
+3. **Une partie commencée reste lisible.** Tout changement du format enregistré (`partie/checkpoint.py`) doit relire les anciennes parties.
 4. **Un lot gelé ne change plus.** Ni l’arbitre ni l’administrateur ne modifient les ordres d’un joueur.
 
 ## Les fichiers d’une partie

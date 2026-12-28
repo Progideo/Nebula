@@ -113,7 +113,7 @@ rapports publiés exposent uniquement les montants agrégés du joueur, sans
 identifiant d'objet, inventaire, compte privé ou détail de score adverse.
 La recette provoque une panne d'écriture de publication, rouvre SQLite,
 publie sans recalcul ni doublon, puis rejoue le résultat hors base.
-Voir [les oracles de barème](../../tests/test_treasure_collection_motives.py)
+Voir [les oracles de barème](../../tests/regles/test_treasure_collection_motives.py)
 et la recette de bout en bout.
 
 Le profil `tresors-statiques/1` reste non terminal et refuse toujours
@@ -142,9 +142,9 @@ retient le plafonnement du barème, sans retirer la 14e pièce de l'inventaire.
 | Non-éligibilité et limites | Aucun point de famille pour les trésors spéciaux, la flotte, le monde neutre ou le monde d'une autre classe. Les groupes de deux mondes ne sont jamais réunis. Famille de plus de 14 hors tranche. |
 | Publication privée et rejeu | Une famille de 14 par axe partageant une pièce rapporte 425 chaque tour et 4250 en prime finale. Le rapport affiche l'agrégat du joueur, sans objet ni détail adverse. Le classement paraît après publication et le résultat est rejouable hors base. |
 
-Voir [les barèmes](../../tests/test_treasure_scores.py),
-[les oracles d'inventaire](../../tests/test_treasure_collection_motives.py)
-et [la recette de la finale](../../tests/test_terminal_treasure_families_pilot.py).
+Voir [les barèmes](../../tests/regles/test_treasure_scores.py),
+[les oracles d'inventaire](../../tests/regles/test_treasure_collection_motives.py)
+et [la recette de la finale](../../tests/regles/test_terminal_treasure_families_pilot.py).
 L'amorce, l'immobilité de l'inventaire et de ses supports, la fermeture du
 tour final et les limites sur La Chose sont celles du profil `/2`.
 Aucune partie réelle ni déploiement ne sont couverts par ce lot.
@@ -175,7 +175,7 @@ Les profils statiques `/1`, `/2` et `/3` conservent leurs garde-fous.
 | Limites de résolution | Une bascule ultérieure au poids 17 reste refusée, même si elle rend le monde à son propriétaire initial. Une famille devenue admissible chez le nouvel Antiquaire est revalidée avant le score. |
 | Visibilité et archive | Les deux rapports ne montrent que leurs propres motifs agrégés, après publication. Ni les pièces ni leur emplacement ne sont révélés par ce lot. Le classement terminal est privé jusqu’à publication. |
 
-La [recette durable et de rejeu](../../tests/test_world_capture_treasures_pilot.py)
+La [recette durable et de rejeu](../../tests/regles/test_world_capture_treasures_pilot.py)
 fige ce cas, contrôle les rapports de deux joueurs, la reprise sans
 recalcul, le passage au dernier tour puis l’archive. Aucun déploiement,
 ouverture de partie réelle, transfert d’objet ou nouvelle interface de
@@ -212,7 +212,7 @@ porteuse, l’émigration et la neutralisation d’un monde porteur restent
 hors tranche. Le profil `tresors-capture-monde/1` conserve son refus
 d’un don qui changerait le détenteur d’un monde porteur après capture.
 Voir la recette durable
-et [les gardes du poids 17](../../tests/test_treasure_world_gift_guards.py).
+et [les gardes du poids 17](../../tests/regles/test_treasure_world_gift_guards.py).
 Aucun nouveau formulaire, déploiement ni ouverture de partie réelle.
 
 
@@ -283,7 +283,7 @@ barèmes et le nombre d’objets du catalogue restent inchangés.
 
 Les gardes sur les mouvements et le don d’une flotte porteuse restent en
 place. Les pièces ne sont pas publiées dans le rapport. Aucun formulaire
-ni lancement réel n’est ajouté. Voir [les oracles moteur](../../tests/test_treasure_transfer_turn.py)
+ni lancement réel n’est ajouté. Voir [les oracles moteur](../../tests/regles/test_treasure_transfer_turn.py)
 et la recette durable.
 
 
@@ -317,7 +317,7 @@ existantes. Aucun changement de projection n’est ajouté : seul
 le déplacement habituel apparaît selon les droits publiés, sans
 inventaire adverse ni confirmation de trésor. Les profils précédents
 gardent leur refus du déplacement d’une flotte porteuse. Voir
-[les tests moteur](../../tests/test_treasure_fleet_move_turn.py) et
+[les tests moteur](../../tests/regles/test_treasure_fleet_move_turn.py) et
 la recette durable.
 Aucun déploiement ni partie réelle.
 
@@ -349,7 +349,7 @@ Le don d’un monde ne concerne que les pièces à sa surface, même s’il
 existe une flotte portant le même identifiant. Les profils précédents
 conservent leurs gardes. Ce lot ne raccorde ni la capture ou le
 piratage de flottes porteuses, ni la saisie web de l’inventaire.
-Voir [les tests moteur](../../tests/test_treasure_fleet_gift_turn.py)
+Voir [les tests moteur](../../tests/regles/test_treasure_fleet_gift_turn.py)
 et la recette durable.
 
 
@@ -376,7 +376,7 @@ et le piratage d’une flotte porteuse ne sont pas raccordés ici.
 L’attribution couverte est celle de l’enveloppe vidée par les tirs
 de ce tour. Elle n’étend pas la capture des flottes déjà vides à
 l’ouverture.
-Voir [les tests moteur](../../tests/test_treasure_fleet_depletion_turn.py)
+Voir [les tests moteur](../../tests/regles/test_treasure_fleet_depletion_turn.py)
 et la recette durable.
 
 
@@ -408,7 +408,7 @@ présente à l’ouverture ou une flotte vide chargée au poids 12.
 Ni le transfert de coques d’une flotte déjà porteuse au poids 11,
 ni les pertes partielles, les embuscades, les trous noirs et le
 piratage ne sont élargis. Rien ne change pour les rapports joueurs
-et les profils précédents. Voir [les oracles moteur](../../tests/test_treasure_empty_fleet_capture_turn.py)
+et les profils précédents. Voir [les oracles moteur](../../tests/regles/test_treasure_empty_fleet_capture_turn.py)
 et la recette de récupération sur deux tours.
 
 
@@ -520,9 +520,9 @@ un inventaire déjà placé, mais ne se combine pas avec
 `treasure_setup=`. Un plan vide est explicite et n’ajoute
 aucune pièce.
 
-La [recette de placement](../../tests/test_treasure_setup.py) fixe
+La [recette de placement](../../tests/creation/test_treasure_setup.py) fixe
 des sorties reproductibles et des refus. La
-[recette de provisionnement](../../tests/test_treasure_provisioning.py)
+[recette de provisionnement](../../tests/creation/test_treasure_provisioning.py)
 couvre la publication privée du tour zéro, la reprise sans graine
 et la conservation des pièces sur une flotte devenue neutre.
 Le lot ne crée pas de nouvel écran et ne lance pas de partie réelle.

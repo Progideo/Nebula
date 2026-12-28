@@ -26,7 +26,7 @@ sans utiliser la demande initiale. Les rapports restent individuels.
 L’aperçu ne connaît ni les demandes adverses ni le tirage à venir.
 Les anciens profils conservent leur comportement.
 
-La [recette](../../tests/test_mp_contention_turn.py) vérifie le
+La [recette](../../tests/regles/test_mp_contention_turn.py) vérifie le
 partage, la conservation des MP, les droits, les classements
 du Marchand et le rejeu hors base.
 
@@ -49,7 +49,7 @@ La reprise contrôle ce nombre contre l’événement de chargement,
 la variation de soute et le débit du stock du poids 13, puis rattache chaque ligne
 publiée au numéro d’ordre local de son auteur. Aucun rapport
 ancien ni profil précédent n’acquiert ce champ.
-Voir [la recette et le rejeu](../../tests/test_mp_load_report.py).
+Voir [la recette et le rejeu](../../tests/regles/test_mp_load_report.py).
 
 Pour sélectionner ce profil sur une partie fictive, utiliser
 `--profil rapport-chargements-mp --plan-tresors <fichier>`

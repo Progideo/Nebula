@@ -22,7 +22,7 @@ phases, sans ajouter de syntaxe à l’écran.
 | Trou noir, embuscade ou perte partielle de coques sur le porteur | Ce lot ne les ouvre pas. Une embuscade effectivement planifiée sur le porteur reste hors tranche même sans perte. Les autres gardes sur l’orbite et le changement de propriétaire ne sont pas élargies. |
 | Publication et tour suivant | Le propriétaire retrouve ses pièces à la nouvelle orbite. Les inventaires adverses restent cachés. Le rapport précédent demeure inchangé et un déchargement ultérieur se fait sur le monde d’arrivée. |
 
-Le [cas de moteur](../../tests/test_treasure_route_turn.py) distingue
+Le [cas de moteur](../../tests/regles/test_treasure_route_turn.py) distingue
 la saisie d’un chemin valide, l’effet au poids 14 et les interactions
 hors tranche. L’aperçu ne calcule pas les dangers cachés du trajet.
 La recette du pilote confirme

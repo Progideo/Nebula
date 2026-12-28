@@ -30,7 +30,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   seules coordonnées publiées ou notées par le joueur.
 - **Remplace**, pour le service, les pages séparées rapport, ordres, dépôt, diplomatie et archive : leurs adresses redirigent. Sans
   carnet (`create_app` sans `annexes`), les anciens profils de recette gardent leurs pages.
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D371 — Script de confort et carnet du joueur (acceptée le 24 décembre 2026)
 
@@ -40,7 +40,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - Les notes privées sur les mondes et les joueurs, les rappels écartés, les fichiers chargés et les messages anonymes vivent dans
   `carnets.sqlite3`, à part de la partie. La base est créée à la première ouverture : une partie en cours n'est pas recréée. Une note
   n'entre ni dans les connaissances officielles, ni dans la validation, ni dans l'arbitrage.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D372 — Consulter les fichiers NBT et NBA (acceptée le 24 décembre 2026)
 
@@ -48,7 +48,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Décision** : un joueur charge un fichier NBT ou NBA et le lit, monde par monde. Le fichier n'est visible que de lui, les adresses
   de courriel, noms réels et mots de passe en sont retirés, sa taille et son nombre de mondes sont bornés, et rien n'en passe dans la carte ou les ordres d'une partie en cours. L'import d'ordres, l'AVD et
   l'export ne sont pas promis.
-- **Remplace** « Aucune compatibilité de fichiers n'est promise » pour la seule lecture. **Tests** : `tests/test_board_web.py`, sur un
+- **Remplace** « Aucune compatibilité de fichiers n'est promise » pour la seule lecture. **Tests** : `tests/ecrans/test_board_web.py`, sur un
   extrait inventé.
 
 ## NBL-D373 — Messages anonymes (acceptée le 24 décembre 2026)
@@ -57,20 +57,20 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Décision** : un joueur peut écrire sans signer à un joueur de son annuaire diplomatique, dix fois par 24 heures. Le destinataire
   sait que le message est anonyme et ne peut pas y répondre. L'auteur est gardé sur le serveur pour la limite d'envoi et n'est
   jamais rendu par le site.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D374 — Danger et chemin conseillé (acceptée le 24 décembre 2026)
 
 - **Décision** : le tracé propose le chemin le plus court ou le plus sûr dans la limite du DEP. Le danger d'un monde vient du dernier
   rapport du joueur et de sa confiance notée envers les autres joueurs ; il est affiché en toutes lettres et ne prédit rien. Le
   simulateur de combat emploie les nombres saisis et les règles du moteur, sans renseignement caché.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D375 — Suggestions d'ordres (acceptée le 24 décembre 2026)
 
 - **Décision** : l'écran propose des ordres utiles d'après le rapport et le brouillon. Aucun n'est ajouté sans clic du joueur, et un
   ordre ajouté passe la même validation que les autres. Les rappels avant l'envoi mènent au monde concerné et peuvent être écartés.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D378 — L'écran montre au joueur sa classe et son crédit de recherche (acceptée le 24 décembre 2026)
 
@@ -79,7 +79,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   (NBL-D257). `PlayerTurn.fiche_research` porte le niveau et le crédit propres du joueur ; la carte les affiche et annonce le niveau
   après les ordres préparés, ou le refus au plafond. La garde du dépôt n'arrête plus
   l'ALI au niveau 1 là où les renseignements militaires existent (`ali_intelligence_supported`), comme NBL-D253 le prévoyait. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
-- **Tests** : `tests/test_board_web.py`, `tests/test_industry_population_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/test_industry_population_web.py`.
 
 ## NBL-D380 — Déplacer les mondes sur sa carte (acceptée le 24 décembre 2026)
 
@@ -90,7 +90,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   le monde publié le plus proche.
 - **Précision** (24 décembre, demande du propriétaire) : pendant le glissement, les liaisons du monde porté le suivent ; ce mode ne
   montre aucun trajet de flotte, seulement les liaisons entre les mondes.
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D381 — Entrer les coordonnées d'un monde (acceptée le 24 décembre 2026)
 
@@ -98,7 +98,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Décision** : dans le mode « Déplacer les mondes », chaque case montre sa colonne et sa ligne, celles du rapport quand il les publie.
   Le monde choisi se place aussi en entrant ces deux nombres, de −99 à 99. Une case prise par un autre monde est refusée avec un message,
   selon la même règle que le glisser-déposer. Sur un tore dont la taille est déduite, une coordonnée au-delà du bord revient de l'autre côté.
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D382 — Placement automatique des mondes (acceptée le 24 décembre 2026)
 
@@ -110,7 +110,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   liaisons qui restent imparfaites. La même carte donne toujours la même proposition.
 - **Limite** : tant que le rapport ne révèle pas la taille du tore, une liaison qui passe par un bord peut rester en biais. Le calcul
   n'emploie que le rapport du joueur.
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D409 — Compte rendu complet d'un tour (acceptée le 25 décembre 2026)
 
@@ -122,7 +122,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   joués ont aussi leur compte rendu, et le rejeu ne change pas.
 - **Ordres** : le texte vient de l'envoi reçu, pas du brouillon. La quantité est celle que le moteur a exécutée. Un ordre sans effet donne sa
   raison. Le code d'un cas non prévu reste caché (NBL-D339).
-- **Tests** : `tests/test_compte_rendu.py`, `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_compte_rendu.py`, `tests/ecrans/test_board_web.py`.
 
 ## NBL-D410 — Ce que le récit des combats montre à chacun (interprétation, 25 décembre 2026)
 
@@ -138,7 +138,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   joueur n'est nommé que si les deux sont à lui.
 - **Émigration perdue** : rien n'est dit. L'annoncer révélerait qu'un monde seulement signalé est un trou noir (`docs/emigration-trou-noir.md`).
 - **Reste privé** : économie, conversions, pertes de cargaison hors combat. Les traces internes du barème ne sortent jamais.
-- **Tests** : `tests/test_compte_rendu.py`.
+- **Tests** : `tests/ecrans/test_compte_rendu.py`.
 
 ## NBL-D413 — Liaisons lues dans les deux sens (acceptée le 25 décembre 2026)
 
@@ -146,7 +146,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   observé publie ses liaisons. La carte, elle, dessinait déjà le trait.
 - **Règle** : toutes les liaisons sont réciproques (contrôle de l'instantané par le moteur). Une liaison publiée sur un seul de ses deux mondes vaut donc
   dans les deux sens, pour la portée, le tracé et le dépôt de `complet/1`. Un trou noir connu termine toujours un trajet.
-- **Tests** : `tests/test_compte_rendu.py`.
+- **Tests** : `tests/ecrans/test_compte_rendu.py`.
 
 ## NBL-D414 — Fiche d'un monde en icônes (acceptée le 25 décembre 2026)
 
@@ -159,7 +159,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   Sur un monde qui n'est pas au joueur, la fiche rappelle qu'ils ne valent que s'il est pris avant leur phase.
 - **Sans script** : une icône est l'étiquette d'un bouton radio ; tout s'ouvre et se ferme sans script. Le script ajoute les boutons −, + et Max.
 - **Max** : une aide de saisie tirée du rapport, moins les UP et les transferts déjà préparés ; en recherche, jusqu'au dernier niveau. Le contrôle du dépôt reste seul juge.
-- **Tests** : `tests/test_fiche_monde.py`, `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_fiche_monde.py`, `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D415 — Couleur du bouton « Envoyer mes ordres » (acceptée le 25 décembre 2026)
 
@@ -172,7 +172,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Vert** : le reste. Une flotte vide ne compte pas ; un rappel écarté non plus. Les simples conditions d'un ordre, que le rapport ne permet pas de
   vérifier, n'empêchent pas le vert.
 - **Mots** : la raison est écrite sous le bouton ; la couleur n'est jamais seule à la dire.
-- **Tests** : `tests/test_board_web.py`, `tests/test_send_checks.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/partie/test_send_checks.py`.
 
 ## NBL-D420 — Historique des parties et statistiques (acceptée le 25 décembre 2026)
 
@@ -188,7 +188,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   dont le compte a été supprimé compte pour sa classe, plus pour un joueur. Une victoire est une première place, même partagée.
 - **Limites** : les totaux de parties de longueurs différentes ne se comparent pas ; le tableau « points par tour » le compense en
   partie. Les statistiques sont recalculées à chaque lecture depuis la table `result` (NBL-D419).
-- **Tests** : `tests/test_history.py`.
+- **Tests** : `tests/ecrans/test_history.py`.
 
 ## NBL-D421 — Revoir une partie terminée, tour par tour, univers entier (acceptée le 25 décembre 2026)
 
@@ -203,7 +203,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   L'administrateur qui ne joue pas la partie et les autres comptes n'y ont pas accès. La taille de l'univers est déduite des
   coordonnées les plus grandes : une liaison par le bord peut être tracée un peu court. Huit couleurs seulement : au-delà de huit
   joueurs, la lettre distingue.
-- **Tests** : `tests/test_lobby.py` (`test_fin_de_partie`, `test_rien_de_l_univers_entier_pendant_la_partie`).
+- **Tests** : `tests/site/test_lobby.py` (`test_fin_de_partie`, `test_rien_de_l_univers_entier_pendant_la_partie`).
 
 ## NBL-D423 — Avis au bas de la fiche, et recette sur trois navigateurs (acceptée le 26 décembre 2026)
 
@@ -213,7 +213,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Recette** : l'écran de jeu est joué à chaque proposition sous Chromium, Firefox et WebKit, le moteur de Safari, à la souris puis au
   doigt dans un écran de téléphone.
 - **Limites** : WebKit sous Linux n'est pas Safari sur un iPhone ; le glissement d'un monde au doigt n'est simulé que sous Chromium.
-- **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`, `tests/test_history.py`.
+- **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`, `tests/ecrans/test_history.py`.
 
 ## NBL-D425 — Simuler le tour suivant et les populations (acceptée le 26 décembre 2026)
 
@@ -231,7 +231,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   le premier tour, personne ne donne plus d'ordres.
 - **Mesure** : sur des parties fictives aux ordres tirés au sort (7 à 25 joueurs), le sort simulé d'un ordre est le vrai dans plus de 99 % des cas ;
   la population simulée d'un monde est exacte dans environ trois quarts des cas, le plus souvent à une unité près sinon.
-- **Tests** : `tests/test_simulation_et_relecture.py` (`ForecastTests`), `tests/test_board_web.py` (`test_simuler_le_tour_sans_rien_envoyer`).
+- **Tests** : `tests/partie/test_simulation_et_relecture.py` (`ForecastTests`), `tests/ecrans/test_board_web.py` (`test_simuler_le_tour_sans_rien_envoyer`).
 
 ## NBL-D426 — Revoir une partie avec ses ordres et ses combats (acceptée le 26 décembre 2026)
 
@@ -242,7 +242,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   deviennent alors lisibles : la page « Mon compte » le dit. Les messages, les notes et les brouillons restent privés.
 - **Limites** : rien ne s'anime ; les pertes hors combat et l'évolution propre de chaque monde restent dans le compte rendu de son joueur. Le code
   d'un cas non prévu par les règles n'est pas montré.
-- **Tests** : `tests/test_simulation_et_relecture.py` (`ReplayTests`), `tests/test_lobby.py` (`test_fin_de_partie`).
+- **Tests** : `tests/partie/test_simulation_et_relecture.py` (`ReplayTests`), `tests/site/test_lobby.py` (`test_fin_de_partie`).
 
 ## NBL-D427 — Carte d'équipe (acceptée le 26 décembre 2026)
 
@@ -258,7 +258,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   de la partie, « Revoir » la remplace.
 - **Limites** : aucun courriel ne signale un nouveau partage ; le lien « Équipe » apparaît dans le menu. Un compte ne se supprime pas
   pendant une partie (NBL-D418) : le partage reste donc toujours révocable par son auteur.
-- **Tests** : `tests/test_simulation_et_relecture.py` (`TeamTests`), `tests/test_board_web.py` (`test_montrer_sa_carte_puis_arreter`).
+- **Tests** : `tests/partie/test_simulation_et_relecture.py` (`TeamTests`), `tests/ecrans/test_board_web.py` (`test_montrer_sa_carte_puis_arreter`).
 
 ## NBL-D430 — Page « Aide » (acceptée le 26 décembre 2026)
 
@@ -267,7 +267,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   recherche. Elle se lit avant de créer un compte, depuis l'accueil et dans la partie, où la classe du joueur est ouverte. Le formulaire
   d'inscription présente aussi les classes.
 - **Sources** : R02, § III à VIII. Le tableau de recherche est lu dans les barèmes du moteur (`research.standard_terms`).
-- **Tests** : `tests/test_lobby.py` (`test_aide_pour_un_nouveau_joueur`), `tests/test_board_web.py` (`test_l_aide_ouvre_la_classe_du_joueur`).
+- **Tests** : `tests/site/test_lobby.py` (`test_aide_pour_un_nouveau_joueur`), `tests/ecrans/test_board_web.py` (`test_l_aide_ouvre_la_classe_du_joueur`).
 
 ## NBL-D435 — Les trésors dans « Simuler le tour » (acceptée le 26 décembre 2026)
 
@@ -278,7 +278,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   Les bonus du dernier tour, dont la date est secrète, restent exclus.
 - **Pas simulé** : un trésor envoyé à un joueur dont ni les notes ni le rapport ne donnent la classe, puisque seul un Antiquaire peut le recevoir (NBL-D358).
   Un Antiquaire qui donne de flotte à flotte n’a pas cette limite.
-- **Tests** : `tests/test_simulation_et_relecture.py` (`ForecastTests`).
+- **Tests** : `tests/partie/test_simulation_et_relecture.py` (`ForecastTests`).
 
 ## NBL-D475 — Chances de conversion dans le simulateur (acceptée le 26 décembre 2026)
 
@@ -286,7 +286,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Écran** : page « Simulateur ». Entrées : population, convertis et VC en guerre d'une Foi, et d'une Foi rivale. Résultats : convertis attendus, chance de garder le monde à sa Foi, chance de le
   convertir en entier, VC nécessaires. Le calcul suit la résolution du jeu, pas l'ancienne règle de Nebutil, où chaque vaisseau tirait à part.
 - **Accès** : la fiche d'un monde ouvre le calcul déjà rempli, pour un Missionnaire ou pour un monde qui porte des convertis. Absent d'une partie CRUEL.
-- **Tests** : `tests/test_board_web.py` (`OddsTests`, `BoardTests`).
+- **Tests** : `tests/ecrans/test_board_web.py` (`OddsTests`, `BoardTests`).
 
 ## NBL-D476 — Envoyer la fiche d'un monde (acceptée le 26 décembre 2026)
 
@@ -298,7 +298,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Priorité** : à date égale ou plus récente, l'observation du joueur l'emporte. Une fiche ne sert ni aux ordres, ni aux conseils, ni à la simulation, et ne se renvoie pas.
 - **Fermé** en CRUEL et après la fin de la partie.
 - **Stockage** : table `sheet` du carnet, ajoutée à l'ouverture ; une version antérieure du site l'ignore.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D477 — Fiche par adversaire (acceptée le 26 décembre 2026)
 
@@ -307,7 +307,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Écran** : « Joueurs », puis le nom d'un joueur. Tour de la rencontre, mondes connus, dernière trace de chaque flotte dans tous les comptes rendus, ATT et DEF avec leur effet, indices sur la classe, notes.
 - **Accords** : le jeu ne dit pas à un joueur ce qu'un autre a déclaré pour lui. Il coche donc lui-même ce qu'on lui a annoncé (allié, chargeur, déchargeur, pilleur), comme dans Nebutil.
 - **Source** : seulement les comptes rendus du joueur, les fiches posées sur sa carte et ses notes.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D491 — En-tête d'un tour passé (acceptée le 27 décembre 2026)
 
@@ -316,7 +316,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   le tour en cours était ouvert.
 - **Écran** : l'en-tête parle toujours du tour en cours : son numéro, son échéance, les ordres préparés et la couleur du bouton (NBL-D415). Le
   rapport passé reste en lecture seule : aucun ordre ne s'y prépare.
-- **Tests** : `tests/test_board_web.py` (`test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours`).
+- **Tests** : `tests/ecrans/test_board_web.py` (`test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours`).
 
 ## NBL-D492 — Cadre commun des écrans (acceptée le 27 décembre 2026)
 
@@ -329,7 +329,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Téléphone** : le menu se replie ; la fiche est une feuille sous la carte, à trois hauteurs (repliée, partagée, en grand). Téléphone couché : carte et fiche côte à côte.
 - **Sans script** : menus, onglets et feuille restent utilisables ; ce sont des cases, des boutons radio et des liens.
 - **Écarts aux maquettes** : les modes de la carte restent des boutons visibles, et non une liste ; la carte garde sa densité.
-- **Tests** : `tests/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/ecrans/test_board_web.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
 
 ## NBL-D493 — Double cadre du monde de départ (acceptée le 27 décembre 2026)
 
@@ -339,13 +339,13 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   Le serveur ne transmet rien d'autre de plus.
 - **Partages déjà faits** : le départ se lit du rapport du tour 0, pas de la fiche. Une fiche ou une carte partagée avant cette version le révèle donc aussi. Accepté : le partage lui-même était voulu ; signalé au propriétaire.
 - **Supposé** : un départ noté par le joueur lui-même a un cadre extérieur en tirets.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D494 — Joueurs et Messages (acceptée le 27 décembre 2026)
 
 - **Joueurs** : la liste des joueurs connus et une seule fiche à onglets, observations, notes privées et partage de carte. Remplace la page séparée de NBL-D477, sans changer ce qu'elle montre. `?joueur=` ouvre un joueur, `&voir=` un onglet.
 - **Messages** : trois onglets, conversations, fiches reçues et messages anonymes.
-- **Tests** : `tests/test_board_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D496 — Messages non lus (acceptée le 27 décembre 2026)
 
@@ -353,14 +353,14 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Écran** : le menu « Messages » porte le nombre de messages non lus ; chaque onglet et chaque conversation portent le leur. Un point le rappelle sur le bouton du menu replié. « Messages » s'ouvre sur l'onglet qui a du nouveau.
 - **Lu** : l'onglet ou la conversation sur lequel la page s'ouvre, et rien d'autre. Un courrier reçu avant cette version et resté sans réponse compte une fois comme non lu. Répondre à une conversation vaut lecture de ce qui précède : les échanges d'avant cette version ne reviennent pas tous comme non lus.
 - **Gardé** : dans les notes privées du joueur. Aucun accusé de lecture n'est montré à l'auteur d'un message.
-- **Tests** : `tests/test_arbitre_et_historique.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`.
 
 ## NBL-D497 — Monde suivant à traiter (acceptée le 27 décembre 2026)
 
 - **Origine** : seconde idée acceptée avec NBL-D496.
 - **Écran** : en tête de la fiche, un bouton mène au monde suivant qui porte encore un rappel (NBL-D370), dans l'ordre des numéros, puis revient au premier. Une flotte sans vaisseau n'attend rien.
 - **Rien à faire ici** : écarte les rappels de ce monde pour ce tour et passe au suivant. Ils se rétablissent comme avant dans « Ordres ».
-- **Tests** : `tests/test_arbitre_et_historique.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`.
 
 ## NBL-D498 — Historique détaillé (acceptée le 27 décembre 2026)
 
@@ -369,7 +369,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Joueur** : son compte rendu tel qu'il l'a reçu ce tour-là. « Vous » le désigne donc, et l'écran le dit.
 - **Jamais montrés** : messages, notes, cartes partagées et brouillons.
 - **Droit** : inchangé pour les joueurs, après la fin de la partie seulement.
-- **Tests** : `tests/test_arbitre_et_historique.py`, `tests/test_simulation_et_relecture.py`.
+- **Tests** : `tests/site/test_arbitre_et_historique.py`, `tests/partie/test_simulation_et_relecture.py`.
 
 ## NBL-D502 — Écrans au plus près des maquettes (acceptée le 27 décembre 2026)
 
@@ -382,4 +382,4 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Relecture** : ordres, événements et combats à côté de la carte ; quatre mondes d'abord, les autres se déplient.
 - **Téléphone** : en partie, le nom de la partie prend la place du logo.
 - **Écarts voulus avec les maquettes** : couleurs du bouton d'envoi, heure locale, fiche du monde en icônes, police du système, notes du joueur dans sa fiche, compte rendu en une page avec sommaire, changement de rôle depuis la liste, question contre les robots.
-- **Tests** : `tests/test_lobby.py`, `tests/test_board_web.py`, `tests/test_compte_rendu.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.
+- **Tests** : `tests/site/test_lobby.py`, `tests/ecrans/test_board_web.py`, `tests/ecrans/test_compte_rendu.py`, `tests/browser/recette_ecran_de_jeu.test.cjs`.

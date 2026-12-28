@@ -340,7 +340,7 @@ Mesures après P1, même fuzz et mêmes graines :
   augmente partout (1 936 → 2 092).
 - Les profils sans blocage (trajet, v1, `capture-ordinaire/1`) sont identiques.
 
-Preuves ([tests](../../tests/test_parite_depot_resolution.py)) :
+Preuves ([tests](../../tests/partie/test_parite_depot_resolution.py)) :
 
 - oracle R02 p. 22 sur une mine dans `blocage-industriel/1` : 24 UP, 25 UP
   refusées, 25 industries actives, 23 sans défense, tour suivant à 25 UP ;
@@ -530,7 +530,7 @@ ordres gelés et le résultat sont encodés par le codec des points de reprise,
 sont décodées et recalculées par le candidat : même empreinte, même résultat
 encodé, et le résultat décodé égale le résultat recalculé.
 
-Preuves ([tests](../../tests/test_parite_depot_resolution.py)) :
+Preuves ([tests](../../tests/partie/test_parite_depot_resolution.py)) :
 
 - siège d’une mine sans D13 (limite de P1) : même premier tour avant et après
   P4 ; avant, le tour suivant sans ordre est refusé ; après, il se résout
@@ -706,7 +706,7 @@ trouvait 3 levées seules (`neutralisation_miniere_hors_tranche`, graines 2 et 3
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py), `VariableBlockadeTests` : oracle
+[Tests](../../tests/partie/test_parite_depot_resolution.py), `VariableBlockadeTests` : oracle
 R02 p. 22 de `blocage-industriel/1` (A0, 30 industries, 100 habitants, 25 MP,
 3 VI, 1 VP ; 2 VC d’A en paix, 10 VC de B en guerre ; 24 UP), chaque cas refusé
 sous `before_p2` et résolu depuis :
@@ -798,14 +798,14 @@ les points de reprise conservent les ordres acceptés sans nouveau contrôle.
 
 ### Preuves
 
-[Tests](../../tests/test_robotron_combat.py), `TurnZeroIndustryCostTests`, sur un vrai
+[Tests](../../tests/regles/test_robotron_combat.py), `TurnZeroIndustryCostTests`, sur un vrai
 départ de `robotron-combat/1` (rapports du tour zéro) : « M_m C 2 VI » et « VI M_m C 1 I »
 d’un Robotron à 2 VI refusés au dépôt (`vi_de_conversion_insuffisants`), le même lot
 gelé levant à la résolution ; le même lot à 4 VI accepté et résolu (0 VI, 11 industries) ;
 un Empereur à 2 VI accepté et résolu ; un Antiquaire à 2 VI refusé ; « M_m C 2 I » sur
 8 UP refusé au Robotron (`budget_connu_insuffisant`), accepté et résolu pour l’Empereur ;
 « M_m T x VI F_f » après conversion compté sur 6 VI. `MidGameFuzzTests` joue le tour 1 de
-100 parties (5 levées seules sur 400 lots avant NBL-D104). [`test_industry_turn`](../../tests/test_industry_turn.py)
+100 parties (5 levées seules sur 400 lots avant NBL-D104). [`test_industry_turn`](../../tests/regles/test_industry_turn.py)
 vérifie `validate` pour les sept classes, rapport sans classe ou classe Pirate publiée.
 
 ## P3 — NBL-D105 réalisé
@@ -996,7 +996,7 @@ ce tour ni les trois tours suivants sans ordre : NBL-D70 tient.
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py), `P3CaptureTests`, sur une galaxie A0 (A), N, E0 (E) :
+[Tests](../../tests/partie/test_parite_depot_resolution.py), `P3CaptureTests`, sur une galaxie A0 (A), N, E0 (E) :
 chaque cas est refusé sous `before_p3` avec son code, puis résolu avec l’issue de
 `enveloppes-protections-neutres/1` dans v6, v7, `mines-conventions/1` ou `pilote-ordinaire/3`, et les trois
 tours suivants sans ordre se résolvent :
@@ -1177,7 +1177,7 @@ touché. `robotron-destructions/1`, profil de trajet sans garde, suit NBL-D107.
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py) : chaque code est refusé sous `before_p5`, puis résolu avec une
+[Tests](../../tests/partie/test_parite_depot_resolution.py) : chaque code est refusé sous `before_p5`, puis résolu avec une
 valeur chiffrée, et les trois tours suivants sans ordre se résolvent.
 
 - `P5MineCaptureTests` : prise d’une mine par 4 VC dans `capture-ordinaire/1`, `pilote-ordinaire/3` et
@@ -1340,7 +1340,7 @@ et l’invariant de NBL-D70 tient.
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py) : chaque cas passe par le dépôt réel (`GameTurns.submit`, sauf
+[Tests](../../tests/partie/test_parite_depot_resolution.py) : chaque cas passe par le dépôt réel (`GameTurns.submit`, sauf
 dans les profils des trésors, dont l’ouverture exige des registres) ; un lot refusé par P6 est accepté sous
 `before_p6` et lève le même code à la résolution.
 
@@ -1518,7 +1518,7 @@ risque pour l’invariant de NBL-D70 : P7 ne fait lever aucun tour qui se résol
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py) :
+[Tests](../../tests/partie/test_parite_depot_resolution.py) :
 
 - `P7BudgetTests` : dans `capture-ordinaire/1`, v6, v7 et `rapport-chargements-mp/1`, le lot passe le dépôt réel
   (`GameTurns.submit`, `validate` avec la CAR dans les profils des trésors) et lève sous `before_p7` ; l’industrie du
@@ -1754,7 +1754,7 @@ candidat (666 et 696 tours) ; les 12 parties que `main` arrêtait sur un code de
 
 ### Preuves
 
-[Tests](../../tests/test_parite_depot_resolution.py) ; chaque cas lève sous `before_p8` :
+[Tests](../../tests/partie/test_parite_depot_resolution.py) ; chaque cas lève sous `before_p8` :
 
 - `P8CombatTests` : dans v1, la flotte vidée reste en orbite comme enveloppe ; un saut direct fuit (CD 1/2) là où le
   profil n’avait pas de fuite ; une fuite vidée ne part pas ; plusieurs tirs suivent les chaînes et D11 (un seul

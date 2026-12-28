@@ -60,7 +60,7 @@ zéro. Sans visite admissible, le crédit reste au monde.
 Depuis D32, les parts sont égales et entières, sans tirage, et
 le résultat ne dépend pas de l’ordre des entrées.
 
-La [recette](../../tests/test_shared_scores.py) couvre le plafond,
+La [recette](../../tests/regles/test_shared_scores.py) couvre le plafond,
 les départs indépendants, un tour suivant et l’ordre des entrées.
 Le moteur, les profils jouables, le stockage, la MEVA et les
 rapports publics ne sont pas modifiés.
@@ -76,5 +76,5 @@ Explorateurs : 133 chacun, il reste 1.
 `settle_starting_world_potential` paie tout Explorateur présent sauf
 le titulaire initial, que le monde soit à un autre joueur ou neutre.
 La
-[recette](../../tests/test_shared_scores.py) couvre trois Explorateurs,
+[recette](../../tests/regles/test_shared_scores.py) couvre trois Explorateurs,
 le plafond, l’ordre des entrées et le départ capturé.

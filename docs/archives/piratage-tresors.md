@@ -15,7 +15,7 @@ est en guerre conformément à [D18](../decisions/captures.md#nbl-d18--seuil-et-
 | Pièces au sol | Le piratage ne change pas le propriétaire d’un monde. Une pièce déjà au sol, y compris après un déchargement, ne suit pas la flotte. |
 | Rapport et reprise | Après publication, le Pirate voit les nouvelles pièces dans son inventaire. L’ancien détenteur conserve son rapport précédent mais ne voit pas les pièces dans son inventaire courant. Après réouverture de la partie, le dossier privé permet le rejeu sans la base SQLite. |
 
-Le [cas de recette](../../tests/test_treasure_piracy_turn.py) couvre
+Le [cas de recette](../../tests/regles/test_treasure_piracy_turn.py) couvre
 le seuil, le changement de propriétaire et la reprise.
 Les profils antérieurs gardent leur refus du cas porteur.
 Les autres conditions de piratage, d’alliance, de blocage,

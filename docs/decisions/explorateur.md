@@ -262,16 +262,16 @@ projet du 12 décembre 2026.
 - **Origine** : NBL-D436. Unité lue : mise en valeur.
 - **Décision** (`complet/1`) : les VC au-delà des huit places restent dans la flotte.
 - **Remplace** : NBL-D35 et NBL-D40 dans `complet/1`.
-- **Tests** : `tests/test_regles_code_source.py` (`CargoTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`CargoTests`).
 
 ## NBL-D454 — Les VI et VP d'un départ l'observent (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : l'Explorateur qui possède le monde de départ d'un autre, avec au moins un VI ou un VP, prend sa part du potentiel d'exploration sans flotte.
-- **Tests** : `tests/test_regles_code_source.py` (`ScoreTests`).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ScoreTests`).
 
 ## NBL-D460 — MEVA de capacité minière sur un monde sans mine (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : mise en valeur.
 - **Décision** (`complet/1`) : le tour de la MEVA compte déjà comme un tour de possession.
-- **Tests** : `tests/test_partie_complete_revue.py`.
+- **Tests** : `tests/regles/test_partie_complete_revue.py`.

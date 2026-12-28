@@ -84,7 +84,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
   destructions (`robotron_kills`, `human_losses`, `industry_kills`, `destructions` du Missionnaire…) et levait pour les
   « autres classes » (`populations_tuees_par_tir_hors_tranche`, `industries_detruites_par_tir_hors_tranche`,
   `populations_tuees_par_robots_decharges_hors_tranche`, `populations_detruites_en_cargaison_hors_tranche`).
-- **Décision** : un seul module, `nebula.destruction_scores`, appelé dans `complet/1` seulement. La résolution y verse
+- **Décision** : un seul module, `nebula.regles.destruction_scores`, appelé dans `complet/1` seulement. La résolution y verse
   chaque destruction (`Destruction` : auteur, moyen, nature, nombre, victime, monde) : tir de flotte (`tir`), tir sur
   les protections (`tir_protections`), tir sur un monde (`tir_monde` : VP, VI, populations, industries), embuscade
   (`embuscade`, NBL-D283), robots lancés, émigrés ou déchargés (`robots`, évènements `populations_tuees` des poids 5 et
@@ -105,7 +105,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
   plusieurs joueurs mêlés, Q16) n'ont pas de victime nommée, donc pas de +2 de Jihad ; le monde corrompu est lu, pour
   toutes les destructions du tour (poids 5 compris), sur les compteurs d'ouverture et les propriétaires du poids 14,
   comme les tirs (NBL-D64).
-- **Lien** : `tests/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
+- **Lien** : `tests/regles/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
 
 ## NBL-D283 — Lot S1-b, bloc 5 : points des embuscades (acceptée le 19 décembre 2026)
 
@@ -122,7 +122,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
 - **Sources** : R02 § VIII p. 48 (« est déclaré vainqueur le joueur qui possède le plus de points à la fin du dernier
   tour de jeu » ; dernier tour connu d'aucun joueur) ; référence A11 (ex æquo) ; NBL-D06, NBL-D276 (PC9).
 - **Vérification** : la chaîne principale porte déjà la finale (lots 14c, T09c.5 et T09c.6 : `terminal_turn_supported`,
-  `collection_motives(final=…)`, `GamePublication.own_archive`, `local_pilot.next_snapshot`, `runner`). `complet/1` en
+  `collection_motives(final=…)`, `GamePublication.own_archive`, `next_turn.next_snapshot`, `runner`). `complet/1` en
   hérite par `treasure_collections_supported` : `terminal_turn_supported(COMPLETE_PROFILE)` est vrai depuis S1-a, sans
   code propre. Le moteur n'est pas modifié par ce lot.
 - **Décision** : dans `complet/1`, le dernier tour (`turn == final_turn`) se résout comme tout autre tour pour les sept
