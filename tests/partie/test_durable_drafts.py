@@ -56,6 +56,19 @@ class DurableDraftTests(unittest.TestCase):
         change(self.store, self.store.read(ACCOUNT_A, VIEW_A), "ajouter", order=route)
         self.assertEqual(DurableDraftStore.reopen(self.path).read(ACCOUNT_A, VIEW_A).orders, (replace(route, id="o001"),))
 
+    def test_replacing_every_order_keeps_the_file_readable(self):
+        route = RouteOrder("en-attente", "A", Action.ROUTE, "FA", path=("N", "X"))
+        one = change(self.store, self.store.read(ACCOUNT_A, VIEW_A), "ajouter", order=MOVE)
+        both = change(self.store, one, "remplacer", orders=(MOVE, route))
+        self.assertEqual([order.id for order in both.orders], ["o002", "o003"])
+        self.assertEqual(DurableDraftStore.reopen(self.path).read(ACCOUNT_A, VIEW_A), both)
+        self.assertEqual(change(self.store, both, "remplacer", orders=(MOVE, route)), both)  # Mêmes ordres : rien ne bouge.
+        empty = change(self.store, both, "remplacer", orders=())
+        self.assertEqual((empty.orders, empty.revision), ((), both.revision + 1))
+        self.assertEqual(self.store.read(ACCOUNT_A, VIEW_A), empty)
+        with self.assertRaises(DraftRevisionConflict):
+            change(self.store, both, "remplacer", orders=(MOVE,))
+
     def test_keys_isolate_account_game_and_report_and_never_transfer_tokens(self):
         view_a = self.store.read(ACCOUNT_A, VIEW_A)
         a = change(self.store, view_a, "ajouter", order=MOVE)

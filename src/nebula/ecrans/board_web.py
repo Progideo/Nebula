@@ -22,6 +22,7 @@ from .desks import Desks, Stale
 from .diplomacy_web import diplomacy_page
 from .draft_web import _body, _number, _params
 from .faith_odds import FIELDS as FAITH_FIELDS
+from .legacy_web import POSTS as LEGACY_POSTS, legacy_post
 from .map_page import map_page
 from .order_actions import change_draft, send_orders
 from .replay_web import replay_screen
@@ -31,9 +32,9 @@ from .uploads import multipart
 
 _SCREENS = frozenset(("/bilan", "/carte", "/envoi", "/joueurs", "/messages", "/aide", "/simulation", "/equipe",
                       "/simulateur", "/fichiers", "/fichiers/voir", "/classement", "/revoir"))
-_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer", "/envoi",
-                    "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche",
-                    "/messages/arbitre", "/equipe/partager", "/fichiers", "/fichiers/retirer"))
+_POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer", "/carte/mode",
+                    "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche",
+                    "/messages/arbitre", "/equipe/partager", "/fichiers", "/fichiers/retirer")) | LEGACY_POSTS
 # Adresses de l'ancienne interface, gardées pour les signets.
 _OLD_REPORTS = frozenset(("/", "/rapport", "/ordres", "/archive"))
 _MOVED = {"/depot": "/envoi", "/diplomatie": "/messages"}
@@ -56,6 +57,12 @@ class Board:
             "/aide": self._help, "/simulateur": self._simulator, "/fichiers": self._files,
             "/fichiers/voir": self._imported, "/equipe": self._team, "/joueurs": self._players, "/envoi": self._sending,
             "/simulation": self._simulation,
+        }
+
+        # Ces adresses lisent elles-mêmes ce que le navigateur envoie : un fichier, une conversation, un long texte.
+        self._readers = {
+            "/fichiers": self._upload, "/messages": lambda environ, desk: self._messages(environ, desk, None, {}),
+            **dict.fromkeys(LEGACY_POSTS, lambda environ, desk: legacy_post(self._desks, desk, environ)),
         }
 
     def handle(self, environ, account: str, base: str) -> Answer:
@@ -200,8 +207,8 @@ class Board:
 
     def _post(self, environ, path: str, account: str, base: str) -> Answer:
         desk = self._desks.desk(base, account)
-        if path in ("/fichiers", "/messages"):
-            return self._upload(environ, desk) if path == "/fichiers" else self._messages(environ, desk, None, {})
+        if path in self._readers:
+            return self._readers[path](environ, desk)
         form = _body(environ, max_fields=16, limit=32768)
         back = form.pop("retour", "") if path in ("/carte", "/carte/ecarter", "/equipe/partager") else ""
         target = f"{base}{_RETURNS.get(back, '/carte')}"

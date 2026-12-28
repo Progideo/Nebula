@@ -42,7 +42,8 @@ def order_row(desk, order: Order, back: str = "", *, brief: bool = False) -> str
     if desk.open:
         change = ""
         if order.action not in GENERAL_ORDERS:
-            change = f'<a href="{desk.link(monde=world, modifier=order.id)}">{command("crayon", "Modifier")}</a>'
+            where = dict(voir="ordres") if desk.legacy else dict(modifier=order.id)
+            change = f'<a href="{desk.link(monde=world, **where)}">{command("crayon", "Modifier")}</a>'
         actions = (f'<div class="order-row-actions">{change}<form method="post" action="{desk.base}/carte">'
                    f'{draft_fields(desk.view, desk.draft, "enlever", order.id)}{hidden("retour", back) if back else ""}'
                    f'<button>{command("fermer", "Enlever")}</button></form></div>')

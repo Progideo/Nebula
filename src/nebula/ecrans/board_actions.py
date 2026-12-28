@@ -12,6 +12,7 @@ from .board_map import Scene
 from .desk import Desk
 from .desks import Desks
 from .draft_web import _number
+from .legacy_orders import MODE
 from .map_page import can_place
 from .map_places import arranged, placed, read_cell
 from .rival_html import read_grants
@@ -31,6 +32,7 @@ class Actions:
             "/carte/note": self._world_note,
             "/carte/placer": self._place,
             "/carte/ecarter": self._dismiss,
+            "/carte/mode": self._choose_mode,
             "/joueurs/note": self._player_note,
             "/joueurs/declarer": self._declare,
             "/carte/envoyer": self._send_sheet,
@@ -84,6 +86,13 @@ class Actions:
         for mark in ([key] if key else desk.dismissed):
             self._annexes.mark(desk.account, desk.view.game, kind, mark, "1" if key else None)
         return ("ecarte" if key else None), {}
+
+    def _choose_mode(self, desk: Desk, form: Form) -> Done:
+        """Le brouillon ne change pas : seule change la façon de l'écrire (NBL-D505)."""
+        self._check(desk, form, "mode")
+        legacy = form["mode"] == MODE
+        self._annexes.mark(desk.account, desk.view.game, "saisie", "mode", MODE if legacy else None)
+        return "legacy" if legacy else "formulaires", {"voir": "ordres"}
 
     def _player_note(self, desk: Desk, form: Form) -> Done:
         self._check(desk, form, "note")

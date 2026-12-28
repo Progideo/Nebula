@@ -58,7 +58,10 @@ def map_page(desks: Desks, values: dict[str, str], code: Optional[str], account:
     if values.keys() - _FIELDS:
         raise PlayerAccessDenied()
     turn = values.get("tour") or values.get("rapport")
-    desk = desks.desk(base, account, None if turn is None else _number(turn))
+    return desk_page(desks.desk(base, account, None if turn is None else _number(turn)), values, code)
+
+
+def desk_page(desk: Desk, values: dict[str, str], code: Optional[str]) -> Answer:
     received = on_map(desk.view, desk.sheets) if desk.current else {}
     worlds = {w.id for w in desk.view.worlds}
     index = [*search_index(desk.report), *((f"Monde {ident} · {origin(sheet)}", ident, None)
@@ -69,7 +72,7 @@ def map_page(desks: Desks, values: dict[str, str], code: Optional[str], account:
     if selected is not None and selected not in worlds and selected not in received:
         # Monde inconnu à ce tour : l'écran reste utilisable, sans dire si ce monde existe.
         selected, code = None, code or "introuvable"
-    shown = _shown(desk, values, selected, received)
+    shown = _shown(desk.without_forms, values, selected, received)
     tab = values.get("voir") if values.get("voir") in ("monde", "ordres", "flottes", "rapport") else "monde"
     orders = () if desk.draft is None else desk.draft.orders
     done = next((o for o in orders if o.id == values.get("fait")), None)

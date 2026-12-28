@@ -140,6 +140,13 @@ def _topics(role, cruel: bool) -> tuple[tuple[str, str, str], ...]:
          'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p>')),
         ("reperes", "S’y retrouver", topic("S’y retrouver", '<ul><li>Sur la carte, <strong>Monde suivant à traiter</strong> mène d’un monde sans ordre à l’autre. '
          '« Rien à faire ici » le retire de la liste pour ce tour.</li>'
+         '<li>Vous préférez écrire vos ordres comme dans Nebutil ? '
+         'Sur la carte, onglet <strong>Ordres</strong>, choisissez '
+         '<strong>Legacy</strong> : tous vos ordres tiennent dans un texte rangé par monde, '
+         'à compléter, exporter ou importer. '
+         'Si deux lignes se contredisent, la première compte ; '
+         'pour la paix, la guerre ou une déclaration, c’est la dernière. '
+         'Vous changez de mode quand vous voulez, sans rien perdre.</li>'
          '<li>Une pastille dans le menu compte vos <strong>messages non lus</strong>.</li>'
          '<li>L’<strong>arbitre</strong> est un administrateur qui ne joue pas. Lui seul voit la partie pendant qu’elle se joue, jamais les ordres du tour '
          'en cours. Il peut vous écrire, et vous pouvez lui répondre.</li>'

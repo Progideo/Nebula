@@ -5,7 +5,6 @@ from typing import Optional
 from nebula.partie.annexes import AnnexError
 from nebula.partie.drafts import DraftRevisionConflict, DraftUnavailable
 from nebula.partie.order_families import world_of
-from nebula.partie.publication import PublishedTreasureReport
 from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.orders import Order, RouteOrder
 from . import board_pages as pages
@@ -23,7 +22,7 @@ def change_draft(desks: Desks, desk: Desk, form: dict[str, str], target: str, ex
     place = None if row is None else world_of(desk.view, row, pieces, desk.report.foreign_fleets)
     same = _repeated(desk, form)
     try:
-        order = same or command(form, desk.view, desk.account, desk.profile, desks.drafts, **_treasures(desk))
+        order = same or command(form, desk.view, desk.account, desk.profile, desks.drafts, **desk.entry_facts)
     except (DraftRevisionConflict, DraftUnavailable, ValueError, KeyError) as error:
         code = ("revision" if isinstance(error, DraftRevisionConflict) else
                 "indisponible" if isinstance(error, DraftUnavailable) else "saisie")
@@ -52,12 +51,6 @@ def _repeated(desk: Desk, form: dict[str, str]) -> Optional[Order]:
                  and (o.action.value, o.subject, o.target or None) == wanted), None)
 
 
-def _treasures(desk: Desk) -> dict:
-    report = desk.report if type(desk.report) is PublishedTreasureReport else None
-    return dict(foreign_fleets=desk.report.foreign_fleets, recipients=desk.recipients, treasure_report=report,
-                treasure_active=report is not None, own_role=desk.context.own_role)
-
-
 def send_orders(desks: Desks, desk: Desk, form: dict[str, str]) -> Answer:
     route = f"{desk.base}/envoi"
     if desk.context is None:
@@ -78,7 +71,7 @@ def send_orders(desks: Desks, desk: Desk, form: dict[str, str]) -> Answer:
             raise DraftUnavailable() from error
         return go(route, avis="clos")
     if result.receipt is None:
-        return "422 Unprocessable Entity", pages.send_page(desk, None, result.review), None
+        return Answer("422 Unprocessable Entity", pages.send_page(desk, None, result.review))
     try:  # L'envoi est reçu : un carnet en panne ne doit pas le nier.
         desks.annexes.mark(desk.account, desk.view.game, "envoi", str(desk.context.number), str(draft.revision))
     except AnnexError:

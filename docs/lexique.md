@@ -54,6 +54,8 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | Poids | Rang d’une phase du tour, de 1 à 17. Le [tableau des phases](regles/deroulement.md#les-phases-du-tour) les donne tous ; les combats sont au poids 14 | `Rule.phase` |
 | Mise au point | Fin du tour : naissances, extraction, points | dernière phase |
 | Dépôt | Envoi des ordres au serveur | `submit` |
+| Brouillon | Les ordres préparés, pas encore envoyés | `partie/drafts.py` |
+| Mode Legacy | Saisie des ordres dans un seul texte, sous leur forme d’origine | `ecrans/legacy_orders.py` |
 | Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |
 | ONR | Ordres non rendus : aucun envoi avant l’échéance | `partie/turn_closing.py` |
 | Résolution | Calcul du tour | `resolve_turn` |

@@ -99,6 +99,26 @@
     }
   };
 
+  // Mode Legacy : le texte des ordres reste celui du joueur tant qu'il ne l'enregistre pas, quel que soit le monde qu'il regarde.
+  const zone = () => $("#texte");
+  const change = t => !!t && !t.readOnly && t.value !== t.defaultValue;
+  const signaler = () => {
+    const mot = $("#texte-modifie");
+    if (mot) { mot.textContent = change(zone()) ? "Modifié, pas encore enregistré" : "Enregistré"; mot.classList.toggle("condition", change(zone())); }
+  };
+  const allerEn = (t, place) => {
+    t.setSelectionRange(place, place);
+    const ligne = t.value.slice(0, place).split("\n").length - 1;
+    t.scrollTop = ligne * parseFloat(getComputedStyle(t).lineHeight); t.scrollLeft = 0;
+  };
+  const allerAuMonde = monde => {
+    const t = zone(), place = t && monde ? t.value.indexOf(`(@M_${monde}@)`) : -1;
+    if (place >= 0) allerEn(t, t.value.lastIndexOf("\n", place) + 1);
+  };
+  let sortie = false;  // Un enregistrement ou un téléchargement quitte la page sans rien perdre.
+  addEventListener("beforeunload", e => { if (!sortie && change(zone())) e.preventDefault(); });
+  document.addEventListener("input", e => { if (e.target === zone()) signaler(); });
+
   let demande = 0, ecrit = false, depose = null;
   const poser = (texte, adresse, empiler) => {
     const page = new DOMParser().parseFromString(texte, "text/html");
@@ -107,6 +127,8 @@
     // Après un ordre préparé sur le même monde, l'œil reste où il était, et l'icône ouverte le reste.
     const monde = () => $('[aria-current="true"]', carte)?.dataset.monde, ici = monde(), ouverte = $(".bascule[name=piece]:checked")?.id;
     const volets = [$("#panneau"), document.scrollingElement], hauts = volets.map(v => v.scrollTop);
+    const lu = zone(), garde = change(lu) && !texteEcrit && [lu.value, lu.selectionStart, lu.scrollTop];
+    const surOrdres = lu && $("#ong-ordres")?.checked;
     const repere = tous(".monde", carte).find(m => m.dataset.monde !== depose), avant = repere?.getBoundingClientRect();
     depose = null;
     for (const id of ["entete", "recherche", "dessin", "legende", "placement", "fin-placement", "panneau"]) {
@@ -120,6 +142,13 @@
     const apres = repere && $(`.monde[data-monde="${CSS.escape(repere.dataset.monde)}"]`, carte)?.getBoundingClientRect();
     if (apres) { carte.scrollLeft += apres.left - avant.left; carte.scrollTop += apres.top - avant.top; }
     if (!visible()) recentrer();
+    if (zone()) {
+      if (garde) { zone().value = garde[0]; zone().setSelectionRange(garde[1], garde[1]); zone().scrollTop = garde[2]; }
+      if (surOrdres && ici !== monde()) $("#ong-ordres").checked = true;  // Choisir un monde sur la carte y mène dans le texte.
+      if (ici !== monde() || !lu || !surOrdres) allerAuMonde(zone().dataset.monde);
+      else if (!garde && texteEcrit) zone().scrollTop = lu.scrollTop;
+      signaler();
+    }
     const reste = ecrit && ici && ici === monde();
     const rouvrir = reste && ouverte && document.getElementById(ouverte);
     if (rouvrir) rouvrir.checked = true;
@@ -128,6 +157,7 @@
     if (vise && !reste) vise.scrollIntoView({ block: "nearest" });
     heures(); devoiler(); quantites(); montrer();
   };
+  let texteEcrit = false;  // Le serveur vient de recevoir le texte : sa réponse fait foi.
   const aller = async (adresse, options, empiler = true) => {
     const numero = ++demande;
     $("#panneau").setAttribute("aria-busy", "true");
@@ -185,6 +215,13 @@
       if (choisie.name === "piece") $("#p-aucune").checked = true; else choisie.checked = false;
       montrer(); return;
     }
+    const ligne = e.target.closest("[data-ligne]");
+    if (ligne && zone()) {
+      e.preventDefault();
+      allerEn(zone(), zone().value.split("\n").slice(0, ligne.dataset.ligne - 1).join("\n").length + (ligne.dataset.ligne > 1));
+      zone().focus({ preventScroll: true }); zone().scrollIntoView({ block: "nearest" });
+      return;
+    }
     const lien = e.target.closest("a");
     if (!lien || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const adresse = lien.getAttribute("href"), monde = lien.dataset.monde, choix = cible();
@@ -199,13 +236,21 @@
     if (monde && $("#feuille-basse")?.checked) $("#feuille-mi").checked = true;  // Sur un téléphone, choisir un monde rouvre sa fiche.
   });
   document.addEventListener("submit", e => {
-    const f = e.target, action = f.getAttribute("action");
+    const f = e.target, bouton = e.submitter, action = bouton?.getAttribute("formaction") || f.getAttribute("action");
+    if (action.endsWith("/exporter") || f.enctype === "multipart/form-data") {  // Fichier remis ou reçu : le navigateur s'en charge.
+      sortie = action.endsWith("/exporter"); setTimeout(() => { sortie = false; }, 1000);
+      return;
+    }
     if (f.closest("#entete") || !new URL(action, location.href).pathname.startsWith(location.pathname)) return;
     e.preventDefault();
     if (ecrit) return;  // Un double clic ne prépare pas deux fois le même ordre.
     const champs = new URLSearchParams(new FormData(f));
+    if (bouton?.name) champs.append(bouton.name, bouton.value);
     if (f.method === "get") aller(action + "?" + champs);
-    else { ecrit = true; aller(action, { method: "POST", body: champs }).finally(() => { ecrit = false; }); }
+    else {
+      ecrit = true; texteEcrit = f.id === "texte-des-ordres"; sortie = texteEcrit;
+      aller(action, { method: "POST", body: champs }).finally(() => { ecrit = texteEcrit = false; setTimeout(() => { sortie = false; }, 1000); });
+    }
   });
   addEventListener("popstate", () => aller(location.href, undefined, false));
   let clavier = false;  // Le dernier geste : ":focus-visible" ne le dit pas de la même façon dans Safari.
@@ -298,4 +343,6 @@
     return Math.min((carte.clientWidth - 6) / l, (carte.clientHeight - 6) / h);
   };
   echelle = Math.min(1.2, Math.max(.75, ajuster())); appliquer(); recentrer(); quantites(); montrer();
+  if (new URLSearchParams(location.search).has("monde")) allerAuMonde(zone()?.dataset.monde);
+  signaler();
 })();

@@ -45,8 +45,9 @@ class DraftStorage(Protocol):
 
     def change(
         self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
-        row: Optional[str] = None, order: Optional[Order] = None,
+        row: Optional[str] = None, order: Optional[Order] = None, orders: tuple[Order, ...] = (),
     ) -> Draft:
+        """`remplacer` met `orders` à la place de tout le brouillon ; les autres opérations portent sur un ordre."""
         ...
 
 
@@ -62,9 +63,17 @@ def _check_draft(draft: Optional[Draft], revision: int, token: str) -> Draft:
     return draft
 
 
-def _change_draft(draft: Draft, operation: str, row: Optional[str], order: Optional[Order]) -> Draft:
+def _change_draft(draft: Draft, operation: str, row: Optional[str], order: Optional[Order],
+                  orders: tuple[Order, ...] = ()) -> Draft:
     if operation == "apercu":
         return replace(draft, preview_revision=draft.revision)
+    if operation == "remplacer":
+        if [replace(line, id="") for line in draft.orders] == [replace(line, id="") for line in orders]:
+            return draft  # Rien n'a changé : un envoi à jour le reste.
+        fresh = tuple(replace(line, id=f"o{number:03d}") for number, line in enumerate(orders, draft._next_id))
+        # Un numéro d'ordre ne dépasse jamais la révision : elle avance d'autant (contrôlé à la relecture).
+        return replace(draft, revision=draft.revision + max(1, len(fresh)), orders=fresh,
+                       _next_id=draft._next_id + len(fresh))
     if operation == "ajouter" and order is not None:
         new = replace(order, id=f"o{draft._next_id:03d}")
         return replace(draft, revision=draft.revision + 1, orders=(*draft.orders, new),
@@ -107,12 +116,12 @@ class DraftStore:
 
     def change(
         self, account: str, view: Knowledge, *, revision: int, token: str, operation: str,
-        row: Optional[str] = None, order: Optional[Order] = None,
+        row: Optional[str] = None, order: Optional[Order] = None, orders: tuple[Order, ...] = (),
     ) -> Draft:
         """Vérification et édition indivisibles. Ne reçoit aucun dépôt officiel."""
         key = account, view.game, view.turn
         with self._lock:
             draft = _check_draft(self._get(key), revision, token)
-            result = _change_draft(draft, operation, row, order)
+            result = _change_draft(draft, operation, row, order, orders)
             self._drafts[key] = result
             return result

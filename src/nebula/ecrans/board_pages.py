@@ -24,6 +24,7 @@ from .draft_list import order_list, order_row, reminder_list
 from .faith_odds import section as conversion_section
 from .forecast_html import forecast_body
 from .help import help_body
+from .legacy_html import left_out
 from .map_frame import SHEET, map_section, map_tools
 from .notices import notice
 from .order_labels import ACTIONS
@@ -186,7 +187,7 @@ def send_page(desk, code: Optional[str], rejected=None) -> str:
                      'ordres de production peuvent être refusés.</li>' for i in desk.exposures)
     seen = sum(not r.empty for r in desk.reminders) + len(desk.exposures)
     checks = _fold(f"À vérifier et rappels{f' ({seen})' if seen else ''}", f'{f"<ul>{budget}</ul>" if budget else ""}{reminder_list(desk, "envoi")}', style="neutre", opened=bool(budget))
-    body = (f'{_outcome(desk, count, rejected)}<div class="deux moitie"><section><div class="suite"><h2>Brouillon du tour {context.number:02d}</h2>{chip(plural(count, "ordre"), "actif")}</div>'
+    body = (f'{_outcome(desk, count, rejected)}{left_out(desk)}<div class="deux moitie"><section><div class="suite"><h2>Brouillon du tour {context.number:02d}</h2>{chip(plural(count, "ordre"), "actif")}</div>'
             f'{order_list(desk, "envoi")}{checks}</section><section class="envoi">{state}<div class="gros-boutons">{send}</div></section></div>')
     return _screen(desk, "envoi", "Relire et envoyer mes ordres", body, code, actions=action_link(desk.link(voir="ordres"), "Retour à la carte", "retour"))
 

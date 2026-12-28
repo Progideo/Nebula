@@ -1,4 +1,4 @@
-// Écran de jeu (NBL-D370) : carte, déplacement tracé, ordre visé d'un clic et envoi, avec puis sans script.
+// Écran de jeu (NBL-D370) : carte, déplacement tracé, ordre visé d'un clic, texte des ordres et envoi, avec puis sans script.
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
@@ -328,5 +328,54 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await page.getByRole("button", { name: "Envoyer 1 ordre" }).tap();
   await page.getByText("Ordres envoyés.").waitFor();
   assert.ok(await fits());
+  assert.deepEqual(problems, []);
+});
+
+test("écrire ses ordres dans le texte du mode Legacy, l'exporter et l'importer, avec puis sans script", async t => {
+  const links = await start(t);
+  const browser = await playwright[engine].launch();
+  t.after(() => browser.close());
+  const problems = [];
+  const page = await enter(browser, links[0], { viewport: { width: 1440, height: 900 } }, problems);
+  page.on("dialog", dialog => { problems.push(dialog.type()); dialog.accept(); });
+  const text = page.locator("#texte");
+  await page.locator("label", { hasText: "Ordres (0)" }).click();
+  await page.getByRole("button", { name: "Legacy (texte)" }).click();
+  await text.waitFor();
+  const proposed = await text.inputValue();
+  const [, world] = proposed.match(/\(@M_(\d+)@\)/);
+  // Un texte pas encore enregistré survit au clic sur un autre monde.
+  await text.fill(`${proposed}\nM_${world} C 3 VI\nincompris`);
+  await page.locator('#dessin a.monde:not([aria-current="true"])').first().click();
+  await page.waitForURL("**monde=**");
+  assert.ok((await text.inputValue()).endsWith("incompris"));
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Exporter" }).click()]);
+  assert.match(file.suggestedFilename(), /^ordres-.*-T01\.txt$/);
+  await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await page.getByText("1 ligne n’est pas dans vos ordres").waitFor();
+  await page.locator("[data-ligne]").first().click();
+  assert.equal(await text.evaluate(area => area.value.slice(area.selectionStart)), "incompris");
+  await page.locator("summary", { hasText: "Importer un fichier" }).click();
+  await page.locator("input[type=file]").setInputFiles(
+    { name: "ordres.txt", mimeType: "text/plain", buffer: Buffer.from(`; \xe9t\xe9\r\nm${world}c4vi\r\n`, "latin1") });
+  await page.getByRole("button", { name: "Importer" }).click();
+  await page.getByText("Fichier importé").waitFor();
+  assert.equal(await text.inputValue(), `; été\nm${world}c4vi\n`);
+  await page.getByRole("button", { name: "Enregistrer et relire pour envoyer" }).click();
+  await page.getByRole("button", { name: "Envoyer 1 ordre" }).click();
+  await page.getByText("Ordres envoyés.").waitFor();
+  assert.deepEqual(problems, []);
+
+  const plain = await enter(browser, links[1], { javaScriptEnabled: false, viewport: { width: 390, height: 844 } }, problems);
+  await plain.goto(new URL("/carte?voir=ordres", plain.url()).href);
+  assert.equal(await plain.locator("#texte").inputValue(), `; été\nm${world}c4vi\n`);  // Le même joueur retrouve son mode et son texte.
+  await plain.locator("#texte").fill("incompris");
+  await plain.getByRole("button", { name: "Enregistrer", exact: true }).click();
+  await plain.getByText("1 ligne n’est pas dans vos ordres").waitFor();
+  await plain.getByRole("button", { name: "Formulaires" }).click();
+  assert.equal(await plain.locator("#texte").count(), 0);
+  await plain.goto(new URL("/carte?voir=ordres", plain.url()).href);
+  await plain.getByRole("button", { name: "Legacy (texte)" }).click();
+  await plain.locator("#texte").waitFor();
   assert.deepEqual(problems, []);
 });

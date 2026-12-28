@@ -38,7 +38,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 - Trois calculs restent séparés : contrôler la saisie, simuler avec ce que le joueur sait, résoudre le tour officiel.
 - Un cas non prévu ne bloque pas un tour : l'ordre reste sans effet (NBL-D339). Le signaler.
 - Garder les codes historiques des ordres comme correspondance, sans les imposer au joueur.
-- Les ordres se créent sur l'écran de la carte, par des actions nommées et des sélections ; seuls ceux qui visent un joueur sont ailleurs (NBL-D370).
+- Les ordres se créent sur l'écran de la carte, par des actions nommées et des sélections, ou dans le texte du mode Legacy (NBL-D505) ; seuls ceux qui visent un joueur sont ailleurs (NBL-D370). Un nouvel ordre doit marcher dans les deux modes.
 - Pour analyser une règle, suivre `nebula-regles` ; pour vérifier un tour, `nebula-recette-tours`.
 
 ## Confidentialité

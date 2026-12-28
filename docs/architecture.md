@@ -59,6 +59,7 @@ seule fois par `desks.py`.
 | La fiche d’un monde, les flottes, les trésors | `world_panel.py`, `fleet_panels.py`, `treasure_forms.py` |
 | Les ordres préparés, les rappels | `draft_list.py` |
 | Écrire un ordre : formulaire, libellé, aide, message de contrôle | `draft_html.py`, `order_labels.py`, `order_help.py`, `diagnostic_texts.py` |
+| Le mode Legacy : lire et montrer le texte des ordres (écriture dans `partie/order_text.py`, pré-remplissage dans `partie/order_prefill.py`) | `legacy_orders.py`, `legacy_html.py`, `legacy_refusals.py`, `legacy_web.py` |
 | Enregistrer ce que le joueur envoie | `order_actions.py`, `board_actions.py`, `uploads.py` |
 
 Le style et le petit script de toutes les pages sont dans `ecrans/charte/`. `page_shell.py` les place dans chaque page, avec leur empreinte :

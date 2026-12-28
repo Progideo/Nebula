@@ -36,6 +36,21 @@ NOTICES = {
     "plein": ("blocking", "Votre carnet est plein : supprimez d’abord des notes ou des fichiers."),
     "perime": ("blocking", "La page était périmée. Recommencez."),
     "illisible": ("blocking", "Ce fichier n’est ni un NBT, ni un NBA, ni un texte lisible de moins de 1 Mo."),
+    "legacy": ("ok", "Mode Legacy : vos ordres s’écrivent dans ce texte. Vos ordres déjà préparés y sont."),
+    "formulaires": ("ok", "Mode formulaires. Vos ordres préparés sont conservés."),
+    "texte": ("ok", "Texte enregistré. Il reste à envoyer vos ordres."),
+    "texte_partiel": ("condition", "Texte enregistré, mais certaines lignes ne sont pas dans vos ordres."),
+    "formulaires_partiel": ("condition", "Mode formulaires. Les lignes refusées restent dans le texte du mode Legacy, "
+                                          "pas dans vos ordres."),
+    "importe": ("ok", "Fichier importé. Il reste à envoyer vos ordres."),
+    "importe_partiel": ("condition", "Fichier importé, mais certaines lignes ne sont pas dans vos ordres."),
+    "texte_illisible": ("blocking", "Ce fichier n’est pas un texte d’ordres lisible. Rien n’a changé."),
+    "texte_long": ("blocking", "Ce texte est trop long. Rien n’a été enregistré."),
+    "texte_tour": ("blocking", "Un nouveau tour a été publié : ce texte n’a pas été enregistré. Copiez ce que vous "
+                               "voulez garder."),
+    "texte_change": ("blocking", "Vos ordres ont changé entre-temps, dans un autre onglet peut-être. Votre texte est "
+                                 "encore ici, non enregistré : enregistrez-le de nouveau pour qu’il remplace ces "
+                                 "ordres."),
     "trop": ("blocking", "Vous avez déjà envoyé dix messages anonymes en 24 heures."),
 }
 

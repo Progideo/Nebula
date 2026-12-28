@@ -14,6 +14,7 @@ from nebula.partie.knowledge import Knowledge
 from nebula.partie.publication import PlayerAccessDenied, PublishedReport, PublishedTreasureReport
 from .deposit_web import _closed, read_context
 from .desk import Desk, start_world
+from .legacy_orders import MODE
 from .sheets import sheet_of
 
 
@@ -77,7 +78,9 @@ class Desks:
         return Desk(base, account, report, current, context, is_open, draft if current or context is None else None,
                     archive, self._first(account, view.turn), self.annexes.notes(account, view.game, "joueur"),
                     self.annexes.notes(account, view.game, "monde"), dismissed, sent,
-                    may_talk, cruel=cruel, referee=self.annexes.referee_messages(view.game, view.player),
+                    may_talk, legacy=self.annexes.marks(account, view.game, "saisie").get("mode") == MODE,
+                    _saved_text=lambda: self.annexes.order_text(account, view.game, view.turn), cruel=cruel,
+                    referee=self.annexes.referee_messages(view.game, view.player),
                     _unread=lambda: self._unread(account, view, may_talk),
                     _interim=lambda number: self.source.interim_standing(account, number) if cruel else None,
                     _read=lambda number: self.report(account, number),

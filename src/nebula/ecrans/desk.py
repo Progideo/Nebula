@@ -13,13 +13,14 @@ from nebula.partie.order_families import TREASURE_ORDERS
 from nebula.partie.order_review.diagnostic import Diagnostic, Review
 from nebula.partie.order_review.exposure import weight_one_exposure
 from nebula.partie.order_review.review import validate
-from nebula.partie.publication import OwnArchive, PublishedReport
+from nebula.partie.publication import OwnArchive, PublishedReport, PublishedTreasureReport
 from nebula.partie.send_checks import reminders_of
 from nebula.partie.turn_account import TurnAccount
 from nebula.partie.turn_records import PlayerTurn
 from nebula.regles.orders import ALL_RESEARCH_ACTIONS, Action, Order
 from nebula.regles.research import ResearchOutsideSlice, allocate_research
 from .board_paths import world_order
+from .legacy_orders import OrderText, current_text, read_text
 from .page_frame import url
 from .suggestions import owned_worlds, suggest
 
@@ -58,6 +59,27 @@ class Desk:
     _active: Callable[[], "Desk"] = field(default=None, repr=False)
     referee: tuple = ()  # Messages échangés avec l'arbitre (NBL-D500).
     _unread: Callable[[], dict[str, int]] = field(default=dict, repr=False)
+
+    legacy: bool = False  # Les ordres s'écrivent dans un seul texte, comme dans Nebutil (NBL-D505).
+    typed: Optional[str] = field(default=None, repr=False)  # Texte refusé, à remontrer tel que le joueur l'a écrit.
+    _saved_text: Callable[[], Optional[str]] = field(default=lambda: None, repr=False)
+
+    @cached_property
+    def order_text(self) -> OrderText:
+        """Le texte des ordres du tour en mode Legacy, avec les lignes qui ne donnent aucun ordre."""
+        return read_text(self, self.typed) if self.typed is not None else current_text(self, self._saved_text())
+
+    @property
+    def without_forms(self) -> "Desk":
+        """En mode Legacy, la fiche d'un monde et la liste des flottes n'ont pas de formulaires d'ordres."""
+        return replace(self, open=False) if self.legacy else self
+
+    @cached_property
+    def entry_facts(self) -> dict:
+        """Ce qu'il faut savoir, en plus du rapport, pour admettre un ordre dans le brouillon."""
+        report = self.report if type(self.report) is PublishedTreasureReport else None
+        return dict(foreign_fleets=self.report.foreign_fleets, recipients=self.recipients, treasure_report=report,
+                    treasure_active=report is not None, own_role=self.context.own_role)
 
     @cached_property
     def unread(self) -> dict[str, int]:

@@ -19,6 +19,8 @@ def sending(desk) -> tuple[str, str]:
     if errors:  # Un refus d'ensemble ne nomme aucun ordre.
         wrong = len(set().union(*errors))
         return "orange", f"{plural(wrong, 'ordre')} à corriger" if wrong else "Ordres à corriger"
+    if desk.legacy and desk.order_text.problems:
+        return "orange", f"{plural(len(desk.order_text.problems), 'ligne')} à corriger"
     if desk.sent == "modifie":
         return "orange", "Modifiés depuis l’envoi"
     if not orders:

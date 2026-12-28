@@ -18,11 +18,12 @@ _METHOD = shell("Méthode non autorisée", "<main><h1>Méthode non autorisée</h
 
 
 def _response(start_response, status: str, page: str, *, method: str,
-              forms: bool = False, location: Optional[str] = None, policy: Optional[str] = None):
+              forms: bool = False, location: Optional[str] = None, policy: Optional[str] = None,
+              file_name: Optional[str] = None):
     body = page.encode("utf-8")
     form_action = "'self'" if forms else "'none'"
     headers = [
-        ("Content-Type", "text/html; charset=utf-8"),
+        ("Content-Type", f"text/{'html' if file_name is None else 'plain'}; charset=utf-8"),
         ("Content-Length", str(len(body))),
         ("Cache-Control", "private, no-store"),
         ("Referrer-Policy", "no-referrer"),
@@ -31,6 +32,8 @@ def _response(start_response, status: str, page: str, *, method: str,
     ]
     if status == "405 Method Not Allowed":
         headers.append(("Allow", "GET, HEAD, POST" if forms else "GET, HEAD"))
+    if file_name is not None:
+        headers.append(("Content-Disposition", f'attachment; filename="{file_name}"'))
     if location is not None:
         headers.append(("Location", location))
     start_response(status, headers)
@@ -61,8 +64,9 @@ def create_app(source, drafts: DraftStorage, conversations: Conversations, annex
         account = environ.get("REMOTE_USER")
         if account and environ.get("PATH_INFO") in PATHS:
             try:
-                status, page, location = board.handle(environ, account, base)
-                return _response(start_response, status, page, location=location, **reply)
+                answer = board.handle(environ, account, base)
+                return _response(start_response, answer.status, answer.page, location=answer.location,
+                                 file_name=answer.file_name, **reply)
             except (AnnexError, ConversationStorageError, DraftStorageError, DurabilityError):
                 said = ("Vos ordres n’ont pas été envoyés. Le brouillon est conservé" if (method, environ["PATH_INFO"]) == ("POST", "/envoi")
                         else "Votre dernière action n’a peut-être pas été enregistrée")
