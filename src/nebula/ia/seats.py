@@ -17,12 +17,16 @@ def is_virtual(account: str) -> bool:
 def play_virtual_seats(game: DurableGame) -> int:
     """Envoie les ordres de chaque place virtuelle qui n'en a pas encore envoyé pour le tour ouvert. Rend leur nombre.
 
-    Une panne n'arrête ni la partie, ni les autres places : la place en cause ne donne pas d'ordre ce tour-ci.
+    Une panne n'arrête ni la partie, ni les autres places : la place en cause est reprise au passage suivant.
     """
-    app = game._state()[0]
-    if app.open_deadline() is None or not _waiting(app):
+    try:
+        app = game._state()[0]
+        if app.open_deadline() is None or not _waiting(app):
+            return 0
+        return game._apply(lambda app, _plans: sum(_play(app, account) for account in _waiting(app)))
+    except Exception:  # Les courriels du tour partent après cet appel : ils n'attendent pas une IA.
+        _LOG.exception("les places virtuelles ne donnent pas d'ordre")
         return 0
-    return game._apply(lambda app, _plans: sum(_play(app, account) for account in _waiting(app)))
 
 
 def _waiting(app: GameTurns) -> list[str]:
@@ -47,7 +51,8 @@ def deposit(app: GameTurns, account: str, turn: int, orders) -> bool:
         if answer.receipt is not None:
             return True
         refused = {ident for d in answer.review.diagnostics if d.severity == "erreur" for ident in d.orders}
-        if not refused:
-            return False  # Un refus qui ne nomme aucun ordre : rien à retirer.
-        orders = tuple(order for order in orders if order.id not in refused)
+        kept = tuple(order for order in orders if order.id not in refused)
+        if len(kept) == len(orders):
+            return False  # Le refus ne nomme aucun ordre du lot : rien à retirer.
+        orders = kept
     return app.submit(account, turn, ()).receipt is not None

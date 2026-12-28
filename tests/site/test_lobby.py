@@ -1281,6 +1281,10 @@ class WebTests(SiteCase):
         self.assertIn('<th scope="row">Joueur 0</th><td><strong class="blocking">Ordres non rendus</strong>', page)
         self.assertIn("même si un joueur n’a pas rendu d’ordres", page)
         self.assertIn("6 places tenues par une IA", page)
+        self.assertNotIn("IA sans ordres", page)
+        with patch("nebula.site.game_pages.is_virtual", return_value=False):
+            page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]
+        self.assertIn("6 IA sans ordres pour ce tour", page)
         with DurableGame.reopen(self.site.game_folder(1) / _GAME, clock=lambda: self.now) as game:
             game.submit(self.account("j0"), 1, ())
         page = self.call("/admin/partie", cookie=admin, query="id=1")["body"]

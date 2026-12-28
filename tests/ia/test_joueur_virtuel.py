@@ -13,7 +13,7 @@ from nebula.ia import player, traits
 from nebula.ia.judgement import Judgement, learned_judgement
 from nebula.ia.seats import VIRTUAL, is_virtual, play_virtual_seats
 from nebula.ia.situation import UNKNOWN_END, remaining_turns
-from nebula.partie.durable import DurableGame
+from nebula.partie.durable import DurabilityError, DurableGame
 from nebula.regles.orders import COMPLETE_PROFILE, CRUEL_PROFILE, Action, Order
 from nebula.regles.research import CLASSES
 from nebula.site.game_folder import _GAME, Settings, advance, write_game
@@ -90,6 +90,22 @@ class SeatsTests(PlayedGame):
             self.assertEqual(self.turn(folder), 2)
         self.assertEqual(self.orders(folder, 2).keys(), {s.account for s in SEVEN[1:]} - {f"{VIRTUAL}pirate"})
 
+    def test_une_ecriture_impossible_n_arrete_ni_le_depart_ni_la_cloture(self):
+        with patch("nebula.ia.seats._waiting", side_effect=DurabilityError("ecriture_impossible")), \
+                self.assertLogs("nebula", "ERROR"):
+            folder = self.create()
+            self.assertEqual(self.turn(folder), 2)
+        self.assertEqual(self.orders(folder, 2), {})
+
+    def test_une_partie_commencee_sans_ia_les_recoit_au_tour_ouvert(self):
+        with patch("nebula.site.game_folder.play_virtual_seats"):
+            folder = self.create()
+            self.assertEqual(self.turn(folder), 2)
+        with self.opened(folder) as game:
+            self.assertEqual(play_virtual_seats(game), 6)
+        self.assertEqual((len(self.orders(folder, 1)), len(self.orders(folder, 2))), (0, 6))
+        self.assertEqual(self.turn(folder), 3)
+
     def test_un_ordre_refuse_ne_fait_pas_perdre_les_autres(self):
         real = player.virtual_orders
 
@@ -126,8 +142,10 @@ class ChoiceTests(PlayedGame):
             unknown.update(name for described in (shared, *choices) for name in described if name not in weights)
             return [rng.random() for _ in choices]
 
-        for seat in SEVEN:
-            player.virtual_orders(*self.known(folder, seat.account), marks)
+        for _ in range(8):  # Combats, cargaisons et marchés ne paraissent qu'après quelques tours.
+            for seat in SEVEN:
+                player.virtual_orders(*self.known(folder, seat.account), marks)
+            self.turn(folder)
         self.assertEqual(unknown, set())
         self.assertLessEqual({*traits._SIMPLE.values(), *traits._WORLD_SPENDING.values()}, weights.keys())
 

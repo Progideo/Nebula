@@ -9,6 +9,7 @@ from nebula.ecrans.board_icons import icon
 from nebula.ecrans.board_pages import standings_table
 from nebula.ecrans.deposit_html import _time
 from nebula.ecrans.page_frame import action_link, banner, chip, plural, tabs
+from nebula.ia.seats import is_virtual
 from nebula.partie.durable import DurabilityError
 from .lobby_frame import LobbyFrame, hidden_fields, kind, number_field, pace, sizes_fields, start_field
 from .lobby_records import (
@@ -380,6 +381,10 @@ class GamePages(LobbyFrame):
         virtual = (f'<p class="muted">{plural(game.virtual, "place")} '
                    f'{"tenues" if game.virtual > 1 else "tenue"} par une IA, qui donne ses ordres dès l’ouverture du '
                    'tour.</p>') if game.virtual else ""
+        silent = game.virtual - sum(is_virtual(account) for account in sent)
+        if silent > 0:
+            virtual += (f'<p class="blocking">{silent} IA sans ordres pour ce tour. La cause est dans le '
+                        'journal du service.</p>')
         late = sum(e.account not in sent for e in players)
         text = f"Clore le tour {game.turn} pour tous les joueurs" + (
             "" if not late else ", même si " + ("un joueur n’a" if late == 1 else f"{late} joueurs n’ont")
