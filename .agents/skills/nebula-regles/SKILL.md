@@ -5,7 +5,7 @@ description: Analyser et spécifier une mécanique Nébula, un ordre, une classe
 
 # Spécifier une règle Nébula
 
-1. Lire `AGENTS.md` et `docs/decisions.md` à la racine du dépôt. Identifier
+1. Lire `AGENTS.md` et `docs/decisions/README.md` à la racine du dépôt. Identifier
    la version, le mode de jeu et les variantes applicables.
 2. Repérer le passage normatif du PDF 2002, le chapitre sur le déroulement
    du tour et, si besoin, l'annexe des ordres. Citer le chapitre et la page

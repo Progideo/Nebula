@@ -1,4 +1,4 @@
-"""Matrice des prédicats et des actions par profil : contrôle du lot S1 (NBL-D268, § 5.1 de `docs/partie-complete.md`).
+"""Matrice des prédicats et des actions par profil : contrôle du lot S1 (NBL-D268, § 5.1 de `docs/archives/partie-complete.md`).
 
 Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`). Il évalue, pour chaque profil
 `*_PROFILE` de `nebula.coloniser` et pour le profil par défaut `Profile()`, tous les prédicats

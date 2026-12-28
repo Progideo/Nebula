@@ -1,4 +1,4 @@
-"""Générateur de partie 7 classes pour `complet/1` (lot S1, § 5.7 de `docs/partie-complete.md`, NBL-D268 à NBL-D281).
+"""Générateur de partie 7 classes pour `complet/1` (lot S1, § 5.7 de `docs/archives/partie-complete.md`, NBL-D268 à NBL-D281).
 
 Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`) ; la suite n'en joue qu'un
 échantillon (`test_partie_complete.GeneratorSampleTests`). Usage :
@@ -18,7 +18,7 @@ Structure, sur le modèle de `tests/robotron_mi_partie.py` :
   retouchés (population, plafond, MP, mines neutres, parfois industries) ; le monde de départ d'un Robotron robotisé
   une fois sur deux (instantané d'arbitre, NBL-D75) ; une flotte sur deux reçoit 25 à 35 VC (bombes possibles).
   Petit format : 40 à 70 mondes (MIN_HOME_JUMPS = 6 sépare les départs : 20 à 40 mondes ne suffisent pas à
-  7 joueurs, voir `docs/partie-complete.md` § 5.7) ;
+  7 joueurs, voir `docs/archives/partie-complete.md` § 5.7) ;
 - tours d'amorce joués par des joueurs scriptés (ordres de `robotron_mi_partie.gen_orders` en mode « bot », avec
   toutes les familles d'ordres, plus les ordres propres à chaque classe), chaque lot passant par le dépôt réel
   (`GameTurns.submit`, aperçu et garde compris) ;
@@ -37,7 +37,7 @@ Structure, sur le modèle de `tests/robotron_mi_partie.py` :
   `non_nul:<classe>` dans `ORACLE_POINTS`).
 
 Chaque levée est comptée par code et rangée dans l'une des catégories du classement de S1-a (`CATEGORIES`,
-`docs/partie-complete.md` § 5.8) : « structurel », « interaction_S2 », « interaction_S3 », « information_cachee »
+`docs/archives/partie-complete.md` § 5.8) : « structurel », « interaction_S2 », « interaction_S3 », « information_cachee »
 ou « non_classe ». La sortie donne `STATS`, `SEULS` (levées des lots seuls), `COMBINES` (levées des tours
 combinés), `ARRETS` (tour sans lot qui lève), `PAR_CATEGORIE`, `REPRISES` et quelques échantillons.
 
@@ -118,7 +118,7 @@ CLASSES = ("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "expl
 SAMPLES_PER_CODE = 3  # Lot S1-c : réductions (`ddmin`) imprimées par code levé SEUL.
 INTERNAL = ("destruction_du_robotron", "destruction_du_missionnaire", "destruction_en_jihad", "bareme:")
 
-# Classement des codes `UnsupportedScenario` dans `complet/1` (lot S1-a, bloc 4 ; `docs/partie-complete.md` § 5.8).
+# Classement des codes `UnsupportedScenario` dans `complet/1` (lot S1-a, bloc 4 ; `docs/archives/partie-complete.md` § 5.8).
 # « structurel » : disparaît dans `complet/1` dès S1 (prédicat de tête, admission, règle native) ; « interaction_S2 »
 # et « interaction_S3 » : règle croisée à écrire (§ 2) ; « information_cachee » : levée que la garde du dépôt doit
 # refuser quand le joueur peut la prévoir (S1-c), le reste relevant de l'information cachée entre joueurs.
@@ -126,13 +126,11 @@ CATEGORIES = {}
 
 
 def _load_categories():
-    """Lit le tableau de `docs/partie-complete.md` § 5.8 (une ligne par code : `| code | catégorie | ...`)."""
+    """Lit le tableau de `docs/archives/partie-complete.md` § 5.8 (une ligne par code : `| code | catégorie | ...`)."""
     import os
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "partie-complete.md")
-    try:
-        text = open(path, encoding="utf-8").read()
-    except OSError:
-        return
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "archives", "partie-complete.md")
+    with open(path, encoding="utf-8") as page:
+        text = page.read()
     section = text.split("### 5.8", 1)[-1].split("\n## ", 1)[0] if "### 5.8" in text else ""
     for line in section.splitlines():
         cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]

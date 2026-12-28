@@ -43,7 +43,7 @@ P8 (NBL-D163 à NBL-D169) : au poids 14, là où le profil refusait, les règles
 flotte vidée, fuite, D12), un tir sans effet quand la flotte tireuse ou la cible est vide, la fuite par un trajet ou
 sous plusieurs tirs, la traversée d'un monde visé lue après les tirs, la flotte vidée par une embuscade immobilisée et
 plusieurs tirs sur les mêmes protections.
-Voir docs/parite-depot-resolution.md.
+Voir docs/archives/parite-depot-resolution.md.
 """
 
 from dataclasses import asdict, replace

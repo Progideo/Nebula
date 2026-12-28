@@ -473,7 +473,7 @@ ROBOTRON_CONSTRUCTION_PROFILE = Profile(slice="robotron-construction/1")
 ROBOTRON_ATTACK_PROFILE = Profile(slice="robotron-attaque/1")
 ROBOTRON_EMIGRATION_PROFILE = Profile(slice="robotron-emigration/1")
 ROBOTRON_BOMB_PROFILE = Profile(slice="robotron-bombe/1")
-# Lot C1 de la mécanique commune (docs/cargaison-populations.md) : base `robotron-bombe/1`.
+# Lot C1 de la mécanique commune (docs/archives/cargaison-populations.md) : base `robotron-bombe/1`.
 POPULATION_CARGO_PROFILE = Profile(slice="cargaison-populations/1")
 # Lot C3 : déclarations CP/DP, monde d'autrui et chargements concurrents (NBL-D119), base `cargaison-populations/1`.
 POPULATION_RIGHTS_PROFILE = Profile(slice="cargaison-populations/2")

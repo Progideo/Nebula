@@ -907,7 +907,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue au lot R8 (NBL-D141) : générateurs de C1 à C4 avec robots à bord, chargements et
     déchargements de robots. Chaque lot accepté (dépôt `GameTurns.submit` sur le rapport publié) est rejoué seul
     puis suivi de trois tours sans ordre. Échantillon de la suite : graine 1, 40 parties ; les mesures de
-    `docs/robotron.md` jouent plus loin (`/tmp/r8dev/`)."""
+    `docs/archives/robotron.md` jouent plus loin (`/tmp/r8dev/`)."""
 
     def test_no_accepted_lot_raises_on_its_own(self):
         stats, alone, combined, stopped, deposits, actions = r2.run_fuzz(

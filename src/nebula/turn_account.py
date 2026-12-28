@@ -61,7 +61,7 @@ OWN = frozenset((
     *(f"perte_{ship}_{how}" for ship in _SHIPS
       for how in ("sondage", "transfert", "meva", "transformation", "trou_noir", "changement_proprietaire", "la_chose")),
     "perte_populations_changement_proprietaire", "perte_robots_changement_proprietaire",
-))  # Pas `emigration_perdue` : elle dirait qu'un monde seulement signalé est un trou noir (docs/emigration-trou-noir.md).
+))  # Pas `emigration_perdue` : elle dirait qu'un monde seulement signalé est un trou noir (docs/archives/emigration-trou-noir.md).
 _AIMS_WORLD = frozenset(("tir_protections", "tir_populations", "tir_industries", "largage_bombe"))
 _BY_FLEET = _AIMS_WORLD | {"attaque_robots"}  # Le sujet est une flotte ; mondes et flottes peuvent porter le même numéro.
 

@@ -1,4 +1,4 @@
-"""Décor de la page de connexion : ciel étoilé et planète de la planche 23 des maquettes de `docs/refonte-ux` (NBL-D502).
+"""Décor de la page de connexion : ciel étoilé et planète de la planche 23 des maquettes du propriétaire (branche Git `docs/refonte-ux`, NBL-D502).
 
 Tracés seulement, aucune image à charger. Coordonnées de la planche, 775 par 670.
 """

@@ -1044,7 +1044,7 @@ class AnchorReviewTests(unittest.TestCase):
         # NBL-D328, limite gardée : le point de reprise n'est pas un rejeu complet du tour. Sur un monde touché par
         # une émigration, la population des cadres reste lue du résultat ; une industrie construite par le lot peut
         # être retirée avec son motif. Ces deux contrefaçons sont ACCEPTÉES à la reprise, qui ne relance jamais le
-        # moteur sur un tour commité (`docs/reprise-durable.md`) ; la vérification par rejeu, lancée à la demande,
+        # moteur sur un tour commité (`docs/archives/reprise-durable.md`) ; la vérification par rejeu, lancée à la demande,
         # les détecte toutes les deux (NBL-D329, lot S2).
         b = self.bench
         home = self.home(self.E)

@@ -157,7 +157,7 @@ class EffectTests(unittest.TestCase):
 
 class FuzzTests(unittest.TestCase):
     """NBL-D70 (NBL-D177) : aucun lot accepté n'ajoute de levée propre au lot « Alliances », ni à son tour ni pendant
-    trois tours sans ordre. Échantillon de la suite ; mesures plus larges dans `docs/alliances.md`."""
+    trois tours sans ordre. Échantillon de la suite ; mesures plus larges dans `docs/archives/alliances.md`."""
 
     def test_no_accepted_lot_raises_because_of_alliances(self):
         from alliances_fuzz import run as fuzz

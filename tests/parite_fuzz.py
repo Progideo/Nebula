@@ -8,7 +8,7 @@ tours 4 et 6 avec ces ordres, 5 et 7 sans ordre. Il compte les codes
 de refus de résolution, en séparant les refus automatiques (l'état seul fait
 échouer un tour sans ordre) des refus causés par un lot accepté.
 
-Usage d'analyse (docs/parite-depot-resolution.md) :
+Usage d'analyse (docs/archives/parite-depot-resolution.md) :
 
     PYTHONPATH=src:tests python3 tests/parite_fuzz.py [graines] \
         [--avant | --avant-p4 | --avant-p2 | --avant-p3 | --avant-p5 | --avant-p6 | --avant-p7 | --avant-p8] [--pirates]

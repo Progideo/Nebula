@@ -814,7 +814,7 @@ class FuzzTests(unittest.TestCase):
 
     Échantillon de la suite : recette, graine 1, 40 parties (chaque lot accepté rejoué seul puis trois tours
     sans ordre) ; mi-partie, graine 17, 2 parties. Aucune levée d'un lot seul hors monde non observé : depuis
-    C2, plus aucune levée par information cachée. Les mesures de `docs/cargaison-populations.md` jouent plus loin.
+    C2, plus aucune levée par information cachée. Les mesures de `docs/archives/cargaison-populations.md` jouent plus loin.
     """
 
     HIDDEN = r2.HIDDEN | {

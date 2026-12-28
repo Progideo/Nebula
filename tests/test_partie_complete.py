@@ -1,4 +1,4 @@
-"""Lot S1-a : profil de partie complète `complet/1` (NBL-D268 à NBL-D281, `docs/partie-complete.md`).
+"""Lot S1-a : profil de partie complète `complet/1` (NBL-D268 à NBL-D281, `docs/archives/partie-complete.md`).
 
 Profil et admission des sept classes, registres réunis, branches rendues cumulatives (projection du rapport, point de
 reprise, cargaisons), classement des codes de levée, matrice des profils et échantillon du générateur
@@ -236,7 +236,7 @@ class CumulativeBranchTests(unittest.TestCase):
 
 
 class CodeTableTests(unittest.TestCase):
-    """Bloc 4 : chaque code `UnsupportedScenario` du moteur est classé dans `docs/partie-complete.md` § 5.8."""
+    """Bloc 4 : chaque code `UnsupportedScenario` du moteur est classé dans `docs/archives/partie-complete.md` § 5.8."""
 
     def test_every_code_classified(self):
         import ast

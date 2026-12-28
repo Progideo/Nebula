@@ -5,7 +5,7 @@ description: Concevoir, exécuter ou relire les tests d'arbitrage, de rejeu et d
 
 # Recetter un tour
 
-1. Lire `AGENTS.md`, `docs/decisions.md` et la spécification de la règle.
+1. Lire `AGENTS.md`, `docs/decisions/README.md` et la spécification de la règle.
    Définir le résultat attendu avant d'utiliser le moteur comme moyen de
    comparaison. Ne pas transformer une sortie observée en référence sans preuve.
 2. Décrire le plus petit état initial pertinent, la version et les variantes,

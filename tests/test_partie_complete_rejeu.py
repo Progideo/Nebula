@@ -1,6 +1,6 @@
 """Lot S2, bloc 0 : vérification explicite par rejeu et instantané suivant ancré (NBL-D329 à NBL-D332, § 5.9).
 
-`docs/reprise-durable.md` : un tour commité n'est jamais recalculé par une lecture ni une reprise. La vérification est
+`docs/archives/reprise-durable.md` : un tour commité n'est jamais recalculé par une lecture ni une reprise. La vérification est
 une opération distincte, en lecture seule, lancée à la demande. Les contrefaçons sont écrites dans le fichier SQLite
 avec une empreinte refaite (réécriture délibérée, que l'empreinte ne détecte pas).
 

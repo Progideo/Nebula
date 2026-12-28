@@ -440,7 +440,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue aux ordres de robots (NBL-D81) : générateurs de R2 et R3 avec ordres de robots.
 
     Échantillon de la suite : recette, graine 1, 90 parties (chaque lot accepté rejoué seul puis trois tours
-    sans ordre) ; mi-partie, graine 12, 4 parties. Les mesures de `docs/robotron.md` jouent plus loin.
+    sans ordre) ; mi-partie, graine 12, 4 parties. Les mesures de `docs/archives/robotron.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

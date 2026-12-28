@@ -458,7 +458,7 @@ class FuzzTests(unittest.TestCase):
     déchargements sur les mondes d'autrui, plusieurs flottes par monde, déclarations.
 
     Échantillon de la suite : recette, graine 1, 40 parties (lot accepté rejoué seul puis trois tours sans ordre) ;
-    mi-partie, graine 17, 2 parties. Les mesures de `docs/cargaison-populations.md` jouent plus loin.
+    mi-partie, graine 17, 2 parties. Les mesures de `docs/archives/cargaison-populations.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

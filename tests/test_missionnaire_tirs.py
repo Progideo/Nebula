@@ -469,7 +469,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 pour le lot sur les vrais rapports publiés : graine 1, 30 parties de deux tours avec ordres puis un
     sans ; chaque lot accepté est rejoué seul puis suivi de trois tours sans ordre ; aucune levée d'un lot seul
     hors information cachée ou limite de C5 ; partage, martyrs, points et point de reprise cohérents. Les mesures
-    de `docs/missionnaire.md` jouent plus loin (`/tmp/mardev/run_fuzz.py`)."""
+    de `docs/archives/missionnaire.md` jouent plus loin (`/tmp/mardev/run_fuzz.py`)."""
 
     def test_no_accepted_lot_raises_on_its_own(self):
         stats, alone, combined, deposits, minimal = run_fuzz(1, 30)
