@@ -2,8 +2,8 @@
 
 ## Avant de coder
 
-1. Lire la règle dans [la référence](../regles/reference-jeu-2002.md), puis les [décisions du thème](../decisions/README.md). Une décision plus récente
-   l’emporte sur la référence. Le code source du jeu d’origine départage les cas douteux (NBL-D436).
+1. Lire la règle dans [les règles en vigueur](../regles/README.md), puis les [décisions du thème](../decisions/README.md) pour savoir pourquoi.
+   La décision la plus récente l’emporte. Le code source du jeu d’origine départage les cas douteux (NBL-D436).
 2. Écrire un exemple chiffré : l’état de départ, les ordres, le résultat attendu.
 
 ## Où intervenir
@@ -46,4 +46,6 @@ Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, app
 
 ## Terminer
 
-Consigner le choix dans la page du thème s’il interprète une règle, puis mettre à jour la page « Aide » (`ecrans/help.py`) si le joueur doit le savoir.
+1. Mettre à jour la page de [docs/regles/](../regles/README.md) qui décrit la règle, et la page « Aide » (`ecrans/help.py`) si le joueur doit le savoir.
+2. Consigner le choix dans la page de décisions du thème s’il interprète une règle.
+3. Retirer l’ancien comportement : code, essais, textes.

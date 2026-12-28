@@ -10,15 +10,15 @@ détruites en cargaison (`cargaison`). Natures (`NATURES`) : vaisseaux (VC, VT, 
 converties ou converties), industries. Un robot détruit n'est pas une destruction (§ VI.2.1 p. 27 : « Les robots ne
 comptent pas comme des populations ») ; le pillage, la surpopulation, les trous noirs et les excédents de cargaison
 non plus : ils n'ont pas d'entrée. Une population tuée à bord d'une flotte ne coûte rien à son auteur, qui « ne pouvait
-pas savoir » (FAQ N03, NBL-D354) ; elle rapporte au Robotron et au Missionnaire en Jihad.
+pas savoir » (FAQ N03, NBL-D354), et ne lui rapporte rien (NBL-D441).
 
 Barème (R02 § VI.1 à VI.7, NBL-D273) :
 
 - Robotron : +2 par vaisseau, population ou industrie détruit (§ VI.5 p. 31), et 200 par bombe larguée ;
-- Missionnaire : −1 par vaisseau, population ou industrie détruit (§ VI.4 p. 29) ; +2 au lieu de −1 si la victime est
-  la cible de son Jihad, ou, pour un vaisseau ou une population, si la destruction a lieu sur un monde corrompu par
-  cette cible (§ VI.4.1, NBL-D64, NBL-D181) ; −100 par bombe, sauf sur un monde possédé par la cible de son Jihad au
-  moment du largage (§ VI.4, § VII.1.4 p. 39, NBL-D274) ;
+- Missionnaire : −1 par vaisseau ou population détruit (§ VI.4 p. 29), rien pour une industrie (NBL-D457) ; +2 au lieu
+  de −1 si la victime est la cible de son Jihad, ou, pour un VI, un VP ou une population, si la destruction a lieu sur
+  un monde corrompu par cette cible (§ VI.4.1, NBL-D64, NBL-D181, NBL-D462) ; −100 par bombe, sauf sur un monde possédé
+  ou corrompu par la cible de son Jihad au moment du largage (§ VI.4, § VII.1.4 p. 39, NBL-D274, NBL-D456) ;
 - Empereur, Pirate, Antiquaire, Explorateur, Marchand : −1 par population détruite (« Il perd un point par population
   (convertie ou non convertie) détruite ») et −100 par bombe (§ VII.1.4 p. 39).
 

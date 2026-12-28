@@ -43,7 +43,7 @@ GitHub Actions lance la même suite en trois parts (`tests/part_de_suite.py`) et
 | changer une règle ou un écran | [Changer une règle](docs/guides/changer-une-regle.md) |
 | installer ou administrer le site | [Héberger une partie](docs/guides/hebergement.md) |
 | revenir à une sauvegarde | [Revenir à une sauvegarde](docs/guides/hebergement.md#revenir-à-une-sauvegarde) |
-| connaître une règle du jeu | [La référence de jeu](docs/regles/reference-jeu-2002.md) |
+| connaître une règle du jeu | [Les règles en vigueur](docs/regles/README.md) |
 | savoir pourquoi un choix a été fait | [Les décisions](docs/decisions/README.md) |
 | travailler avec une IA | [Les consignes](AGENTS.md) |
 

@@ -1,13 +1,15 @@
 ---
 name: nebula-regles
-description: Analyser et spécifier une mécanique Nébula, un ordre, une classe, un score ou une règle de visibilité en confrontant les sources à la référence de 2002.
+description: Analyser, spécifier ou changer une mécanique Nébula, un ordre, une classe, un score ou une règle de visibilité, à partir des règles en vigueur et de leurs sources.
 ---
 
 # Spécifier une règle Nébula
 
-1. Lire `AGENTS.md` et `docs/decisions/README.md` à la racine du dépôt. Identifier
-   la version, le mode de jeu et les variantes applicables.
-2. Repérer le passage normatif du PDF 2002, le chapitre sur le déroulement
+1. Lire `AGENTS.md`, la page de la règle dans `docs/regles/` et les décisions du
+   thème. Vérifier dans le code cité par la page que c’est bien ce qui se joue. Dire si
+   la règle vaut aussi en CRUEL.
+2. Si la règle est à changer ou à compléter, remonter aux sources : la décision la plus
+   récente, le programme d’origine (NBL-D436), puis le PDF 2002, le chapitre sur le déroulement
    du tour et, si besoin, l'annexe des ordres. Citer le chapitre et la page
    imprimée. Préciser si une autre source décrit une variante ou un comportement
    observé et non une règle approuvée.
@@ -18,5 +20,6 @@ description: Analyser et spécifier une mécanique Nébula, un ordre, une classe
    possibles, un exemple discriminant et la décision attendue. Ne pas combler
    le manque par un comportement inventé.
 5. Livrer une fiche sourcée et au moins un exemple calculable. Pour une
-   implémentation autorisée, relier la règle et l'interprétation au test associé.
+   implémentation autorisée, suivre `docs/guides/changer-une-regle.md` : essai, page de
+   `docs/regles/`, aide du joueur et décision changent dans le même lot.
    Utiliser `nebula-recette-tours` si plusieurs phases ou joueurs interagissent.
