@@ -46,15 +46,14 @@ def weight_one_exposure(
     view: Knowledge, orders: tuple[Order, ...], *,
     foreign_fleets: tuple[Union["DetailedFleet", "TotalFleet"], ...] = (),
     own_role: Optional[str] = None) -> dict[str, WeightOneExposure]:
-    """Lot Q, bloc F (Q41, NBL-D263) : ordres de production qu'un budget du poids 1 réduit pourrait refuser.
+    """Ordres de production que la résolution pourrait refuser faute de budget ; simple avertissement (NBL-D263).
 
-    Aperçu seulement, sans effet sur le dépôt ni sur la résolution. Dans les profils de NBL-D160
-    (`hidden_budget_supported`), le budget du poids 1 peut tomber sous le budget publié : blocage industriel par les
-    flottes d'un autre camp publiées en orbite, supposées toutes en guerre et non alliées (posture et registre cachés,
-    VC au plus pour une flotte vue en total), et pertes de la surpopulation d'ouverture, supposées maximales. Les
-    dépenses s'exécutent alors par phase, puis dans l'ordre de saisie ; un ordre qui ne tient plus est refusé en entier
-    (`budget_du_poids_1_insuffisant`). Le pire cas reprend les coûts du contrôle du lot (`production_claims`), le coût
-    le plus haut des industries quand la classe n'est pas publiée, et le rang de chaque ordre dans le brouillon.
+    Au début du tour, le budget d'un monde peut tomber sous celui que le rapport promet : des flottes en orbite bloquent
+    ses industries, ou une surpopulation fait mourir une part de ses habitants. On suppose le pire : toute flotte d'un
+    autre joueur est ennemie et en guerre, une flotte dont seul le total est connu n'a que des VC, la perte
+    d'habitants est la plus forte possible, une industrie coûte le prix de la classe la plus chère si la classe est
+    inconnue. Les ordres dépensent ensuite par phase, puis dans l'ordre du brouillon ; celui qui ne tient plus dans le
+    budget est refusé en entier.
     """
     rank = {o.id: index for index, o in enumerate(orders)}
     own = {w.id: w.details for w in view.worlds

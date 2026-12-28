@@ -125,7 +125,7 @@ def departures(place):
             yield OrderChoice(action, place.world, place.neighbours)
     if not place.robots:
         converts = isinstance(place.details, CONVERTED_DETAILS)
-        yield from (OrderChoice(action, place.world, place.neighbours) for action in CONVERT_EMIGRATIONS
+        yield from (OrderChoice(action, place.world, place.neighbours) for action in sorted(CONVERT_EMIGRATIONS)
                     if converts or action is Action.EMIGRATE_POPULATIONS)
 
 

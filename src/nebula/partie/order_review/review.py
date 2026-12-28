@@ -55,7 +55,7 @@ def validate(
         elif order.action in CHECKS:
             found.extend(CHECKS[order.action](lot, order))
         # Restent les cargaisons, vues dans `check_totals`, et ce qui ne dépend pas du rapport : les déclarations, dont
-        # `turns` contrôle le destinataire, et la trêve générale « Z » (NBL-D362).
+        # `deposit_review` contrôle le destinataire, et la trêve générale « Z » (NBL-D362).
     found.extend(check_totals(lot))
     found.extend(check_robot_landings(lot))
     refused = {ident for d in found if d.severity == "erreur" for ident in d.orders}
