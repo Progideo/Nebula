@@ -2,7 +2,8 @@
 
 from dataclasses import replace
 
-from nebula.partie.knowledge import TotalFleet, WorldDetails
+from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.known_worlds import WorldDetails
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec, rapport

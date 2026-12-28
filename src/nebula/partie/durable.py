@@ -14,14 +14,14 @@ from nebula.regles.orders import Order
 from nebula.regles.result import DrawKey
 from nebula.regles.state import Snapshot
 from nebula.regles.turn_random import SEED_VERSION
-from . import checkpoint
-from .checkpoint import DrawPlan, PlannedDraw, RandomPlan, SeedPlan
+from .checkpoint import VERSION, capture, restore
+from .draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw, RandomPlan, SeedPlan, valid_plan
 from .publication import OwnArchive, PublishedReport, seed_treasure_reports
 from .turn_account import TurnAccount
-from .turns import (
-    Authorization, BatchRef, ClosedBatch, GameTurns, Mode, PlayerTurn, Receipt, SubmissionResult, TurnFlowError,
-    _utc,
+from .turn_records import (
+    Authorization, BatchRef, ClosedBatch, Mode, PlayerTurn, Receipt, SubmissionResult, TurnFlowError, utc,
 )
+from .turns import GameTurns
 
 
 class DurabilityError(ValueError):
@@ -105,7 +105,7 @@ class DurableGame:
                         )
                     """)
                     game._connection.execute("INSERT INTO nebula_checkpoint VALUES (1, ?, ?, ?)",
-                                             (checkpoint.VERSION, payload, _digest(payload)))
+                                             (VERSION, payload, _digest(payload)))
                 link(staged, path)
         except FileExistsError as exc:
             raise DurabilityError("stockage_existant") from exc
@@ -151,7 +151,7 @@ class DurableGame:
     @staticmethod
     def _restore(payload: str, clock: Callable[[], datetime]):
         try:
-            return checkpoint.restore(payload, clock)
+            return restore(payload, clock)
         except (ValueError, TypeError, OverflowError, RecursionError) as exc:
             raise DurabilityError("etat_corrompu") from exc
 
@@ -160,7 +160,7 @@ class DurableGame:
                  known: Optional[str] = None) -> str:
         """`known` : empreinte de l'état relu, pour ne pas revérifier un état inchangé."""
         try:
-            payload = checkpoint.capture(app, plans)
+            payload = capture(app, plans)
         except (ValueError, TypeError, OverflowError, RecursionError) as exc:
             raise DurabilityError("etat_invalide") from exc
         if known is None or _digest(payload) != known:
@@ -187,7 +187,7 @@ class DurableGame:
         if row is None:
             raise DurabilityError("etat_corrompu")
         version, payload, digest = row
-        if type(version) is not int or version != checkpoint.VERSION:
+        if type(version) is not int or version != VERSION:
             raise DurabilityError("version_etat_incompatible")
         if type(payload) is not str or _digest(payload) != digest:
             raise DurabilityError("etat_corrompu")
@@ -227,11 +227,11 @@ class DurableGame:
         """Ouverture interne non rétroactive, répétable sous le verrou du checkpoint."""
         if type(initial) is not Snapshot:
             raise TurnFlowError("instantane_invalide")
-        deadline = _utc(deadline)
+        deadline = utc(deadline)
 
         def command(app, _plans):
             existing = initial.turn in app._turns
-            if not existing and deadline <= _utc(self._clock()):
+            if not existing and deadline <= utc(self._clock()):
                 raise TurnFlowError("echeance_suivante_expiree")
             app.open(initial, deadline)
             return not existing
@@ -265,7 +265,7 @@ class DurableGame:
     def cut(self, number: int) -> None:
         """Avance l'échéance d'un tour ouvert à maintenant (NBL-D408). Les dépôts reçus restent ; sans effet sur un tour échu."""
         def command(app, _plans):
-            turn, now = app._turn(number), _utc(self._clock())
+            turn, now = app._turn(number), utc(self._clock())
             if turn.batch is not None or turn.cutoff_observed_at is not None or now >= turn.deadline:
                 return
             if any(entry.receipt.registered_at >= now for entry in turn.submissions.values()):
@@ -290,8 +290,8 @@ class DurableGame:
                 draws = tuple(PlannedDraw(key, *values) for key, values in sorted(entries.items()))
             except (AttributeError, TypeError, ValueError) as exc:
                 raise DurabilityError("plan_de_tirages_invalide") from exc
-            plan = DrawPlan(batch.reference, checkpoint.DRAW_VERSION, draws)
-            if not checkpoint.valid_plan(plan, batch.reference):
+            plan = DrawPlan(batch.reference, DRAW_VERSION, draws)
+            if not valid_plan(plan, batch.reference):
                 raise DurabilityError("plan_de_tirages_invalide")
             if number in plans and plans[number] != plan:
                 raise DurabilityError("plan_de_tirages_deja_fixe")
@@ -306,7 +306,7 @@ class DurableGame:
             if batch is None:
                 raise TurnFlowError("tour_non_gele")
             plan = SeedPlan(batch.reference, SEED_VERSION, seed)
-            if not checkpoint.valid_plan(plan, batch.reference):
+            if not valid_plan(plan, batch.reference):
                 raise DurabilityError("graine_tirage_invalide")
             if number in plans and plans[number] != plan:
                 raise DurabilityError("plan_de_tirages_deja_fixe")
@@ -327,7 +327,7 @@ class DurableGame:
                         (grant.reference, grant.role) != (batch.reference, batch.required_role)):
                     raise TurnFlowError("autorisation_requise")
                 plan = SeedPlan(batch.reference, SEED_VERSION, token_hex(32))
-                if not checkpoint.valid_plan(plan, batch.reference):
+                if not valid_plan(plan, batch.reference):
                     raise DurabilityError("graine_de_tirages_invalide")
                 plans[number] = plan
 

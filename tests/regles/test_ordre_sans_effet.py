@@ -15,12 +15,12 @@ import unittest
 from unittest.mock import patch
 
 from nebula.ecrans.report_html import _report
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint_format import encode_record, read_value
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import OwnOutcome, OwnUnforeseenOutcome
 from nebula.partie.next_turn import open_next
+from nebula.partie.player_report import OwnOutcome, OwnUnforeseenOutcome
 from nebula.partie.replay_verification import TurnStatus, verify_game
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles import fallback
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.fallback import UNFORESEEN, _smallest_blocking, resolve_turn, unforeseen_code
@@ -212,8 +212,8 @@ class GameTests(unittest.TestCase):
         with DurableGame.reopen(self.path, clock=self.clock) as game:
             self.assertEqual(verify_game(game).turns[0].status, TurnStatus.CONFORMING)
             report = game.report(self.account)
-        payload = json.loads(json.dumps(report, default=checkpoint._encode_extra))
-        self.assertEqual(checkpoint._decode(type(report), payload), report)
+        payload = json.loads(json.dumps(report, default=encode_record))
+        self.assertEqual(read_value(type(report), payload), report)
 
 
 if __name__ == "__main__":

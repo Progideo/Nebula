@@ -10,7 +10,7 @@ from nebula.regles.state_checks import _check_snapshot
 from .durable import DurableGame
 from .next_turn import next_snapshot
 from .notices import EARLY_REMINDER, NoticeLedger, reconcile_order_reminders, reconcile_publication_notices
-from .turns import TurnFlowError, _label, _utc
+from .turn_records import TurnFlowError, is_label, utc
 
 
 class Progress(str, Enum):
@@ -40,9 +40,9 @@ def run_scheduled_cycle(game: DurableGame, ledger: NoticeLedger, number: int,
                         early: timedelta = EARLY_REMINDER) -> ScheduledCycle:
     """Avance un tour choisi, puis ouvre au plus un tour à une échéance explicite."""
     if opening is not None:
-        if type(opening) is not ScheduledOpening or not _label(opening.revision):
+        if type(opening) is not ScheduledOpening or not is_label(opening.revision):
             raise ValueError("ouverture_planifiee_invalide")
-        _utc(opening.deadline)
+        utc(opening.deadline)
     progress = run_due(game, number, use_system_seed=True)
     if progress is Progress.WAIT_DEADLINE:
         return ScheduledCycle(progress, reminders_prepared=reconcile_order_reminders(game, ledger, number, early))

@@ -3,10 +3,12 @@
 from dataclasses import fields, replace
 from hashlib import sha256
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import (
-    ActiveIndustryMineDetails, DetailedFleet, IndustryWorldDetails, Knowledge, MiningWorldDetails, OwnPosturedFleet,
-    WorldDetails, WorldIntel,
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
+from nebula.partie.known_worlds import (
+    ActiveIndustryMineDetails, IndustryWorldDetails, MiningWorldDetails, WorldDetails, WorldIntel,
 )
 from nebula.partie.publication import PublishedTreasureReport, seed_treasure_reports
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
@@ -141,22 +143,23 @@ def reprise_differe(state, lots, seed, open_game=None):
     batch = app.close(state.turn)
     app.resolve(state.turn, tirages(seed))
     result = app._publication._resolved[state.turn].result
-    plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-        checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+    plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+        PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
     app.publish(state.turn)
-    payload = checkpoint.capture(app, {state.turn: plan})
+    payload = capture(app, {state.turn: plan})
     try:
-        app2, plans2 = checkpoint.restore(payload, lambda: H)
+        app2, plans2 = restore(payload, lambda: H)
     except ValueError as error:
         return str(error)[:40]
-    if checkpoint.capture(app2, plans2) != payload:
+    if capture(app2, plans2) != payload:
         return "reprise_differente"
     return None
 
 
 def partie(state, clock, reports=None):
     """Partie ouverte sur cet état, prête à recevoir les ordres des comptes `compte-<joueur>`."""
-    from nebula.partie.turns import GameTurns, Mode
+    from nebula.partie.turn_records import Mode
+    from nebula.partie.turns import GameTurns
     from tests.regles.test_cargaison_declarations import report
     from tests.partie.test_turns import H
     reports = tuple(report(p.id, state) for p in state.players) if reports is None else reports

@@ -6,12 +6,13 @@ from pathlib import Path
 from typing import Callable, Optional, Union
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import (
-    ActiveIndustryMineDetails, Knowledge, MevaWorldDetails, OwnPosturedFleet, WorldDetails, converted_details,
-    robot_details,
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnPosturedFleet
+from nebula.partie.known_worlds import (
+    ActiveIndustryMineDetails, MevaWorldDetails, WorldDetails, converted_details, robot_details,
 )
 from nebula.partie.publication import PublishedReport
-from nebula.partie.turns import TurnFlowError
+from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.exploration import seed_exploration_ledger
 from nebula.regles.jihad_turn import seed_jihad_ledger
 from nebula.regles.orders import Profile

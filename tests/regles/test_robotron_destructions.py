@@ -12,10 +12,14 @@ import random
 import unittest
 
 from nebula.ecrans.report_html import _MOTIVES, _report
-from nebula.partie.drafts import choices
-from nebula.partie.knowledge import Knowledge, OwnFleet, TotalFleet, WorldDetails, WorldIntel, project_report
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet, TotalFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.order_choices import choices
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import following_snapshot

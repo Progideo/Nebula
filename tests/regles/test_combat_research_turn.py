@@ -6,7 +6,7 @@ import unittest
 
 from nebula.partie.durable import DurableGame
 from nebula.partie.next_turn import open_next
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, ObservationResearchPlayer
 from tests.aides.parties import avec, rapport

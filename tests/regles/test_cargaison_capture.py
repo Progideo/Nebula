@@ -15,8 +15,10 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import carried_population
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.checkpoint_format import encode_record
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import carried_population
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import avec, resoudre
 from tests.partie.test_turns import H, TICK
@@ -65,7 +67,7 @@ class ProfileTests(unittest.TestCase):
         # NBL-D125 : aucun champ nouveau ; l'instantané et le point de reprise ont les champs de `/2`.
         fe = war("FE", "E", "N", 4)
         here, there = setup(fe, cargo=(("FE", 4),)), setup(fe, cargo=(("FE", 4),), state=replace(STATE, profile=BASE))
-        self.assertEqual(set(checkpoint._encode_extra(here)), set(checkpoint._encode_extra(there)))
+        self.assertEqual(set(encode_record(here)), set(encode_record(there)))
         self.assertEqual(set(asdict(finish(state=here))) , set(asdict(finish(state=there))))
 
 
@@ -180,8 +182,8 @@ class FlowTests(unittest.TestCase):
         result = app._publication._resolved[4].result
         self.assertEqual((final(result, "N").owner, cargo(result)), ("E", {}))
         self.assertEqual(resoudre(state, batch.engine_batch, seeded_draws(4)), result)
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
         own = {f.id: f for f in app.report("compte-e").knowledge.own_fleets}
         self.assertEqual(carried_population(own["FE"]), 0)
@@ -192,9 +194,9 @@ class FlowTests(unittest.TestCase):
         published = repr(asdict(k_report))
         self.assertNotIn("dechargement_populations", published)
         self.assertNotIn("non-convertis", published)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         restored.open(r2.following(state, result, "v5"), H + timedelta(days=7))
 

@@ -1,9 +1,11 @@
 import unittest
 from dataclasses import asdict, replace
 
-from nebula.partie.knowledge import (
-    DetailedFleet, Knowledge, OwnFleet, WorldDetails, WorldIntel, project_report, validate,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.order_review.review import validate
+from nebula.partie.projection import project_report
 from nebula.regles.errors import UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, MiningWorld, ObservationResearchPlayer, World

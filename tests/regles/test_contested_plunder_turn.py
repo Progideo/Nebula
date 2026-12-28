@@ -8,7 +8,7 @@ import unittest
 
 from nebula.partie.arbitration_replay import ReplayError, _digest, capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.published_names import NamesFreeze
 from nebula.regles.result import Draw, Event

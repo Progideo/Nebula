@@ -3,9 +3,11 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import (
-    Knowledge, OwnPosturedFleet, TotalFleet, WorldDetails, WorldIntel, project_report, validate,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnPosturedFleet, TotalFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.order_review.review import validate
+from nebula.partie.projection import project_report
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.piracy_turn import plan_piracy
 from nebula.regles.result import Event

@@ -9,7 +9,7 @@ from dataclasses import replace
 import json
 import unittest
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint_format import encode_record, read_value
 from nebula.regles.exploration import ExplorerLedgerEntry, MevaMinesLedger, StartPotential
 from nebula.regles.mining import MevaMineResult, settle_meva_mine
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
@@ -200,15 +200,15 @@ class MevaMinesLedgerTests(unittest.TestCase):
         result = finish(meva("m", "A", "FA", 1), meva("h", "A", "FH", 1))
         state = following(result, STATE)
         for value, kind in ((result, type(result)), (state, Snapshot)):
-            payload = json.loads(json.dumps(value, default=checkpoint._encode_extra))
-            decoded = checkpoint._decode(kind, payload)
+            payload = json.loads(json.dumps(value, default=encode_record))
+            decoded = read_value(kind, payload)
             self.assertEqual(decoded, value)
             self.assertIs(type(decoded.exploration), MevaMinesLedger)
         for ledger in (MevaMinesLedger(LEDGER.explorers, LEDGER.counts, LEDGER.starts, (("M1", 1),)),
                        MevaMinesLedger(LEDGER.explorers, LEDGER.counts, LEDGER.starts)):
             with self.subTest(kind=type(ledger).__name__):
                 old = replace(STATE, exploration=ledger)
-                decoded = checkpoint._decode(Snapshot, json.loads(json.dumps(old, default=checkpoint._encode_extra)))
+                decoded = read_value(Snapshot, json.loads(json.dumps(old, default=encode_record)))
                 self.assertIs(type(decoded.exploration), type(ledger))
                 self.assertEqual(decoded, old)
 

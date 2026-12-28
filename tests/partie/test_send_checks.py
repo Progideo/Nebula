@@ -3,7 +3,8 @@
 from types import SimpleNamespace
 import unittest
 
-from nebula.partie.knowledge import OwnFleet, WorldDetails, WorldIntel
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
 from nebula.partie.send_checks import reminders_of
 from nebula.regles.orders import Action, Order
 from tests.aides.parties import avec

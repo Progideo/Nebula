@@ -25,10 +25,13 @@ from nebula.creation.first_turn import provision_pilot
 from nebula.creation.galaxy import GalaxySpec
 from nebula.creation.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.ecrans.report_html import _MOTIVES
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import TotalFleet, project_report
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import TotalFleet
 from nebula.partie.next_turn import next_snapshot
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.combat_turn import attack_power, split_grouped_loss
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
@@ -169,7 +172,7 @@ class MartyrsOutsideTheSliceTests(unittest.TestCase):
 class DepositTests(unittest.TestCase):
 
     def test_preview_of_a_missionary_fire(self):
-        from nebula.partie.knowledge import validate
+        from nebula.partie.order_review.review import validate
         state = setup(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6))
         view = prior_view("M", state)
         result = validate(view, PROFILE, (Order("m", "M", FIRE, "FM", "FE"),),
@@ -328,12 +331,12 @@ class DurableTests(unittest.TestCase):
         app.resolve(4, Draws(arrondi_conversion=3))
         result = app._publication._resolved[4].result
         self.assertEqual(penalty(result, "M"), -2)
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         self.assertEqual(restored._publication._resolved[4].result.profile, PROFILE)
         self.assertIn((PENALTY, -2), restored.report("compte-m", 4).score.motives)

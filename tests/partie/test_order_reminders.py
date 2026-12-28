@@ -14,7 +14,7 @@ from nebula.partie.notices import (
     REMINDER_H48, REMINDER_H6, NoticeKey, NoticeLedger, NoticeState, reconcile_order_reminders,
     reserve_order_reminder,
 )
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, H, TICK, TURN

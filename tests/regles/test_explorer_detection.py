@@ -3,7 +3,8 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from nebula.partie.knowledge import BlackHoleIntel, WorldIntel, project_report
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
+from nebula.partie.projection import project_report
 from nebula.regles.orders import Action, Order, RouteOrder
 from tests.aides.parties import avec
 from tests.regles.test_radar_projection import A, B, STATE as RADAR_STATE, at_radar, change, finish, world

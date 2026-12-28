@@ -14,10 +14,11 @@ from nebula.ecrans.replay import replay_body, turn_events
 from nebula.ecrans.team import merge
 from nebula.partie.annexes import PlayerNote
 from nebula.partie.forecast import HORIZON, forecast
-from nebula.partie.knowledge import (
-    BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel, project_own_treasures, published_links, treasure_piece,
-)
-from nebula.partie.turns import own_fiche
+from nebula.partie.knowledge import published_links
+from nebula.partie.known_fleets import DetailedFleet, TotalFleet
+from nebula.partie.known_treasures import project_own_treasures, treasure_piece
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
+from nebula.partie.own_fiche import own_fiche
 from nebula.regles.orders import Action, Order, RouteOrder
 from nebula.regles.state import World
 from nebula.regles.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation

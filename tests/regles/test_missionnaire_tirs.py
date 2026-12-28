@@ -15,7 +15,8 @@ from dataclasses import replace
 import re
 import unittest
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.regles.combat_turn import split_cargo_loss
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import Jihad
@@ -74,15 +75,15 @@ def played(state, lots, seed=4):
     batch = app.close(state.turn)
     app.resolve(state.turn, seeded_draws(seed))
     result = app._publication._resolved[state.turn].result
-    plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-        checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+    plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+        PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
     app.publish(state.turn)
-    payload = checkpoint.capture(app, {state.turn: plan})
+    payload = capture(app, {state.turn: plan})
     return result, payload if isinstance(payload, str) else payload.decode()
 
 
-def restore(text):
-    return checkpoint.restore(text, lambda: H)
+def reopened(text):
+    return restore(text, lambda: H)
 
 
 # --- Profil -------------------------------------------------------------------------------------------------
@@ -172,7 +173,7 @@ class FlowTests(unittest.TestCase):
         state = scene(war("FE", "E", "J0", 10), war("FM", "M", "P0", 10), converts=(Converts("J0", "K", 4),))
         result, text = played(state, {"E": (fire("e", "E", "FE"),), "M": (fire("m", "M", "FM"),)})
         self.assertEqual(motives(result, "K")["martyrs"], 4)
-        restored, _ = restore(text)
+        restored, _ = reopened(text)
         self.assertEqual(restored._publication._resolved[4].result, result)
         self.assertIn('["martyrs",4]', text)
         self.assertIn('["populations_detruites",-5]', text)
@@ -181,7 +182,7 @@ class FlowTests(unittest.TestCase):
         # J0 surpeuplé (24 habitants) : la mortalité d'initialisation le « touche » avant le poids 14.
         state = scene(war("FE", "E", "J0", 10), converts=(Converts("J0", "K", 4),), J0={"population": 24})
         result, text = played(state, {"E": (fire("e", "E", "FE"),)})
-        restore(text)
+        reopened(text)
         lost = re.search(r'\{[^{}]*"kind":"convertis_tues_par_tir"[^{}]*\}', text).group(0)
         self.assertIn('"amount":1', lost)
         self.assertIn('["martyrs",2]', text)

@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from nebula.partie.knowledge import WorldIntel
+from nebula.partie.known_worlds import WorldIntel
 from nebula.regles.orders import Action, Order, Profile
 from nebula.regles.state import FrozenOrders, World
 from tests.aides.parties import avec, resoudre

@@ -23,11 +23,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from nebula.partie import checkpoint
+from nebula.partie import replay_verification
+from nebula.partie.checkpoint_format import Checkpoint, encode_record, read_value
 from nebula.partie.durable import DurabilityError, DurableGame, _digest
 from nebula.partie.next_turn import next_snapshot, open_next
 from nebula.partie.replay_verification import Divergence, GameVerification, TurnStatus, TurnVerification, verify_game
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.orders import Action, Order
 from nebula.regles.result import following_snapshot
 from tests.aides import partie_complete_mesure as M
@@ -54,11 +55,11 @@ def waiting(turn):
 
 
 def decoded(payload):
-    return checkpoint._decode(checkpoint._Checkpoint, json.loads(payload))
+    return read_value(Checkpoint, json.loads(payload))
 
 
 def encoded(state):
-    return json.dumps(state, default=checkpoint._encode_extra, sort_keys=True, separators=(",", ":"))
+    return json.dumps(state, default=encode_record, sort_keys=True, separators=(",", ":"))
 
 
 def with_turn(state, number, **fields):
@@ -162,7 +163,7 @@ class CompleteGameTests(unittest.TestCase):
 
     def test_aucune_lecture_ni_transition_n_appelle_la_verification(self):
         # Le module n'est importé par aucun autre : la reprise, les lectures et le web ne peuvent pas l'atteindre.
-        source = Path(checkpoint.__file__).parents[1]
+        source = Path(replay_verification.__file__).parents[1]
         self.assertEqual([p.name for p in sorted(source.rglob("*.py")) if p.name != "replay_verification.py"
                           and "replay_verification" in p.read_text(encoding="utf-8")], [])
         account = next(iter(self.bindings))

@@ -52,8 +52,6 @@ class ReportScope:
     """Périmètre interne de projection. Ne jamais le servir à un joueur."""
     mentions: ReportMentions
     visible: frozenset[str]
-    at_end: frozenset[str]
-    empty_landings: frozenset[str]
     own: tuple[Fleet, ...]
     outcomes: tuple[object, ...]
 
@@ -63,8 +61,8 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     teleported = {o.passage.fleet for o in result.outcomes if isinstance(o, BlackHoleOutcome)}
     empty_landings = {f.id for f in result.final.fleets if f.id in teleported and not (f.vc or f.vt)}
     own = tuple(f for f in result.final.fleets if f.owner == player)
-    at_end = {f.world for f in own if f.id not in empty_landings}
-    visible = at_end | {f.world for f in prior_fleets if f.owner == player}
+    visible = {f.world for f in own if f.id not in empty_landings}
+    visible.update(f.world for f in prior_fleets if f.owner == player)
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
     # Lot R6 (NBL-D94) : des robots émigrés renseignent leur propriétaire comme des populations (§ IV.2 p. 14).
@@ -104,8 +102,7 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     mentions = ReportMentions(
         frozenset(described), frozenset(holes), frozenset(neighbours - described - holes),
     )
-    return ReportScope(mentions, frozenset(visible), frozenset(at_end), frozenset(empty_landings),
-                       own, outcomes)
+    return ReportScope(mentions, frozenset(visible), own, outcomes)
 
 
 def report_mentions(result: Resolution, player: str) -> ReportMentions:

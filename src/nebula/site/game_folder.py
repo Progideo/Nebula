@@ -22,7 +22,7 @@ from nebula.partie.durable_conversations import DurableConversations
 from nebula.partie.durable_drafts import DurableDraftStore
 from nebula.partie.notices import NoticeLedger, early_reminder
 from nebula.partie.runner import ScheduledOpening, run_scheduled_cycle
-from nebula.partie.turns import _utc
+from nebula.partie.turn_records import utc
 from nebula.regles.orders import COMPLETE_PROFILE, CRUEL_PROFILE
 from .arbiter_web import ArbiterPages
 from .game_source import GameSource
@@ -86,7 +86,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
                 thing: bool = True, cruel: bool = False) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
     folder = Path(folder).resolve()
-    if type(settings.turn_hours) is not int or settings.turn_hours < 1 or _utc(first_deadline) <= clock():
+    if type(settings.turn_hours) is not int or settings.turn_hours < 1 or utc(first_deadline) <= clock():
         raise ValueError("calendrier_invalide")
     if folder.exists():
         raise ValueError("dossier_existant")
@@ -99,7 +99,7 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
         write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing, cruel=cruel)
-        limit = _utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
+        limit = utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
                               f"Bonjour,\n\nVotre partie de Nebula est ouverte. Vous pouvez donner vos premiers ordres "
@@ -200,7 +200,7 @@ def status(folder: Path, *, clock: Callable[[], datetime] = _now) -> str:
         number = max(app._turns)
         done = app._publication._progress(number)[1]
         count = sum(game.receipt(account, number) is not None for account in app._members)
-        deadline = _utc(app._turns[number].deadline).isoformat(timespec="minutes")
+        deadline = utc(app._turns[number].deadline).isoformat(timespec="minutes")
     return f"tour={number} {'termine' if done else f'cloture={deadline} depots={count}/{len(app._members)}'}"
 
 

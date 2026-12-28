@@ -3,7 +3,7 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import OwnFleet
+from nebula.partie.known_fleets import OwnFleet
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec

@@ -7,7 +7,8 @@ import unittest
 from nebula.creation.first_turn import provision_pilot
 from nebula.creation.galaxy import GalaxySpec
 from nebula.creation.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.partie.knowledge import BlackHoleIntel, Knowledge, WorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
 from nebula.regles.exploration import ExplorerLedgerEntry, StartPotential, seed_exploration_ledger
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.state import ObservationResearchPlayer, World

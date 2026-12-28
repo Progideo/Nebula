@@ -4,7 +4,7 @@ from collections import Counter
 from html import escape
 from typing import Callable, Optional
 
-from nebula.partie.knowledge import NamedWorldIntel
+from nebula.partie.known_worlds import NamedWorldIntel
 from nebula.partie.turn_account import LOSSES, Fact, OrderAccount
 from nebula.regles.espionage import LABELS
 from nebula.regles.fallback import UNFORESEEN

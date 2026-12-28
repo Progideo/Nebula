@@ -7,9 +7,10 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import validate
 from nebula.partie.next_turn import open_next
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.order_review.review import validate
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, WorldNameOrder
 from nebula.regles.published_names import NamesFreeze
 from nebula.regles.result import Event

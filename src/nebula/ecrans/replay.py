@@ -8,8 +8,8 @@ from html import escape
 from typing import Optional
 from urllib.parse import urlencode
 
-from nebula.partie.drafts import world_of
-from nebula.partie.knowledge import _treasure_label
+from nebula.partie.known_treasures import treasure_label
+from nebula.partie.order_families import world_of
 from nebula.partie.turn_account import LOSSES
 from nebula.regles.treasure_inventory import TreasureLocation
 from .account_html import _losses, order_text, sentence
@@ -258,7 +258,7 @@ def world_sheet(frame, world, events, base: str) -> str:
                    f'{escape(_fleet_facts(frame, f))}</small></span></li>' for f in fleets)
     here = {f.id for f in fleets}
     pieces = "".join(
-        f"<li>{escape(_treasure_label(piece))} <small>{'au sol' if piece.location is TreasureLocation.WORLD else f'à bord de la flotte {escape(piece.holder)}'}</small></li>"
+        f"<li>{escape(treasure_label(piece))} <small>{'au sol' if piece.location is TreasureLocation.WORLD else f'à bord de la flotte {escape(piece.holder)}'}</small></li>"
         for piece in state.treasures or ()
         if (piece.holder == world.id if piece.location is TreasureLocation.WORLD else piece.holder in here))
     told = "".join(f"<li>{escape(row)}</li>" for row in events.get(world.id, ()))

@@ -7,9 +7,10 @@ from threading import Event
 import unittest
 from unittest.mock import Mock, patch
 
-from nebula.partie.knowledge import validate
+from nebula.partie.order_review.review import validate
 from nebula.partie.publication import PlayerAccessDenied, PublicationError
-from nebula.partie.turns import AuthorizationDenied, GameTurns, Mode, Role, TurnFlowError
+from nebula.partie.turn_records import AuthorizationDenied, Mode, Role, TurnFlowError
+from nebula.partie.turns import GameTurns
 from nebula.regles.resolution import resolve_turn
 from tests.aides.parties import avec, rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
@@ -102,7 +103,7 @@ class ClotureONR(unittest.TestCase):
             close_attempted.set()
             return app.close(TURN)
 
-        with patch("nebula.partie.turns.validate", side_effect=slow_validation):
+        with patch("nebula.partie.deposit_review.validate", side_effect=slow_validation):
             with ThreadPoolExecutor(max_workers=3) as pool:
                 submitting = pool.submit(app.submit, ACCOUNT_A, TURN, ())
                 try:
@@ -136,7 +137,7 @@ class ClotureONR(unittest.TestCase):
 
                 with self.assertRaisesRegex(TurnFlowError, "depot_tardif"):
                     if at_validation:
-                        with patch("nebula.partie.turns.validate", side_effect=validate_while_clock_ticks):
+                        with patch("nebula.partie.deposit_review.validate", side_effect=validate_while_clock_ticks):
                             app.submit(ACCOUNT_A, TURN, ())
                     else:
                         self.now = observed

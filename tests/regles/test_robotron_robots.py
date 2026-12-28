@@ -11,10 +11,14 @@ NBL-D72 à NBL-D76. Base `robotron-combat/1` (NBL-D67 à NBL-D71).
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import project_report, robotized, robots_report_matches
-from nebula.regles.orders import Action, COMPLETE_PROFILE, Order
+from nebula.partie.known_worlds import robotized
+from nebula.partie.projection import project_report
+from nebula.partie.report_matches import robots_report_matches
+from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import MiningWorld
+from tests.aides.parties import avec
 from tests.regles import test_robotron_combat as r2
+from tests.regles.test_missionnaire_conversion import war
 
 
 PROFILE = COMPLETE_PROFILE
@@ -124,8 +128,6 @@ def check_turn(stats, state, result, app):
                 stats["robots_publies_hors_population"] += w.details.robots != w.details.population
 
 
-from tests.regles.test_missionnaire_conversion import war  # noqa: E402  (flotte en guerre, ou en paix)
-from tests.aides.parties import avec
 
 
 def emigrate(ident, player, source, target, amount):

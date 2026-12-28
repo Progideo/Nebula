@@ -8,10 +8,12 @@ import unittest
 
 from nebula.ecrans.draft_html import _form, _label, _meva_overflows
 from nebula.ecrans.draft_web import command
-from nebula.partie.drafts import DraftStore, DraftUnavailable, choices
-from nebula.partie.knowledge import (
-    DetailedFleet, MevaWorldDetails, OwnPosturedFleet, OwnTreasure, WorldDetails, validate,
-)
+from nebula.partie.drafts import DraftStore, DraftUnavailable
+from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
+from nebula.partie.known_worlds import MevaWorldDetails, WorldDetails
+from nebula.partie.order_choices import choices
+from nebula.partie.order_review.review import validate
+from nebula.partie.player_report import OwnTreasure
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.treasure_inventory import TreasureLocation
 from tests.aides.parties import avec

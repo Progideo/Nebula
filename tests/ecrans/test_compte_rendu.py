@@ -10,7 +10,10 @@ from nebula.ecrans.board_paths import distances
 from nebula.ecrans.draft_html import order_words
 from nebula.partie import turn_account as accounts
 from nebula.partie.draft_route import graph_of
-from nebula.partie.knowledge import BlackHoleIntel, Knowledge, OwnPosturedFleet, WorldIntel, published_links, validate
+from nebula.partie.knowledge import Knowledge, published_links
+from nebula.partie.known_fleets import OwnPosturedFleet
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
+from nebula.partie.order_review.review import validate
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.turn_account import OrderAccount, turn_account
 from nebula.regles.fallback import UNFORESEEN
@@ -335,7 +338,7 @@ class ReachTests(unittest.TestCase):
 
     def test_le_depot_accepte_le_trajet_propose(self):
         view = Knowledge("p", "Noé", 4, 3, self.worlds, (OwnPosturedFleet("7", "A", 9, 0, 0, True),), ())
-        self.assertEqual(graph_of(view, COMPLETE_PROFILE), published_links(self.worlds))
+        self.assertEqual(graph_of(view), published_links(self.worlds))
         codes = lambda *path: [d.code for d in validate(view, COMPLETE_PROFILE, (
             RouteOrder("o1", "Noé", Action.ROUTE, "7", path=path),)).diagnostics if d.severity == "erreur"]
         self.assertEqual(codes("B", "C"), [])

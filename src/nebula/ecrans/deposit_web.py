@@ -6,7 +6,7 @@ from typing import Callable, Optional, Protocol
 from nebula.partie.drafts import DraftUnavailable
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.publication import PublishedReport
-from nebula.partie.turns import PlayerTurn, Receipt, SubmissionResult
+from nebula.partie.turn_records import PlayerTurn, Receipt, SubmissionResult
 from nebula.regles.orders import Order
 
 

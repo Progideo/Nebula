@@ -7,12 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.partie import checkpoint
 from nebula.partie.arbitration_replay import capture_replay, replay
+from nebula.partie.checkpoint_format import encode_record
 from nebula.partie.durable import DurableGame
 from nebula.partie.next_turn import next_snapshot, open_next
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet
@@ -100,7 +100,7 @@ class MpLoadingRightsTests(unittest.TestCase):
                 for viewer in ("A", "C"):
                     report = db.report(f"compte-{viewer}", 4)
                     self.assertEqual(report.orders, ())
-                    self.assertNotIn("mp_loading_grants", checkpoint._encode_extra(report))
+                    self.assertNotIn("mp_loading_grants", encode_record(report))
                 following = next_snapshot(db, 4, "tour-5")
                 deadline = H + timedelta(hours=1)
                 self.assertEqual(following.mp_loading_grants, (("B", "A"),))

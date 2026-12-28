@@ -14,7 +14,7 @@ from nebula.partie.notices import (
     NoticeKey, NoticeLedger, NoticeState, reconcile_order_reminders, reconcile_publication_notices,
 )
 from nebula.partie.runner import Progress, run_due
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from tests.aides.parties import rapport
 from tests.comptes.test_access import URL, AccessCase
 from tests.partie.test_publication import MEMBERS, STATE, VIEW_C

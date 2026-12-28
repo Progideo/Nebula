@@ -15,7 +15,7 @@ import sqlite3
 from typing import Callable, Iterable, Mapping, Optional, Union
 
 from nebula.regles.research import CLASSES
-from .turns import _utc
+from .turn_records import utc
 
 _FORMAT = 1
 MAX_CELL = 99  # Plus grande case, en valeur absolue, où un joueur place un monde.
@@ -245,7 +245,7 @@ class Annexes:
         return None if row is None else StoredFile(row[0], row[1], row[2], datetime.fromisoformat(row[3]), row[4])
 
     def add_file(self, account: str, name: str, kind: str, content: str) -> StoredFile:
-        stored = StoredFile(token_hex(8), name[:120], kind, _utc(self._clock()), content)
+        stored = StoredFile(token_hex(8), name[:120], kind, utc(self._clock()), content)
         with self._transaction(write=True) as db:
             if db.execute("SELECT count(*) FROM file WHERE account = ?", (account,)).fetchone()[0] >= MAX_FILES:
                 raise ValueError("trop_de_fichiers")
@@ -261,7 +261,7 @@ class Annexes:
 
     def send_anonymous(self, account: str, game: str, recipient: str, text: str) -> None:
         """L'appelant a déjà vérifié la rencontre. Le compte auteur reste interne : aucune lecture ne le rend."""
-        text, now = _letter(text), _utc(self._clock())
+        text, now = _letter(text), utc(self._clock())
         with self._transaction(write=True) as db:
             sent = [row[0] for row in db.execute("SELECT at FROM anonymous WHERE game = ? AND author = ?", (game, account))]
             if sum((now - datetime.fromisoformat(at)).total_seconds() < 86400 for at in sent) >= MAX_ANONYMOUS:
@@ -280,7 +280,7 @@ class Annexes:
     def write_players(self, game: str, players: Iterable[str], text: str) -> tuple[str, ...]:
         """L'arbitre écrit à un ou plusieurs joueurs, chacun dans sa propre conversation : tous le reçoivent, ou aucun. Rend ceux à qui
         le message est vraiment nouveau : un second clic ne l'envoie pas deux fois. L'appelant a vérifié qui écrit et à qui."""
-        text, now, told = _letter(text), _utc(self._clock()), []
+        text, now, told = _letter(text), utc(self._clock()), []
         with self._transaction(write=True) as db:
             for player in players:
                 last = db.execute("SELECT at, body FROM referee WHERE game = ? AND player = ? AND from_player = 0 ORDER BY id DESC LIMIT 1", (game, player)).fetchone()
@@ -291,7 +291,7 @@ class Annexes:
 
     def answer_referee(self, game: str, player: str, text: str) -> None:
         """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation."""
-        text, now = _letter(text), _utc(self._clock())
+        text, now = _letter(text), utc(self._clock())
         with self._transaction(write=True) as db:
             past = db.execute("SELECT from_player, at FROM referee WHERE game = ? AND player = ?", (game, player)).fetchall()
             if all(mine for mine, _ in past):
@@ -317,7 +317,7 @@ class Annexes:
 
     def send_sheet(self, account: str, game: str, recipient: str, world: str, turn: int) -> None:
         """L'appelant a déjà vérifié la rencontre et le monde. Renvoyer la même fiche ne fait rien."""
-        now = _utc(self._clock())
+        now = utc(self._clock())
         with self._transaction(write=True) as db:
             if db.execute("SELECT 1 FROM sheet WHERE game = ? AND sender = ? AND recipient = ? AND world = ? AND turn = ?",
                           (game, account, recipient, world, turn)).fetchone():

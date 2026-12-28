@@ -3,7 +3,8 @@
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import TotalFleet, validate
+from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import ObservationResearchPlayer
 from tests.aides.parties import avec

@@ -21,7 +21,7 @@ from nebula.creation.launch import treasure_catalogue
 from nebula.partie.durable import DurableGame
 from nebula.partie.notices import early_reminder
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import TurnFlowError
+from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.research import CLASSES
 from nebula.service import main
 from nebula.site import lobby_web

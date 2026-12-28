@@ -8,7 +8,8 @@ import unittest
 from dataclasses import replace
 
 from nebula.ecrans.draft_html import _label, weight_one_notice
-from nebula.partie.knowledge import WeightOneExposure, validate
+from nebula.partie.order_review.exposure import WeightOneExposure
+from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, Profile, RouteOrder
 from nebula.regles.state import Fleet, World
 from tests.aides.parties import etat, joueur, vue

@@ -7,11 +7,13 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from nebula.partie.checkpoint import _decode, _encode_extra
-from nebula.partie.drafts import choices
-from nebula.partie.knowledge import (
-    Knowledge, OwnBombFleet, OwnLoadedBombFleet, WorldDetails, WorldIntel, _unload_pool, project_report,
-)
+from nebula.partie.checkpoint_format import encode_record, read_value
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnBombFleet, OwnLoadedBombFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.order_choices import choices
+from nebula.partie.order_review.people_cargo import unload_pool
+from nebula.partie.projection import project_report
 from nebula.regles.black_hole_turn import BlackHolePassage
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder
 from nebula.regles.state import BombLedger, Fleet, PopulationCargo, RobotCargo
@@ -136,9 +138,9 @@ class BlackHoleRouteTests(TripCase):
     def test_le_point_de_reprise_garde_les_pertes(self):
         for lost in (0, 3):
             passage = BlackHolePassage("F", "T", "B", 1, 0, 0, lost)
-            raw = json.loads(json.dumps(passage, default=_encode_extra))
+            raw = json.loads(json.dumps(passage, default=encode_record))
             self.assertEqual("people_lost" in raw, bool(lost))
-            self.assertEqual(_decode(BlackHolePassage, raw), passage)
+            self.assertEqual(read_value(BlackHolePassage, raw), passage)
 
 
 class MixedLoadTests(TripCase):
@@ -162,15 +164,15 @@ class MixedLoadTests(TripCase):
         report = project_report(result, prior.knowledge, prior_names=prior.known_names)
         shown = next(f for f in report.knowledge.own_fleets if f.id == self.guard)
         self.assertEqual((type(shown), shown.population, shown.converts, shown.robots), (OwnLoadedBombFleet, 5, 0, 0))
-        self.assertEqual(_decode(OwnLoadedBombFleet, json.loads(json.dumps(shown, default=_encode_extra))), shown)
+        self.assertEqual(read_value(OwnLoadedBombFleet, json.loads(json.dumps(shown, default=encode_record))), shown)
         # « D x P » ne prend que les populations et les convertis, jamais les robots (même compte que le moteur).
-        self.assertEqual(_unload_pool(Action.UNLOAD_POPULATIONS,
+        self.assertEqual(unload_pool(Action.UNLOAD_POPULATIONS,
                                       OwnLoadedBombFleet("F", "A", 15, 0, 0, True, 2, 1, 4)), 3)
         # Le point de reprise n'écrit pas le type : l'union de `own_fleets` doit rendre la même flotte.
         for cargo in ((5, 0, 0), (0, 3, 0), (0, 0, 2), (1, 3, 2)):
             fleet = OwnLoadedBombFleet("F", "A", 15, 0, 0, True, *cargo)
             view = Knowledge("G", self.empire, 4, 1, (), (fleet,), ())
-            self.assertEqual(_decode(Knowledge, json.loads(json.dumps(view, default=_encode_extra))), view)
+            self.assertEqual(read_value(Knowledge, json.loads(json.dumps(view, default=encode_record))), view)
         # Le tour suivant s'ouvre, et la flotte charge encore puis largue.
         following = replace(state, turn=state.turn, bombs=BombLedger((self.guard,)),
                             population_cargo=(PopulationCargo(self.guard, 5),))

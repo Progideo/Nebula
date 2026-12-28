@@ -6,8 +6,9 @@ import unittest
 
 from nebula.partie.arbitration_replay import capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import DetailedFleet, TotalFleet, WorldDetails, WorldIntel
-from nebula.partie.turns import Mode
+from nebula.partie.known_fleets import DetailedFleet, TotalFleet
+from nebula.partie.known_worlds import WorldDetails, WorldIntel
+from nebula.partie.turn_records import Mode
 from nebula.regles.duel import NavalForce, resolve_exchange
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder

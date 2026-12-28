@@ -15,7 +15,8 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
 
-from nebula.partie import checkpoint as _checkpoint
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import avec
 from tests.partie.test_turns import H, TICK
@@ -118,7 +119,7 @@ class FlowTests(unittest.TestCase):
     def test_checkpoint_recomputes_the_fire(self):
         state = setup(war("FM", "M", "J0", 10), J0={"vp": 2})
         app, payload = checkpoint(state, {"M": (fire("a", "M", "FM"),)})
-        restored, _ = _checkpoint.restore(payload, lambda: H)
+        restored, _ = restore(payload, lambda: H)
         self.assertEqual(restored._publication._resolved[STATE.turn].result, app._publication._resolved[STATE.turn].result)
         for old, new in (('"amount":3,"kind":"populations_tuees_par_tir"', '"amount":4,"kind":"populations_tuees_par_tir"'),
                          ('"kind":"populations_tuees_par_tir","phase":"14","player":"M"',
@@ -166,10 +167,10 @@ def checkpoint(state, lots):
     batch = app.close(state.turn)
     app.resolve(state.turn, seeded_draws(4))
     result = app._publication._resolved[state.turn].result
-    plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
-        _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+    plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+        PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
     app.publish(state.turn)
-    payload = _checkpoint.capture(app, {state.turn: plan})
+    payload = capture(app, {state.turn: plan})
     return app, payload if isinstance(payload, str) else payload.decode()
 
 

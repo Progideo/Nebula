@@ -9,7 +9,8 @@ fait pas d'embuscade (R02 § VII.1.5 p. 40) : `crossed_routes_supported` étend 
 from dataclasses import replace
 import unittest
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.regles.orders import Action, Order
 from nebula.regles.state import Fleet
 from tests.aides import parties
@@ -36,13 +37,13 @@ def restore_forged(seed, state, lots, forge):
     batch = app.close(state.turn)
     app.resolve(state.turn, seeded_draws(seed))
     stored = app._publication._resolved[state.turn]
-    plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-        checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(stored.result.draws, key=lambda d: d.key)))
+    plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+        PlannedDraw(d.key, d.bound, d.value) for d in sorted(stored.result.draws, key=lambda d: d.key)))
     app._publication._resolved[state.turn] = replace(stored, result=forge(stored.result))
     app.publish(state.turn)
-    payload = checkpoint.capture(app, {state.turn: plan})
+    payload = capture(app, {state.turn: plan})
     try:
-        checkpoint.restore(payload, lambda: H)
+        restore(payload, lambda: H)
     except ValueError as exc:
         return str(exc)
     return None

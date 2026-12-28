@@ -14,9 +14,11 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
 
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import carried_population
-from nebula.partie.turns import GameTurns, Mode, TurnFlowError
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import carried_population
+from nebula.partie.turn_records import Mode, TurnFlowError
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, POPULATION_DECLARATIONS, Action, Order
 from tests.aides.parties import resoudre
@@ -182,8 +184,8 @@ class FlowTests(unittest.TestCase):
         app.resolve(4, seeded_draws(4))
         result = app._publication._resolved[4].result
         self.assertEqual((result.population_loading_grants, cargo(result)), ((("E", "J"),), {"FJ": 4}))
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
         # NBL-D123 : ni le registre ni la déclaration n'apparaissent dans un rapport ; J ne voit que sa cargaison.
         for account in ("compte-e", "compte-j", "compte-k"):
@@ -193,9 +195,9 @@ class FlowTests(unittest.TestCase):
         own = {f.id: f for f in app.report("compte-j").knowledge.own_fleets}
         self.assertEqual(carried_population(own["FJ"]), 4)
         self.assertNotIn("'FJ', 4", repr(asdict(app.report("compte-e"))))
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         self.assertEqual(resoudre(state, batch.engine_batch, seeded_draws(4)), result)
         text = payload if isinstance(payload, str) else payload.decode()

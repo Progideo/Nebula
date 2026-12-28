@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 import unittest
 
-from nebula.partie.knowledge import robots_report_matches
+from nebula.partie.report_matches import robots_report_matches
 from nebula.regles.orders import (
     ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, COMPLETE_PROFILE, EMIGRATIONS, ROBOT_TRANSFORMS, Action, Order,
 )

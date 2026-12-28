@@ -7,10 +7,11 @@ R02 § VI.6.2 pp. 33–35 (indicateur « visible par tous », ordre
 from dataclasses import astuple
 import unittest
 
-from nebula.partie.drafts import meva_places
-from nebula.partie.knowledge import (
-    BlackHoleIntel, Knowledge, MevaWorldDetails, OwnFleet, WorldDetails, WorldIntel, project_report,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import BlackHoleIntel, MevaWorldDetails, WorldDetails, WorldIntel
+from nebula.partie.order_choices import meva_places
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
 from tests.regles.test_explorer_meva_turn import STATE
 

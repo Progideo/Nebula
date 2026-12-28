@@ -5,13 +5,18 @@ from html import escape
 import re
 from typing import Optional
 
-from nebula.partie.drafts import (
+from nebula.partie.drafts import Draft
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnPosturedFleet
+from nebula.partie.known_worlds import BlackHoleIntel
+from nebula.partie.order_choices import OrderChoice, meva_places
+from nebula.partie.order_families import (
     DIPLOMATIC_ORDERS, DRAFT_RESEARCH, FLEET_SCOUTING, OPTIONAL_QUANTITY, REQUIRED_QUANTITY, TRANSFER_TO_FLEET,
-    TREASURE_ORDERS, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET, Draft, OrderChoice, meva_places, world_of,
+    TREASURE_ORDERS, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET, world_of,
 )
-from nebula.partie.knowledge import (
-    BlackHoleIntel, Diagnostic, Knowledge, OwnPosturedFleet, OwnTreasure, WeightOneExposure,
-)
+from nebula.partie.order_review.diagnostic import Diagnostic
+from nebula.partie.order_review.exposure import WeightOneExposure
+from nebula.partie.player_report import OwnTreasure
 from nebula.regles.espionage import CATEGORIES, LABELS
 from nebula.regles.orders import (
     BATTERY_FIRES, BATTERY_FLEET_FIRES, BUILD_ACTIONS, CATALOGUE, COMBAT_ACTIONS, DIRECTIONAL_DECLARATIONS,

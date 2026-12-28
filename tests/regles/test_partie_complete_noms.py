@@ -223,7 +223,7 @@ class NamesTests(unittest.TestCase):
 
     def test_monde_bombe_sans_nom_publie(self):
         # Règle existante gardée : un monde bombé publie `M#` sans son nom ; le nom reste au monde.
-        from nebula.partie.knowledge import BombedWorldIntel
+        from nebula.partie.known_worlds import BombedWorldIntel
         b = self.bench
         home, fleet = self.home(self.A), b.fleet(self.E)
         state = avec(b.state0, fleets=tuple(replace(f, world=home.id, vc=40, vt=0, cargo_mp=0, peaceful=True)

@@ -7,7 +7,7 @@ Effets raccordés : embuscade (p. 42 et § VII.1.5 p. 40), blocage industriel (�
 from dataclasses import replace
 import unittest
 
-from nebula.partie.knowledge import project_report
+from nebula.partie.projection import project_report
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.order_shape import declaration_conflicts
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder

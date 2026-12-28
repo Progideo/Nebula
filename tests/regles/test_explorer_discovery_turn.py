@@ -10,10 +10,13 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldIntel, project_report
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldIntel
 from nebula.partie.next_turn import next_snapshot
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
-from nebula.partie.turns import Mode, TurnFlowError
+from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.exploration import ExplorerLedgerEntry, MevaMinesLedger, StartPotential
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order

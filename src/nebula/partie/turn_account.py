@@ -15,6 +15,7 @@ from nebula.regles.orders import (
 )
 from nebula.regles.report_mentions import report_scope
 from nebula.regles.result import BlackHoleOutcome, MpLoadOutcome, Resolution
+from .turn_closing import unique_id
 
 # Quantité réellement exécutée : les évènements qui la portent, par action.
 _DONE = {
@@ -235,5 +236,5 @@ def turn_account(result: Resolution, player: str, submission, *, facts: bool = T
     told = _facts(result, player) if facts else ()
     if submission is None:
         return TurnAccount(result.turn, None, (), told)
-    sent = {f"{len(player)}:{player}{order.id}": order for order in submission.orders}  # Comme `turns._close`.
+    sent = {unique_id(order): order for order in submission.orders}
     return TurnAccount(result.turn, submission.receipt, _orders(result, player, sent), told)

@@ -49,8 +49,12 @@ from dataclasses import replace
 import random
 import unittest
 
-from nebula.partie import checkpoint, turns as T
-from nebula.partie.knowledge import BlackHoleIntel, OwnPopulationFleet, Review, WorldIntel
+from nebula.partie import deposit_review
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_fleets import OwnPopulationFleet
+from nebula.partie.known_worlds import BlackHoleIntel, WorldIntel
+from nebula.partie.order_review.diagnostic import Review
 from nebula.partie.replay_verification import Divergence, TurnStatus, _verify_turn
 from nebula.regles import destruction_scores as B
 from nebula.regles.orders import Action, Order
@@ -72,13 +76,13 @@ def codes(found, severity="erreur"):
 @contextmanager
 def unguarded():
     """Dépôt réel sans ses refus (comme `gardes_mesure.contourne`) : les scènes réunissent ce que la garde refuse."""
-    saved = (T.validate, T.combat_guard)
-    T.validate = lambda *a, **k: Review(())
-    T.combat_guard = lambda *a, **k: {}
+    saved = (deposit_review.validate, deposit_review.combat_guard)
+    deposit_review.validate = lambda *a, **k: Review(())
+    deposit_review.combat_guard = lambda *a, **k: {}
     try:
         yield
     finally:
-        T.validate, T.combat_guard = saved
+        deposit_review.validate, deposit_review.combat_guard = saved
 
 
 # --------------------------------------------------------------------------- dépôt (B1, M1)
@@ -260,15 +264,15 @@ class Bench:
         turn = g.state.turn
         batch = g.app.close(turn)
         plans = dict(g.__dict__.setdefault("plans", {}))
-        closed = checkpoint.capture(g.app, plans)
+        closed = capture(g.app, plans)
         g.app.resolve(turn, rm.seeded_draws(seed))
         result = g.app._publication._resolved[turn].result
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
 
         def verdict(fake):
             verdict.verified = None
-            app, restored = checkpoint.restore(closed, lambda: g.deadline)
+            app, restored = restore(closed, lambda: g.deadline)
             app.resolve(turn, rm.seeded_draws(seed))
             stored = app._publication._resolved[turn]
             app._publication._resolved[turn] = replace(stored, result=fake)
@@ -277,7 +281,7 @@ class Bench:
             except Exception:
                 return "publication"
             try:
-                app, restored = checkpoint.restore(checkpoint.capture(app, {**restored, turn: plan}),
+                app, restored = restore(capture(app, {**restored, turn: plan}),
                                                     lambda: g.deadline)
             except ValueError:
                 return "reprise"
@@ -479,7 +483,7 @@ def with_converts(state, reports, world, faith, count):
     """Instantané où `world` porte `count` convertis de `faith`, et rapports frais qui les publient."""
     from dataclasses import fields as dataclass_fields
     from nebula.regles.state import Converts
-    from nebula.partie.knowledge import _CONVERTED_VARIANTS, MevaWorldDetails, WorldDetails
+    from nebula.partie.known_worlds import _CONVERTED_VARIANTS, MevaWorldDetails, WorldDetails
     state = replace(state, converts=tuple(sorted((state.converts or ()) + (Converts(world, faith, count),),
                                                  key=lambda c: c.world)))
 
@@ -562,7 +566,7 @@ class PlunderReviewTests(unittest.TestCase):
         # gardait son historique `Pi`, publié à la place de la marque `M#`). R02 § VII.1.4 p. 39 : « Un monde bombé
         # est considéré comme vierge de pillage. »
         from nebula.regles.state import PlunderedWorld
-        from nebula.partie.knowledge import BombedWorldIntel, PlunderedWorldIntel
+        from nebula.partie.known_worlds import BombedWorldIntel, PlunderedWorldIntel
         b = self.bench
         fleet, home = b.fleet(self.E), self.home(self.A)
         g = b.scene({fleet.id: (home.id, {"vc": 40, "peaceful": True})})
@@ -588,7 +592,7 @@ class PlunderReviewTests(unittest.TestCase):
         # « Vierge de pillage » : le monde bombé, repeuplé, se pille de nouveau au premier rang ; la marque `M#` et
         # le décompte `Pi` sont publiés ensemble.
         from nebula.regles.state import BombLedger, PlunderedWorld
-        from nebula.partie.knowledge import BombedWorldIntel, PlunderedBombedWorldIntel, PlunderedWorldIntel
+        from nebula.partie.known_worlds import BombedWorldIntel, PlunderedBombedWorldIntel, PlunderedWorldIntel
         b = self.bench
         home = replace(self.home(self.P), cap=0, population=9, industries=0, vp=0, vi=0, mp=0)
         reports = tuple(replace(r, knowledge=avec(r.knowledge, worlds=tuple(
@@ -791,7 +795,7 @@ class PlunderReviewTests(unittest.TestCase):
         # Hors du pillage du tour, l'invariant de M2 reste entier.
         from nebula.regles.errors import InvalidTurn
         from nebula.regles.state import Converts
-        from nebula.regles.state_checks import check_converts
+        from nebula.regles.people_checks import check_converts
         players = {p.id: p for p in g.state.players}
         worlds = {w.id: w for w in g.state.worlds}
         entry = (Converts(home.id, self.Mi, 1),)

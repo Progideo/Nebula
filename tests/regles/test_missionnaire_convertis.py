@@ -13,10 +13,15 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.creation.first_turn import provision_pilot
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import ConvertedWorldDetails, Knowledge, OwnFleet, WorldDetails, WorldIntel, project_report
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import ConvertedWorldDetails, WorldDetails, WorldIntel
 from nebula.partie.next_turn import next_snapshot
-from nebula.partie.turns import GameTurns, Mode, TurnFlowError
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode, TurnFlowError
+from nebula.partie.turns import GameTurns
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event, following_snapshot
 from nebula.regles.state import Converts, Fleet, FrozenOrders, ObservationResearchPlayer, World
@@ -143,12 +148,12 @@ class ConvertsDepositTests(unittest.TestCase):
         batch = app.close(4)
         app.resolve(4, fixed_draw)
         result = app._publication._resolved[4].result
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result.converts, result.converts)
         details = {w.id: w.details for w in restored.report("compte-e", 4).knowledge.worlds}
         self.assertEqual((details["E0"].owner, details["E0"].converts, details["E0"].faith), ("M", 7, "M"))

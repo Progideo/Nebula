@@ -5,7 +5,7 @@ from datetime import datetime
 from nebula.regles.result import following_snapshot
 from nebula.regles.state import Snapshot
 from .durable import DurableGame
-from .turns import TurnFlowError
+from .turn_records import TurnFlowError
 
 
 def next_snapshot(game: DurableGame, previous: int, revision: str) -> Snapshot:

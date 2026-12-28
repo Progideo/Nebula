@@ -2,7 +2,7 @@
 
 import unittest
 
-from nebula.partie import checkpoint
+from nebula.partie.checkpoint import capture, restore
 from tests.partie.test_turns import H
 from tests.regles.test_robotron_cargaison import FlowTests, load_r, setup, war
 
@@ -39,8 +39,8 @@ class RobotisedAfterLoadingTests(unittest.TestCase):
         self.assertNotIn("J0", state.robots or ())
         self.assertIn("J0", result.robots)
         self.assertTrue(any(e.kind == "chargement_populations" for e in result.events))
-        payload = checkpoint.capture(app, {state.turn: plan})
-        checkpoint.restore(payload, lambda: H)
+        payload = capture(app, {state.turn: plan})
+        restore(payload, lambda: H)
 
 
 if __name__ == "__main__":

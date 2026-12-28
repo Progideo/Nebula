@@ -1,7 +1,9 @@
 import unittest
 from dataclasses import replace
 
-from nebula.partie.knowledge import Knowledge, OwnFleet, WorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import OwnFleet
+from nebula.partie.known_worlds import WorldIntel
 from nebula.regles.mining import MineResult, settle_ordinary_mine
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.state import Fleet, FrozenOrders, MiningWorld, ObservationResearchPlayer, World

@@ -4,8 +4,9 @@
 import unittest
 from dataclasses import replace
 
-from nebula.partie.checkpoint import _decode, _encode_extra
-from nebula.partie.knowledge import Knowledge, project_report
+from nebula.partie.checkpoint_format import encode_record, read_value
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.projection import project_report
 from nebula.regles.espionage import Survey, published_survey, spy_error, statistics
 from nebula.regles.order_shape import exclusive_conflicts
 from nebula.regles.orders import Action, Order, RouteOrder
@@ -288,10 +289,10 @@ class SpyTests(TacticsCase):
                              (sum(w.owner == player for w in result.final.worlds), len(mine)))
             self.assertEqual(stats.ships, sum(f.vc + f.vt for f in mine)
                              + sum(w.vi + w.vp for w in result.final.worlds if w.owner == player))
-        text = json.dumps(result, default=_encode_extra)
-        self.assertEqual(_decode(Resolution, json.loads(text)), result)
+        text = json.dumps(result, default=encode_record)
+        self.assertEqual(read_value(Resolution, json.loads(text)), result)
         _, _, quiet = self.play(state)
-        self.assertNotIn('"surveys"', json.dumps(quiet, default=_encode_extra))
+        self.assertNotIn('"surveys"', json.dumps(quiet, default=encode_record))
 
 
 class TrailTests(TacticsCase):

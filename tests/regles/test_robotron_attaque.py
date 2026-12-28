@@ -15,7 +15,8 @@ from collections import Counter
 from dataclasses import asdict, replace
 import unittest
 
-from nebula.partie.knowledge import robotized, robots_report_matches
+from nebula.partie.known_worlds import robotized
+from nebula.partie.report_matches import robots_report_matches
 from nebula.regles.orders import COMBAT_ACTIONS, COMPLETE_PROFILE, MOVEMENTS, ROBOT_TRANSFORMS, Action, Order
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec

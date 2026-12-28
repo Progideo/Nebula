@@ -33,11 +33,11 @@ from nebula.ecrans.suggestions import suggest
 from nebula.partie.annexes import AnnexError, Annexes, PlayerNote, SheetRow, WorldNote
 from nebula.partie.durable_drafts import DurableDraftStore
 from nebula.partie.forecast import ForecastUnavailable
-from nebula.partie.knowledge import (
-    BlackHoleIntel, BombedWorldIntel, DetailedFleet, Knowledge, OwnPosturedFleet, WorldDetails, WorldIntel,
-    validate,
-)
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
+from nebula.partie.known_worlds import BlackHoleIntel, BombedWorldIntel, WorldDetails, WorldIntel
 from nebula.partie.nbt import NbtError, clean, decode, parse
+from nebula.partie.order_review.review import validate
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.send_checks import Reminder
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order

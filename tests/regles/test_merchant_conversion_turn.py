@@ -7,9 +7,10 @@ import unittest
 
 from nebula.partie.arbitration_replay import capture_replay, replay
 from nebula.partie.durable import DurableGame
-from nebula.partie.knowledge import project_report, validate
+from nebula.partie.order_review.review import validate
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PlayerAccessDenied
-from nebula.partie.turns import Mode
+from nebula.partie.turn_records import Mode
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec
@@ -57,7 +58,7 @@ class MerchantConversionTests(unittest.TestCase):
     def test_turn_one_merchant_is_known_from_the_deposit(self):
         """NBL-D104 : au tour 1, le rapport ne publie pas la classe ; le dépôt la tient de la fiche."""
         from dataclasses import asdict, fields
-        from nebula.partie.knowledge import WorldDetails
+        from nebula.partie.known_worlds import WorldDetails
         names = {f.name for f in fields(WorldDetails)}
         view = next(reports(STATE)).knowledge
         classless = avec(view, worlds=tuple(

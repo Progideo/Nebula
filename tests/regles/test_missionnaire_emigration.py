@@ -16,12 +16,14 @@ import random
 import unittest
 
 from nebula.creation.first_turn import provision_pilot
-from nebula.partie import checkpoint
-from nebula.partie.knowledge import (
-    BlackHoleIntel, ConvertedIndustryWorldDetails, ConvertedWorldDetails, project_report, validate,
-)
+from nebula.partie.checkpoint import capture, restore
+from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
+from nebula.partie.known_worlds import BlackHoleIntel, ConvertedIndustryWorldDetails, ConvertedWorldDetails
 from nebula.partie.next_turn import next_snapshot
-from nebula.partie.turns import GameTurns, Mode
+from nebula.partie.order_review.review import validate
+from nebula.partie.projection import project_report
+from nebula.partie.turn_records import Mode
+from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.report_mentions import report_scope
@@ -323,12 +325,12 @@ class DurableTests(unittest.TestCase):
         app.resolve(4, Draws())
         result = app._publication._resolved[4].result
         self.assertEqual((final(result, "N").owner, converts(result)["N"]), ("M", ("M", 3)))
-        plan = checkpoint.DrawPlan(batch.reference, checkpoint.DRAW_VERSION, tuple(
-            checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
+        plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
+            PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        payload = checkpoint.capture(app, {4: plan})
-        restored, plans = checkpoint.restore(payload, lambda: H)
-        self.assertEqual(checkpoint.capture(restored, plans), payload)
+        payload = capture(app, {4: plan})
+        restored, plans = restore(payload, lambda: H)
+        self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
         self.assertEqual(restored._publication._resolved[4].result.profile, PROFILE)
         self.assertIn("N", restored.report("compte-m", 4).captures)

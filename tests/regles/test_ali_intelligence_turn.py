@@ -3,9 +3,11 @@
 from dataclasses import asdict, replace
 import unittest
 
-from nebula.partie.knowledge import (
-    DetailedFleet, KnownMilitaryTechnology, TotalFleet, WorldIntel, project_report, validate,
-)
+from nebula.partie.known_fleets import DetailedFleet, TotalFleet
+from nebula.partie.known_worlds import WorldIntel
+from nebula.partie.order_review.review import validate
+from nebula.partie.player_report import KnownMilitaryTechnology
+from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.published_names import NamesFreeze, PublishedNames

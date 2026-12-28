@@ -7,7 +7,7 @@ aussi les gardes restantes pour mesurer leurs refus excessifs.
 
 import unittest
 
-from nebula.partie.knowledge import validate
+from nebula.partie.order_review.review import validate
 from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action, Order
 from tests.regles.test_robotron_combat import PFIRE, as_emperors, as_mine, chain, deposit, finish, setup, view, war
 

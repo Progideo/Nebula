@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from types import SimpleNamespace
 
-from nebula.partie.knowledge import treasure_destinations, treasure_transfer_limited
+from nebula.partie.known_treasures import treasure_destinations, treasure_transfer_limited
 from nebula.regles.jihad_turn import Jihad
 from nebula.regles.orders import Action, Order, RouteOrder
 from nebula.regles.state import BombLedger, ConvertCargo, Converts, Fleet, PopulationCargo, RobotCargo

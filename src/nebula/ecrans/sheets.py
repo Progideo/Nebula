@@ -8,7 +8,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from html import escape
 
-from nebula.partie.knowledge import BlackHoleIntel, Knowledge, NamedWorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_worlds import BlackHoleIntel, NamedWorldIntel
 from nebula.partie.publication import PublishedReport
 from .board_html import plural
 from .board_paths import world_order

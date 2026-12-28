@@ -2,7 +2,9 @@ from dataclasses import replace
 from itertools import permutations
 import unittest
 
-from nebula.partie.knowledge import DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldIntel
+from nebula.partie.knowledge import Knowledge
+from nebula.partie.known_fleets import DetailedFleet, OwnFleet, TotalFleet
+from nebula.partie.known_worlds import WorldIntel
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
