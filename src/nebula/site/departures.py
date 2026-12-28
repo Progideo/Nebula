@@ -1,6 +1,7 @@
 """Le départ des parties : figer les inscrits, donner les classes et les places, puis suivre les tours."""
 
 from datetime import datetime
+from fractions import Fraction
 from itertools import count
 from random import SystemRandom
 from typing import Optional
@@ -110,8 +111,10 @@ class Departures(LobbyStore):
             entries = self._entries(db, number)
         seats = [Seat(e.account, e.pseudonym, e.role, e.final_turn) for e in entries]
         if len(seats) < game.places:
-            taken, final = {pseudonym_key(e.pseudonym) for e in entries}, sum(e.final_turn for e in entries)
-            final = (2 * final + len(entries)) // (2 * len(entries))  # Moyenne des inscrits, la demie vers le haut.
+            taken = {pseudonym_key(e.pseudonym) for e in entries}
+            # Un absent ne pèse pas : son vœu est la moyenne des inscrits, arrondie comme la création arrondira celle de
+            # toutes les places. Les deux tombent alors sur le même tour (NBL-D512).
+            final = round(Fraction(sum(e.final_turn for e in entries), len(entries)))
             names = (name for rank in count(1) if pseudonym_key(name := f"Absent {rank}") not in taken)
             empty = game.places - len(entries)
             seats += ([Seat(f"absent-{rank}", next(names), CRUEL_ROLE, CRUEL_TURNS) for rank in range(1, empty + 1)]

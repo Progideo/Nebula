@@ -13,7 +13,7 @@ from typing import Mapping, Optional
 from nebula.regles.combat_turn import valid_combat_levels
 from nebula.regles.exploration import ExplorerLedgerEntry, MevaMinesLedger
 from nebula.regles.fallback import resolve_turn
-from nebula.regles.jihad_turn import seed_jihad_ledger
+from nebula.regles.jihad_turn import JihadLedger, WorldRecord, seed_jihad_ledger
 from nebula.regles.orders import CRUEL_TURNS, Action, is_cruel
 from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.result import following_snapshot
@@ -162,7 +162,7 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
             (w.id, getattr(details.get(w.id), "meva_count", int(any(w.id in e.observed for e in explorers))))
             for w in sorted(ordinary, key=lambda w: w.id)), ()),
         converts=tuple(converts),
-        jihad=replace(seed_jihad_ledger(worlds), jihads=() if fiche.jihad is None else (fiche.jihad,)),
+        jihad=_supposed_jihad(report, fiche, worlds),
         robots=tuple(sorted(i for i, d in details.items() if robotized(d) and state[i].owner is not None)),
         bombs=BombLedger(tuple(sorted(f.id for f in (*view.own_fleets, *report.foreign_fleets) if carries_bomb(f))),
                          tuple(w.id for w in kept if isinstance(w, BombedWorldIntel))),
@@ -173,6 +173,17 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         robot_cargo=cargo(RobotCargo, carried_robots),
         # Les protections d'un monde ne se mettent pas en paix : seule l'alliance de leur propriétaire les retient.
         alliance_grants=tuple(sorted({*pairs(fiche.alliances), *((friend, me.id) for friend in friendly)})))
+
+
+def _supposed_jihad(report: PublishedReport, fiche: OwnFiche, worlds) -> JihadLedger:
+    """Le Jihad du joueur ; un monde que son rapport dit corrompu a eu la cible pour premier propriétaire (NBL-D65)."""
+    ledger = seed_jihad_ledger(worlds)
+    if fiche.jihad is None:
+        return ledger
+    records = {record.world: record for record in ledger.worlds}
+    if report.jihad is not None:
+        records |= {w.id: WorldRecord(w.id, report.jihad.target) for w in worlds if w.id in report.jihad.corrupted}
+    return JihadLedger((fiche.jihad,), tuple(records[ident] for ident in sorted(records)))
 
 
 def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], orders) -> bool:

@@ -100,7 +100,9 @@ class MissionaryPossessionTurnTests(unittest.TestCase):
         from nebula.ecrans.report_html import _report, world_marks
         view = Knowledge(STATE.game, "M", 3, 3, (WorldIntel("M0", 3, ("E0",)), WorldIntel("E0", 3, ("M0",))), ())
         report = PublishedReport(view, jihad=JihadIntel("E", 2, 7, ("E0",)))
-        self.assertIn("Déclaré à E au tour 02 · changement possible à partir du tour 07", _report(report, str))
+        page = _report(report, "?monde={}".format)
+        self.assertIn("Déclaré à E au tour 02 · changement possible à partir du tour 07", page)
+        self.assertIn('Mondes corrompus par E, vus ce tour : <a href="?monde=E0">E0</a>.', page)
         self.assertIn("Monde corrompu par E", world_marks(report, view.worlds[1]))
         self.assertEqual(world_marks(report, view.worlds[0]), "")
 

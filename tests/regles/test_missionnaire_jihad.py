@@ -9,12 +9,16 @@ corruption de mondes) » à la mise au point), annexe « Liste des ordres ». NB
 
 from collections import Counter
 from dataclasses import replace
+import json
 import random
 import unittest
 
 from nebula.ecrans.report_html import _MOTIVES
+from nebula.partie.checkpoint_format import _decoder, encode_record
 from nebula.partie.known_fleets import TotalFleet
+from nebula.partie.player_report import JihadIntel
 from nebula.partie.projection import project_report
+from nebula.partie.publication import PublishedReport, PublishedTreasureReport
 from nebula.partie.turn_records import Mode
 from nebula.partie.turns import GameTurns
 from nebula.regles.combat_turn import _ATTACK
@@ -339,6 +343,26 @@ class PublicationTests(unittest.TestCase):
                 self.assertIsNone(a.jihad)
                 self.assertEqual(a, b)
         self.assertIsNone(project_report(without, prior_view("M", self.state(jihads=()))).jihad)
+
+    def test_the_missionary_sees_the_target_and_the_corrupted_worlds_in_sight(self):
+        # E possède E0, a tenu M0 cinq tours et fut la première sur P0 ; Miria (M) ne voit pas P0.
+        report = project_report(finish(state=self.state()), prior_view("M", self.state()))
+        self.assertEqual(report.jihad, JihadIntel("E", 2, 7, ("E0", "M0")))
+        self.assertIn("P0", {record.world for record in self.state().jihad.worlds if record.first_owner == "E"})
+
+    def test_a_declaration_of_the_turn_is_shown_at_once(self):
+        state = self.state(jihads=())
+        report = project_report(finish(declare("P"), state=state), prior_view("M", state))
+        self.assertEqual(report.jihad, JihadIntel("P", state.turn, state.turn + 5, ()))
+
+    def test_the_published_report_keeps_it_through_a_save(self):
+        state = self.state()
+        report = PublishedReport._from_candidate(project_report(finish(state=state), prior_view("M", state)))
+        self.assertIs(type(report), PublishedTreasureReport)
+        saved = json.loads(json.dumps(report, default=encode_record))
+        self.assertEqual(_decoder(PublishedTreasureReport)(saved), report)
+        del saved["jihad"]  # Rapport enregistré avant que le Jihad y figure.
+        self.assertIsNone(_decoder(PublishedTreasureReport)(saved).jihad)
 
 
 class ReplayTests(unittest.TestCase):

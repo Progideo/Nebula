@@ -5,6 +5,7 @@ from typing import Optional
 
 from nebula.regles.espionage import published_survey, statistics
 from nebula.regles.fallback import unforeseen_code
+from nebula.regles.jihad_turn import JIHAD_CHANGE_DELAY, corruption_index, is_corrupted
 from nebula.regles.published_names import PublishedNames
 from nebula.regles.radar import radar_coordinates
 from nebula.regles.report_mentions import fleet_trails, report_scope
@@ -22,8 +23,8 @@ from .known_worlds import (
     WorldDetails, WorldIntel, converted_details, robot_details,
 )
 from .player_report import (
-    KnownMilitaryTechnology, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore, OwnUnforeseenOutcome,
-    PlayerReport, PlayerTreasureReport,
+    JihadIntel, KnownMilitaryTechnology, OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnOutcome, OwnScore,
+    OwnUnforeseenOutcome, PlayerReport, PlayerTreasureReport,
 )
 
 CAPTURES = ("capture_emigration", "capture_ordinaire", "capture_conversion", "capture_robots")
@@ -52,7 +53,8 @@ def project_report(result: Resolution, prior: Knowledge, *,
                             if event.kind in CAPTURES and event.subject in scope.visible)),
         tuple(project_outcome(outcome) for outcome in scope.outcomes),
         OwnScore(score.delta, score.total, score.motives), names, known_military(result, viewer, names),
-        own_treasures=treasures, museum_worlds=museums, statistics=statistics(result)[viewer.id],
+        jihad=known_jihad(result, viewer.id, scope.mentions.described), own_treasures=treasures, museum_worlds=museums,
+        statistics=statistics(result)[viewer.id],
         surveys=tuple(published_survey(s, encounters) for s in result.surveys if s.player == viewer.id),
         trails=fleet_trails(result, viewer.id, scope.mentions.described))
 
@@ -205,3 +207,17 @@ def known_military(result, viewer, names) -> tuple[KnownMilitaryTechnology, ...]
     return tuple(KnownMilitaryTechnology(other.id, other.defence, other.att if viewer.ali >= 3 else None)
                  for other in sorted(result.players, key=lambda player: player.id)
                  if other.id != viewer.id and other.id in names.names and (other.ali < 4 or viewer.ali >= other.ali))
+
+
+def known_jihad(result, viewer: str, described) -> Optional[JihadIntel]:
+    """Le Jihad du joueur et les mondes que sa cible a corrompus (R02 § VI.4.1 p. 29, NBL-D65).
+
+    Seuls les mondes décrits par son rapport de ce tour sont nommés : signaler les autres dévoilerait leur passé.
+    """
+    jihad = next((j for j in result.jihad.jihads if j.missionary == viewer), None)
+    if jihad is None:
+        return None
+    records = corruption_index(result.jihad)
+    corrupted = sorted(world.id for world in result.final.worlds if world.id in described
+                       and is_corrupted(records.get(world.id), world.owner, jihad.target))
+    return JihadIntel(jihad.target, jihad.declared, jihad.declared + JIHAD_CHANGE_DELAY, tuple(corrupted))

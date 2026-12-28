@@ -67,6 +67,17 @@ def military_levels(report: PublishedReport) -> str:
     return f"<h3>Niveaux militaires connus</h3><ul>{rows}</ul>" if rows else ""
 
 
+def jihad_text(report: PublishedReport, world_href: Callable[[str], str]) -> str:
+    """Le Jihad du joueur, et les mondes vus ce tour que sa cible a corrompus (R02 § VI.4.1 p. 29)."""
+    jihad = report.jihad
+    if jihad is None:
+        return ""
+    worlds = ", ".join(f'<a href="{world_href(world)}">{escape(world)}</a>' for world in jihad.corrupted)
+    seen = f"<p>Mondes corrompus par {escape(jihad.target)}, vus ce tour : {worlds}.</p>" if worlds else ""
+    return (f'<h3>Jihad</h3><p>Déclaré à {escape(jihad.target)} au tour {jihad.declared:02d} · '
+            f'changement possible à partir du tour {jihad.change_from:02d}</p>{seen}')
+
+
 def _report(report: PublishedReport, world_href: Callable[[str], str], *, orders: Optional[str] = None) -> str:
     """`orders` : le compte rendu des ordres déjà rédigé, à la place de la liste brute."""
     known = {world.id for world in report.knowledge.worlds}
@@ -107,10 +118,7 @@ def _report(report: PublishedReport, world_href: Callable[[str], str], *, orders
         players = ", ".join(escape(player) for player in report.knowledge.encounters)
         contents.append(f"<h3>Rencontres publiées</h3><p>{players}</p>")
     contents.append(military_levels(report))
-    if report.jihad is not None:
-        jihad = report.jihad
-        contents.append(f'<h3>Jihad</h3><p>Déclaré à {escape(jihad.target)} au tour {jihad.declared:02d} · '
-                        f'changement possible à partir du tour {jihad.change_from:02d}</p>')
+    contents.append(jihad_text(report, world_href))
     if report.score is not None:
         score = report.score
         contents.append(f"<h3>Votre score</h3><p>{score.total} points · {score.delta:+d} ce tour</p>")

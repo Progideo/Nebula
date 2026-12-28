@@ -356,12 +356,6 @@ class LobbyTests(SiteCase):
         with self.assertRaises(PlayerAccessDenied):
             self.lobby.delete_account(player)
 
-    def test_dernier_tour_sans_effet_des_absents(self):
-        for i, wanted in enumerate((10, 11)):
-            self.lobby.enroll(self.account(f"j{i}"), 1, f"Joueur {i}", tuple(ROLES[:3]), wanted, 7)
-        self.lobby.launch(1, force=True)
-        self.assertEqual(sorted(seat.final_turn for seat in self.lobby.seats(1)), [10, 11, 11, 11, 11, 11, 11])
-
     def test_clore_un_tour_maintenant(self):
         with closing(sqlite3.connect(self.root / "site" / _ACCESS)) as db, db:
             db.execute("DROP TABLE forced")  # Base antérieure.

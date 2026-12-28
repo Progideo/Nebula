@@ -251,7 +251,10 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 
 - **Origine** : NBL-D436. Unité lue : production, transferts.
 - **Décision** (`complet/1`) : construction, recherche, émigration, transfert, chargement, sondage et transformation prennent ce qui reste, dans l'ordre des phases puis de saisie. Sans reste, l'ordre est sans effet et le compte rendu le dit. Le dépôt continue d'avertir avant l'envoi de ce que le joueur peut prévoir.
-- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`), `tests/partie/test_depot_et_reprise_cargaisons.py`.
+- **Robots construits** : ils n'arrivent qu'au poids 5. Une transformation en VC, VI ou VP et une émigration se servent donc dans les robots
+  présents à l'ouverture (précision du 28 décembre 2026).
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`), `tests/regles/test_robots_construits.py`,
+  `tests/partie/test_depot_et_reprise_cargaisons.py`.
 
 ## NBL-D444 — Qui a travaillé peut partir ensuite (acceptée le 26 décembre 2026)
 

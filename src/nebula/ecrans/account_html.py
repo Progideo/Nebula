@@ -13,7 +13,7 @@ from .board_icons import action_icon
 from .board_paths import world_order
 from .order_labels import order_label, order_words
 from .page_frame import chip
-from .report_html import _MOTIVES, military_levels, own_fleet_text, passage_text, statistics
+from .report_html import _MOTIVES, jihad_text, military_levels, own_fleet_text, passage_text, statistics
 from .suggestions import owned_worlds
 
 PAST_TURNS = 8  # Colonnes du tableau des évolutions.
@@ -440,7 +440,7 @@ def account_sections(desk, turns: str = "") -> str:
     people = ""
     if view.encounters:
         people += f'<p>Joueurs rencontrés : {escape(", ".join(view.encounters))}.</p>'
-    people += military_levels(report)
+    people += jihad_text(report, link) + military_levels(report)
     sections = [("ordres", "Ordres du tour", orders_section(desk) or "<h2>Position de départ</h2><p>Aucun tour n’a encore été joué.</p>"),
                 ("evenements", "Événements", events_section(desk, link)), ("points", "Points", points_section(desk)),
                 ("evolution", "Évolution", evolution_section(desk)), ("mondes", "Mondes", worlds_section(desk, link)),

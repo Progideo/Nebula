@@ -29,6 +29,7 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | --- | --- | --- |
 | Foi, convertis | Populations gagnées par un Missionnaire | `faith`, `Converts` |
 | Jihad | Cible désignée par un Missionnaire | `JihadLedger` |
+| Monde corrompu | Monde que la cible du Jihad possède, a possédé la première ou a tenu cinq tours en tout | `is_corrupted` |
 | Martyr | Converti tué par un autre joueur | `martyrs` |
 | Monde robotisé | Monde peuplé de robots | `robots` |
 | MEVA | Mise en valeur : l’Explorateur sacrifie des VC pour améliorer un monde | `Action.MEVA` |

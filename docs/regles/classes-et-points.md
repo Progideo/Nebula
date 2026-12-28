@@ -34,6 +34,7 @@ Précisions :
 **Le Jihad** vise un joueur déjà rencontré et peut changer après cinq tours. Contre sa cible, le Missionnaire gagne 4 niveaux d’ATT, et 2 points par vaisseau ou
 habitant détruit au lieu d’en perdre 1. Les 2 points, mais pas les 4 niveaux d’ATT, valent aussi pour les VI, les VP et les habitants d’un monde **corrompu** par la cible : elle le possède, elle
 fut la première à le posséder, ou elle l’a possédé cinq tours en tout. Une bombe sur un tel monde ne coûte rien.
+Le Missionnaire, et lui seul, lit dans son rapport lesquels des mondes vus ce tour sont corrompus par sa cible (NBL-D511).
 
 Fichiers : `regles/phases/scoring.py`, `regles/destruction_scores.py`, `regles/jihad_turn.py`, `regles/exploration.py`, `regles/shared_scores.py`.
 

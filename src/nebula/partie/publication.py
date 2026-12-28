@@ -47,9 +47,8 @@ class PublishedReport:
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
-    # Prévu pour le seul Missionnaire en Jihad (NBL-D65), mais jamais rempli (voir `PlayerReport`). Il précède les
-    # champs de `PublishedTreasureReport` : le passer par mot-clé.
-    jihad: Optional[JihadIntel] = None
+    # Au seul Missionnaire en Jihad (NBL-D65). Les autres joueurs, la cible comprise, n'en savent rien.
+    jihad: Optional[JihadIntel] = field(default=None, kw_only=True)
     # Statistiques du joueur, relevés de ses espions et traces des flottes observées (NBL-D363 à NBL-D365).
     statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
     surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
@@ -83,12 +82,11 @@ class PublishedReport:
         )
         fields = (knowledge, report.foreign_fleets, report.captures, report.orders, report.score,
                   report.known_names, report.known_military)
-        extras = dict(statistics=report.statistics, surveys=report.surveys, trails=report.trails)
+        extras = dict(jihad=report.jihad, statistics=report.statistics, surveys=report.surveys, trails=report.trails)
         if type(report) is PlayerTreasureReport:
             return PublishedTreasureReport(*fields, own_treasures=report.own_treasures,
                                            museum_worlds=report.museum_worlds, **extras)
-        # Jihad et mondes corrompus, au seul Missionnaire en Jihad (NBL-D65).
-        return cls(*fields, jihad=report.jihad, **extras)
+        return cls(*fields, **extras)
 
 
 @dataclass(frozen=True)
@@ -98,9 +96,6 @@ class PublishedTreasureReport(PublishedReport):
 
     def __post_init__(self):
         super().__post_init__()
-        if self.jihad is not None:
-            # Un inventaire passé par position tomberait dans le champ hérité `jihad`.
-            raise ValueError("jihad_publie_hors_profil")
         if (type(self.own_treasures) is not tuple
                 or any(type(item) is not OwnTreasure for item in self.own_treasures)
                 or type(self.museum_worlds) is not tuple

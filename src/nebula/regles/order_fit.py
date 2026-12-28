@@ -33,6 +33,7 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
     ships = {ident: f.vc for ident, f in fleets.items()}
     progress = {}
     amounts, refused = {}, {}
+    reinforced = set()  # Mondes qui construisent des robots : ils n'arrivent qu'au poids 5, trop tard pour servir ici.
     gone = set()  # Mondes dont tous les robots se sont transformés, neutres pour les ordres suivants (NBL-D486).
 
     def fit(o):
@@ -72,7 +73,8 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
             elif action in (Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_ROBOTS):
                 kind = {Action.EMIGRATE: "n", Action.EMIGRATE_CONVERTS: "c", Action.EMIGRATE_ROBOTS: "r"}[action]
                 if people[here][kind] < taken:
-                    taken, reason = people[here][kind], "populations_insuffisantes"
+                    taken = people[here][kind]
+                    reason = "robots_insuffisants" if kind == "r" else "populations_insuffisantes"
                 people[here][kind] -= taken
             elif action is Action.EMIGRATE_POPULATIONS:
                 crowd = people[here]["n"] + people[here]["c"]
@@ -82,7 +84,8 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
                 people[here]["c"] -= converted
                 people[here]["n"] -= taken - converted
             elif action is Action.BUILD_ROBOTS and here in robotized:
-                people[here]["r"] += taken
+                if taken:
+                    reinforced.add(here)
             elif action is Action.BUILD_VI:
                 protections[here, "vi"] += taken
             up[here] -= taken
@@ -108,6 +111,6 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
                 refused[o.id] = "possession_requise"
                 continue
             fit(o)
-            if o.action in ROBOT_TRANSFORMS and not +people[o.subject]:
+            if o.action in ROBOT_TRANSFORMS and not +people[o.subject] and o.subject not in reinforced:
                 gone.add(o.subject)
     return tuple(replace(o, amount=amounts[o.id]) if o.id in amounts else o for o in orders if o.id not in refused), refused
