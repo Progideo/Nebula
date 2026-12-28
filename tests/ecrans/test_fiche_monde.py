@@ -10,10 +10,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from nebula.ecrans.board_html import order_row
 from nebula.ecrans.board_icons import _BY_ACTION
 from nebula.ecrans.board_web import Board
 from nebula.ecrans.deposit_html import _time
+from nebula.ecrans.draft_list import order_row
 from nebula.ecrans.suggestions import owned_worlds
 from nebula.ecrans.world_panel import _SHORT, world_panel
 from nebula.partie.annexes import Annexes
@@ -49,7 +49,7 @@ class PanelTests(unittest.TestCase):
             now = game.now[0]
             board = Board(game.app, DurableDraftStore.create(root / "ordres"), Annexes.open(root / "carnet", clock=lambda: now), None, lambda: now)
             for player in game.state.players:
-                desk = board.desk("", "c-" + player.id)
+                desk = board._desks.desk("", "c-" + player.id)
                 cls.panels += [(desk, w, world_panel(desk, w)) for w in desk.view.worlds]
             return advance(game, seed)
 

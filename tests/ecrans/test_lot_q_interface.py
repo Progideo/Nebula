@@ -8,7 +8,7 @@ d'alliances. Ni le dépôt ni la résolution ne changent : tout ordre du brouill
 
 import unittest
 
-from nebula.ecrans.draft_html import _ACTIONS
+from nebula.ecrans.order_labels import ACTIONS
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_fleets import DetailedFleet, OwnConvertFleet, OwnPosturedFleet, TotalFleet
 from nebula.partie.known_worlds import ConvertedWorldDetails, WorldDetails, WorldIntel
@@ -58,7 +58,7 @@ class Q40InventoryTests(unittest.TestCase):
         # EMIGRATE_POPULATIONS, UNLOAD_PC, FIRE_POPULATIONS, FIRE_INDUSTRIES ; et « C x C », « D x C », « C x P »,
         # « D x P » étaient admis au formulaire sans jamais être proposés.
         self.assertEqual(set(Action) - DRAFT_ACTIONS, set())
-        self.assertEqual({a for a in Action if a not in _ACTIONS}, {Action.ROUTE})
+        self.assertEqual({a for a in Action if a not in ACTIONS}, {Action.ROUTE})
 
 
 class Q41WeightOneTests(unittest.TestCase):

@@ -15,9 +15,10 @@ from nebula.comptes.access import (
     CONFIRM, LIFETIMES, MEMORY, PER_SITE, RECOVER, RETRY_DELAY, SESSION_LIFETIME, AccessStorageError, AccessStore,
     canonical_address,
 )
-from nebula.comptes.access_web import (
-    QUESTION_LIFETIME, REQUESTS_PER_VISITOR, TRIES_PER_ADDRESS, TRIES_PER_VISITOR, Limiter, visitor, with_access,
+from nebula.comptes.access_guards import (
+    QUESTION_LIFETIME, REQUESTS_PER_VISITOR, TRIES_PER_ADDRESS, TRIES_PER_VISITOR, Limiter, visitor,
 )
+from nebula.comptes.access_web import with_access
 from nebula.comptes.passwords import DUMMY, hashed, matches, weakness
 from tests.aides.connexion import PASSWORD, answer, chosen, request
 
@@ -455,7 +456,7 @@ class AccessWebTests(AccessCase):
 
     def test_visiteurs_suivis_en_nombre_borne(self):
         gate = Limiter(lambda: 1000.0, REQUESTS_PER_VISITOR)
-        with patch("nebula.comptes.access_web.VISITORS", 3):
+        with patch("nebula.comptes.access_guards.VISITORS", 3):
             for who in ("a", "b", "c", "a"):
                 self.assertTrue(gate.allowed(who))
             self.assertTrue(gate.allowed("d"))  # Un nouveau venu n'est jamais refusé : le plus ancien, b, est oublié.

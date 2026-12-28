@@ -8,8 +8,8 @@ from typing import Optional
 from nebula.partie.known_fleets import OwnPosturedFleet
 from nebula.partie.known_worlds import CONVERTED_DETAILS, ROBOT_DETAILS
 from nebula.regles.conversion import faith_probabilities, standing_faiths
-from .board_html import url
 from .board_icons import icon
+from .page_frame import url
 
 # (champ, libellé, minimum, maximum, valeur de départ)
 FIELDS = (("population", "Population du monde", 1, 9999, 20), ("convertis", "Convertis de la Foi A", 0, 9999, 0),

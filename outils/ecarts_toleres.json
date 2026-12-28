@@ -1,24 +1,9 @@
 {
- "fichier trop long": {
-  "src/nebula/ecrans/board_html.py": 619,
-  "src/nebula/ecrans/board_style.py": 863,
-  "src/nebula/ecrans/board_web.py": 821,
-  "src/nebula/ecrans/draft_html.py": 883,
-  "src/nebula/site/lobby.py": 1007,
-  "src/nebula/site/lobby_web.py": 839
- },
- "fonction trop longue": {
-  "src/nebula/comptes/access_web.py:with_access": 239,
-  "src/nebula/ecrans/draft_html.py:_form": 236
- },
  "ruff C901": {
-  "src/nebula/comptes/access_web.py": 2,
   "src/nebula/creation/archive_galaxy.py": 1,
   "src/nebula/creation/galaxy.py": 1,
   "src/nebula/ecrans/account_html.py": 1,
   "src/nebula/ecrans/board_map.py": 2,
-  "src/nebula/ecrans/board_web.py": 3,
-  "src/nebula/ecrans/draft_html.py": 2,
   "src/nebula/ecrans/draft_web.py": 2,
   "src/nebula/ecrans/replay.py": 1,
   "src/nebula/ecrans/report_html.py": 1,
@@ -38,13 +23,10 @@
   "src/nebula/regles/shared_scores.py": 1,
   "src/nebula/regles/thing_turn.py": 1,
   "src/nebula/regles/treasure_inventory.py": 1,
-  "src/nebula/service.py": 1,
-  "src/nebula/site/lobby.py": 2,
-  "src/nebula/site/lobby_web.py": 2
+  "src/nebula/service.py": 1
  },
  "ruff E501": {
   "src/nebula/comptes/access.py": 21,
-  "src/nebula/comptes/access_web.py": 51,
   "src/nebula/comptes/courier.py": 4,
   "src/nebula/comptes/entry_sky.py": 107,
   "src/nebula/comptes/passwords.py": 3,
@@ -56,16 +38,13 @@
   "src/nebula/creation/start_setup.py": 1,
   "src/nebula/creation/treasure_setup.py": 1,
   "src/nebula/ecrans/account_html.py": 45,
-  "src/nebula/ecrans/board_html.py": 93,
   "src/nebula/ecrans/board_icons.py": 9,
   "src/nebula/ecrans/board_map.py": 34,
-  "src/nebula/ecrans/board_pages.py": 111,
+  "src/nebula/ecrans/board_pages.py": 110,
   "src/nebula/ecrans/board_place.py": 3,
-  "src/nebula/ecrans/board_style.py": 211,
-  "src/nebula/ecrans/board_web.py": 38,
   "src/nebula/ecrans/desk.py": 9,
+  "src/nebula/ecrans/desks.py": 1,
   "src/nebula/ecrans/diplomacy_html.py": 5,
-  "src/nebula/ecrans/draft_html.py": 31,
   "src/nebula/ecrans/faith_odds.py": 15,
   "src/nebula/ecrans/forecast_html.py": 21,
   "src/nebula/ecrans/help.py": 46,
@@ -73,9 +52,8 @@
   "src/nebula/ecrans/page_frame.py": 18,
   "src/nebula/ecrans/replay.py": 64,
   "src/nebula/ecrans/replay_web.py": 8,
-  "src/nebula/ecrans/report_html.py": 20,
+  "src/nebula/ecrans/report_html.py": 3,
   "src/nebula/ecrans/rival_html.py": 14,
-  "src/nebula/ecrans/screen_style.py": 78,
   "src/nebula/ecrans/sheets.py": 19,
   "src/nebula/ecrans/suggestions.py": 2,
   "src/nebula/ecrans/team.py": 25,
@@ -117,8 +95,6 @@
   "src/nebula/site/backups.py": 2,
   "src/nebula/site/game_folder.py": 8,
   "src/nebula/site/game_source.py": 2,
-  "src/nebula/site/lobby.py": 91,
-  "src/nebula/site/lobby_web.py": 228,
   "src/nebula/site/site.py": 25
  },
  "ruff PLR0913": {
@@ -160,8 +136,10 @@
   "src/nebula/regles/treasure_inventory.py": 1,
   "src/nebula/regles/world_fire_turn.py": 2,
   "src/nebula/site/arbiter_web.py": 3,
+  "src/nebula/site/enrolments.py": 1,
   "src/nebula/site/game_folder.py": 4,
-  "src/nebula/site/lobby.py": 2,
-  "src/nebula/site/lobby_web.py": 2
+  "src/nebula/site/game_settings.py": 1,
+  "src/nebula/site/lobby_frame.py": 1,
+  "src/nebula/site/user_pages.py": 1
  }
 }

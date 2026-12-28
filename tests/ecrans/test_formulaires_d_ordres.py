@@ -6,8 +6,10 @@ import re
 from types import SimpleNamespace
 import unittest
 
-from nebula.ecrans.draft_html import _form, _label, _meva_overflows
+from nebula.ecrans.draft_html import order_form
 from nebula.ecrans.draft_web import command
+from nebula.ecrans.meva_form import meva_overflows
+from nebula.ecrans.order_labels import order_label
 from nebula.partie.drafts import DraftStore, DraftUnavailable
 from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
 from nebula.partie.known_worlds import MevaWorldDetails, WorldDetails
@@ -39,7 +41,7 @@ class Board:
             yield from choices(self.view, world, COMPLETE_PROFILE, foreign_fleets=FOREIGN, recipients=RECIPIENTS, own_role=self.role)
 
     def form(self, choice, edit=None):
-        return _form("/carte", self.view, self.draft, choice, edit)
+        return order_form("/carte", self.view, self.draft, choice, edit)
 
     def send(self, operation, **values):
         treasures = values.pop("treasure_report", None)
@@ -73,7 +75,7 @@ class OrderFormTests(unittest.TestCase):
                     order = board.send(**{k: v for k, v in values.items() if k not in ("rapport", "revision", "jeton")})
                     self.assertEqual(order.subject, choice.subject)
                     kept, = board.draft.orders
-                    self.assertNotIn("non pris en charge", _label(VIEW, kept))
+                    self.assertNotIn("non pris en charge", order_label(VIEW, kept))
                     self.assertIn('value="modifier"', board.form(choice, kept))
                     seen.add(order.action)
         self.assertGreater(len(seen), 60)
@@ -110,8 +112,8 @@ class OrderFormTests(unittest.TestCase):
         view = avec(VIEW, worlds=(VIEW.worlds[0], replace(VIEW.worlds[1], details=details), VIEW.worlds[2]))
         orders = tuple(Order(str(i), "A", Action.MEVA, fleet, "CAP", amount) for i, (fleet, amount) in enumerate((("F1", 2), ("F2", 1))))
         view = replace(view, own_fleets=tuple(OwnPosturedFleet(f, "N", 5, 0, 0, False) for f in ("F1", "F2")))
-        self.assertEqual(_meva_overflows(view, orders), {})
-        self.assertEqual(_meva_overflows(view, (*orders, replace(orders[0], id="3", amount=1))), {"N": 3})
+        self.assertEqual(meva_overflows(view, orders), {})
+        self.assertEqual(meva_overflows(view, (*orders, replace(orders[0], id="3", amount=1))), {"N": 3})
 
     def test_meva_never_engages_more_than_the_fleet(self):
         board = Board("explorateur")

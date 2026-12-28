@@ -47,7 +47,7 @@ class MevaChoiceTests(unittest.TestCase):
         self.assertIsNone(meva_places(view(), "A0"))
 
     def test_warning_wording_without_place(self):
-        from nebula.ecrans.draft_html import meva_warning
+        from nebula.ecrans.meva_form import meva_warning
         self.assertEqual(meva_warning(0), "Aucune place ne reste : tous les VC engagés seront perdus (D35).")
         self.assertEqual(meva_warning(1), "Au-delà de 1 place, tous les VC engagés seront perdus (D35).")
 

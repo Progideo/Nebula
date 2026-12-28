@@ -3,13 +3,13 @@
 from dataclasses import replace
 from html import escape
 
+from nebula.partie.order_families import WORLD_AIMING
 from nebula.regles.fallback import UNFORESEEN
 from nebula.regles.orders import MOVEMENTS
 from .account_html import _table, change, events_section, fleets_section, order_text, points_section, worlds_section
-from .board_html import _AIMS_WORLD
 from .board_icons import icon
 from .board_paths import world_order
-from .draft_html import order_words
+from .order_labels import order_words
 from .page_frame import action_link, banner, chip
 
 
@@ -42,7 +42,7 @@ def doubts_part(desk, found) -> str:
     """Les mondes où vos ordres vous mènent sans que votre rapport dise ce qui s'y trouve aujourd'hui."""
     touched = {f.world for f in found.report.knowledge.own_fleets} | {f.world for f in found.account.facts}
     # Les autres ordres visent une flotte ou un joueur, qui peuvent porter le même numéro qu'un monde.
-    touched |= {o.order.target for o in found.account.orders if o.order.action in _AIMS_WORLD | MOVEMENTS} | {
+    touched |= {o.order.target for o in found.account.orders if o.order.action in WORLD_AIMING | MOVEMENTS} | {
         world for item in found.account.orders for world in getattr(item.order, "path", ())}
     rows = []
     for world in sorted(touched - {None}, key=world_order):

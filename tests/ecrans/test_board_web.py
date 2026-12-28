@@ -21,12 +21,15 @@ from urllib.parse import urlencode, urlsplit
 from nebula.creation.galaxy import GalaxySpec
 from nebula.creation.treasure_setup import place_treasures
 from nebula.ecrans import board_map
-from nebula.ecrans.board_html import fleet_notice, sending, unsent_notice
+from nebula.ecrans.board_header import sending
 from nebula.ecrans.board_paths import Danger, best_path, dangers, distances
 from nebula.ecrans.board_place import between
-from nebula.ecrans.board_style import BOARD_STYLE, POLICY, SCRIPT, _digest
-from nebula.ecrans.board_web import Board, _arranged, _noted
+from nebula.ecrans.draft_list import unsent_notice
 from nebula.ecrans.faith_odds import needed, outcomes
+from nebula.ecrans.fleet_panels import fleet_notice
+from nebula.ecrans.map_page import can_place
+from nebula.ecrans.map_places import arranged, noted
+from nebula.ecrans.page_shell import BOARD_STYLE, POLICY, SCRIPT, _digest
 from nebula.ecrans.player_map import connections
 from nebula.ecrans.sheets import Sheet, merged, on_map, received_list, sheet_of
 from nebula.ecrans.suggestions import suggest
@@ -178,7 +181,7 @@ class MapTests(unittest.TestCase):
             if not seed:
                 self.assertEqual(found, board_map.propose(worlds, {}))
             scene = board_map.Scene(Knowledge("p", "moi", 1, 3, worlds, (), ()))
-            before, notes = board_map.layout(worlds, {}), _arranged(scene, found.places)
+            before, notes = board_map.layout(worlds, {}), arranged(scene, found.places)
             plan = board_map.layout(worlds, notes)
             for w in worlds:
                 self.assertEqual(plan.grid[w.id], before.grid[w.id] if w.coordinates else plan.drawn(found.places[w.id]), (seed, w.id))
@@ -232,8 +235,8 @@ class MapTests(unittest.TestCase):
         view = Knowledge("p", "moi", 1, 3, (world("1", 1, (), None, (0, 0)), world("2", 1, (), None, None)), (), ())
         for current in (True, False):
             desk = SimpleNamespace(current=current, view=view)
-            self.assertFalse(Board._can_place(desk, "1"))
-            self.assertIs(Board._can_place(desk, "2"), current)
+            self.assertFalse(can_place(desk, "1"))
+            self.assertIs(can_place(desk, "2"), current)
 
     def test_trajets_de_flotte_masques_en_deplacant_les_mondes(self):
         worlds = (world("1", 1, ("2",), None, (0, 0)), world("2", 1, ("1",), None, None))
@@ -643,7 +646,7 @@ class BoardTests(unittest.TestCase):
 
         desk = SimpleNamespace(sent="a-jour", draft=SimpleNamespace(orders=(object(),)), review=SimpleNamespace(diagnostics=()),
                                view=None, exposures=(), reminders=(Reminder("flotte", "7", "1", ""),))
-        with patch("nebula.ecrans.board_html._meva_overflows", lambda view, orders: {}):
+        with patch("nebula.ecrans.board_header.meva_overflows", lambda view, orders: {}):
             self.assertEqual(sending(desk), ("orange", "Envoyés, 1 rappel à voir"))
             desk.reminders = (Reminder("flotte", "7", "1", "", True),)
             self.assertEqual(sending(desk)[0], "vert")
@@ -864,7 +867,7 @@ class BoardTests(unittest.TestCase):
         view = Knowledge("p", "moi", 6, 3, (world("1", 6, ("2", "3", "4"), held("moi")), world("2"), world("3"), world("4")), (), ())
         given = Sheet(1, "lui", 6, NOW, world("0", 6, ("1", "2", "3", "4"), held("lui", vp=50)), (), True)
         plan = board_map.layout(view.worlds, {})
-        notes = _noted(board_map.Scene(view), plan, plan.grid)
+        notes = noted(board_map.Scene(view), plan, plan.grid)
         shown = board_map.layout(merged(view, {"0": given}).worlds, notes).grid
         self.assertEqual({w: shown[w] for w in plan.grid}, plan.grid)
 

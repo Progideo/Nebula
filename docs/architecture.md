@@ -5,7 +5,7 @@ le serveur web `waitress`, employé en ligne.
 
 ## Le trajet d’un ordre
 
-1. **Le joueur prépare.** L’écran de la carte (`ecrans/board_web.py`) enregistre chaque ordre dans un brouillon privé (`partie/drafts.py`, `partie/durable_drafts.py`).
+1. **Le joueur prépare.** L’écran de la carte enregistre (`ecrans/board_web.py`, puis `ecrans/order_actions.py`) chaque ordre dans un brouillon privé (`partie/drafts.py`, `partie/durable_drafts.py`).
 2. **Le site contrôle.** À l’envoi, la page passe par `site/game_source.py` et `partie/durable.py` jusqu’à `partie/turns.py`. Celui-ci fait contrôler le lot
    par `partie/deposit_review.py` : le contrôle du brouillon (`partie/order_review/`), puis les gardes. Le joueur n’est jugé que sur ce qu’il sait : un refus ne doit jamais révéler un secret. Le dernier lot accepté avant
    l’échéance compte.
@@ -31,9 +31,9 @@ ce tableau ; `outils/controle_lisibilite.py` le vérifie. Les tests sont rangés
 | `regles/` | Calculer un tour, sans écran, ni stockage, ni horloge | `orders.py`, `state.py`, `result.py`, puis `resolution.py` |
 | `partie/` | Recevoir les ordres, clore, publier, enregistrer | `turns.py`, `knowledge.py`, `projection.py`, `durable.py` |
 | `creation/` | Tirer l’univers, les départs et les trésors | `launch.py`, `archive_galaxy.py`, `start_setup.py`, `first_turn.py` |
-| `ecrans/` | Montrer les pages et lire les formulaires | `web.py`, `board_web.py`, `desk.py`, `board_html.py` |
+| `ecrans/` | Montrer les pages et lire les formulaires | `board_web.py`, `desk.py`, `board_html.py`, `page_shell.py` |
 | `comptes/` | Connexion, mots de passe, courriels | `access.py`, `access_web.py`, `courier.py` |
-| `site/` | Réunir plusieurs parties et leurs inscriptions | `game_folder.py`, `site.py`, `lobby.py` |
+| `site/` | Réunir plusieurs parties et leurs inscriptions | `game_folder.py`, `site.py`, `lobby.py`, `lobby_web.py` |
 
 `service.py`, hors des dossiers, est la commande qui lance le tout : `python3 -m nebula.service`. Le serveur l’emploie, son adresse ne change pas.
 
@@ -44,6 +44,30 @@ Un nom qui commence par `_` ne sert qu’à l’intérieur du projet : ce n’es
 - `partie/order_review/` contrôle un lot d’ordres, un fichier par sujet ; `review.py` en est le sommaire.
 - `partie/known_….py` décrit ce qu’un joueur sait : des mondes, des flottes, des trésors.
 - `ecrans/…_web.py` lit la demande et choisit la réponse ; `ecrans/…_html.py` écrit la page.
+
+### L’écran de jeu
+
+`board_web.py` dit quelle fonction répond à chaque adresse. Toutes reçoivent un `Desk` (`desk.py`) : le rapport, le brouillon et les notes d’un joueur, lus une
+seule fois par `desks.py`.
+
+| Partie de l’écran | Fichiers de `ecrans/` |
+| --- | --- |
+| Choisir ce que montre la page : un monde, un trajet, un placement | `map_page.py` |
+| Assembler la page ; son en-tête ; ses avis | `board_html.py`, `board_header.py`, `notices.py` |
+| La carte et ses réglages | `board_map.py`, `map_frame.py` |
+| La fiche d’un monde, les flottes, les trésors | `world_panel.py`, `fleet_panels.py`, `treasure_forms.py` |
+| Les ordres préparés, les rappels | `draft_list.py` |
+| Écrire un ordre : formulaire, libellé, aide, message de contrôle | `draft_html.py`, `order_labels.py`, `order_help.py`, `diagnostic_texts.py` |
+| Enregistrer ce que le joueur envoie | `order_actions.py`, `board_actions.py`, `uploads.py` |
+
+Le style et le petit script de toutes les pages sont dans `ecrans/charte/`. `page_shell.py` les place dans chaque page, avec leur empreinte :
+le navigateur refuse tout autre style ou script. Sans script, chaque page reste complète.
+
+### L’accueil et l’administration
+
+`site/lobby.py` réunit tout ce que l’on peut faire avant une partie et autour d’elle : `enrolments.py` (s’inscrire), `game_settings.py` (régler, inviter), `referees.py`,
+`departures.py` (partir, clore), `archives.py`, `people.py` (rôles, blocages). Ces fichiers partagent la base de `lobby_store.py`.
+`lobby_web.py` dit quelle page ou quelle action répond à chaque adresse : `player_pages.py`, `game_pages.py`, `user_pages.py`, `lobby_actions.py`.
 
 ## Les données d’un tour
 

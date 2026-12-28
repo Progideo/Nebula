@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 from nebula.partie.diplomacy import Conversation
 from .board_icons import icon
 from .deposit_html import _time
-from .draft_html import _hidden
+from .page_frame import hidden
 
 
 def _label(room: Conversation, player: str) -> str:
@@ -31,7 +31,7 @@ def _start(route: str, peers: tuple[str, ...], ticket: str) -> str:
         f'{escape(peer)}</label>' for peer in peers
     )
     return (
-        f'<form method="post" action="{route}">{_hidden("operation", "ouvrir")}{_hidden("jeton", ticket)}'
+        f'<form method="post" action="{route}">{hidden("operation", "ouvrir")}{hidden("jeton", ticket)}'
         '<fieldset><legend>Destinataires</legend><div class="diplomacy-contacts">'
         f'{recipients}</div></fieldset>'
         '<p class="muted">Pour un groupe, chaque paire doit s’être rencontrée.</p>'
@@ -56,7 +56,7 @@ def _conversation(room: Optional[Conversation], route: str, player: str, ticket:
         f'<section class="fil"><div class="suite"><h2><span class="cache">Conversation avec </span>{_label(room, player)}</h2>{card}</div>'
         f'<ol class="diplomacy-messages">{messages}</ol>'
         f'<form method="post" action="{route}">'
-        f'{_hidden("operation", "repondre")}{_hidden("jeton", ticket)}{_hidden("fil", room.id)}'
+        f'{hidden("operation", "repondre")}{hidden("jeton", ticket)}{hidden("fil", room.id)}'
         f'<label>Votre réponse à {_label(room, player)} <textarea name="message" rows="3" required></textarea></label>'
         f'<div class="suite"><small class="muted">Envoyée tout de suite à ce{"s participants" if len(others) > 1 else " joueur"}.</small><button class="principal">{icon("envoyer")}Envoyer le message</button></div></form></section>'
     )

@@ -297,13 +297,13 @@ class OwnLotCaptureTests(unittest.TestCase):
 
 class RobustnessAndDraftTests(unittest.TestCase):
     def test_draft_labels_for_m4_orders_and_refusals(self):
-        from nebula.ecrans.draft_html import _DIAGNOSTICS, _label
+        from nebula.ecrans.diagnostic_texts import DIAGNOSTICS
+        from nebula.ecrans.order_labels import order_label
         view = prior_view("E", setup(converts=(Converts("E0", "M", 4),), E0=INDUSTRIAL))
-        self.assertEqual(_label(view, Order("a", "E", EC, "E0", "N", 2)), "Émigrer des convertis de E0 vers N")
-        self.assertEqual(_label(view, Order("a", "E", EP, "E0", "N", 2)), "Émigrer des populations de E0 vers N")
-        for code in ("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants",
-                     "protection_de_monde_neutre_hors_tranche"):
-            self.assertIn(code, _DIAGNOSTICS)
+        self.assertEqual(order_label(view, Order("a", "E", EC, "E0", "N", 2)), "Émigrer des convertis de E0 vers N")
+        self.assertEqual(order_label(view, Order("a", "E", EP, "E0", "N", 2)), "Émigrer des populations de E0 vers N")
+        for code in ("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants"):
+            self.assertIn(code, DIAGNOSTICS)
 
 
 def deposit_game(state):

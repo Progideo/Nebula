@@ -15,7 +15,9 @@
 | Refus d’un ordre avant l’envoi | `partie/order_review/` (d’après son rapport), `partie/deposit_guard.py` (d’après sa fiche) |
 | Ce qu’un joueur voit de l’effet | `partie/projection.py` |
 | Texte du compte rendu | `partie/turn_account.py`, `ecrans/account_html.py` |
-| Formulaire d’un ordre | `partie/order_choices.py`, `ecrans/world_panel.py`, `ecrans/draft_html.py` |
+| Formulaire d’un ordre | `partie/order_choices.py`, `ecrans/world_panel.py`, `ecrans/draft_html.py` ; son libellé : `ecrans/order_labels.py` ; son aide : `ecrans/order_help.py` |
+| Message d’un refus ou d’une condition | `ecrans/diagnostic_texts.py` |
+| Couleurs, tailles, disposition des pages | `ecrans/charte/`, un fichier par sujet |
 | Création des parties | `creation/launch.py`, `creation/archive_galaxy.py` |
 
 Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique,

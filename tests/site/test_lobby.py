@@ -24,10 +24,11 @@ from nebula.partie.publication import PlayerAccessDenied
 from nebula.partie.turn_records import TurnFlowError
 from nebula.regles.research import CLASSES
 from nebula.service import main
-from nebula.site import lobby_web
+from nebula.site import lobby_texts
 from nebula.site.backups import daily_copy
 from nebula.site.game_folder import _ACCESS, _GAME, advance, status
-from nebula.site.lobby import LobbyError, Rules, State, assign_roles, participants
+from nebula.site.lobby_records import LobbyError, Rules, State
+from nebula.site.role_draw import assign_roles, participants
 from nebula.site.site import Site, is_site, open_site
 from tests.aides.connexion import PASSWORD, chosen, request
 
@@ -1108,7 +1109,7 @@ class WebTests(SiteCase):
         self.assertEqual(self.post(admin, "/admin/bloquer", page="/admin", **actions["nommer"])["status"], 303)
         refused = self.post(admin, "/admin/nommer", page="/admin", **actions["nommer"])
         self.assertIn("Débloquez-la d’abord", refused["body"])
-        self.assertFalse(lobby_web._NOTICES.keys() & lobby_web._ERRORS.keys())
+        self.assertFalse(lobby_texts.NOTICES.keys() & lobby_texts.ERRORS.keys())
         self.assertEqual(self.call("/", cookie=player)["body"], self.call("/")["body"])  # La session est fermée.
         self.mails()
         self.now += timedelta(minutes=2)

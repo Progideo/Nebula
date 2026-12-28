@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from nebula.ecrans.account_html import OTHER_REASON, REASONS, _losses, order_text, reason_text, sentence
 from nebula.ecrans.board_paths import distances
-from nebula.ecrans.draft_html import order_words
+from nebula.ecrans.order_labels import order_words
 from nebula.partie import turn_account as accounts
 from nebula.partie.draft_route import graph_of
 from nebula.partie.knowledge import Knowledge, published_links

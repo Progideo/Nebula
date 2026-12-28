@@ -11,7 +11,7 @@ from nebula.regles.fallback import UNFORESEEN
 from nebula.regles.orders import Action
 from .board_icons import action_icon
 from .board_paths import world_order
-from .draft_html import _label, order_words
+from .order_labels import order_label, order_words
 from .page_frame import chip
 from .report_html import _MOTIVES, military_levels, own_fleet_text, passage_text, statistics
 from .suggestions import owned_worlds
@@ -241,7 +241,7 @@ def orders_section(desk, *, title: str = "h2") -> str:
         parts.append("<p>Vous aviez envoyé zéro ordre.</p>")
     left = desk.never_sent
     if left:
-        rows = "".join(f"<li>{escape(_label(before.knowledge, o, getattr(before, 'own_treasures', ())))}"
+        rows = "".join(f"<li>{escape(order_label(before.knowledge, o, getattr(before, 'own_treasures', ())))}"
                        f"{'' if o.amount is None else f' · {o.amount}'}</li>" for o in left)
         parts.append(f'<h3>{chip(f"Préparés mais pas envoyés ({len(left)})")}</h3><p>Ces ordres étaient dans votre brouillon à la clôture. '
                      f'Ils n’ont pas été joués.</p><ul class="ordres-joues">{rows}</ul>')
