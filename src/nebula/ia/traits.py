@@ -9,8 +9,8 @@ from math import log2
 
 from nebula.regles.orders import Action, Order
 from nebula.regles.state import Fleet, World
-from .situation import Situation, fleet_cargo
-from .world_choices import Choice, production_units
+from .situation import Situation, fleet_cargo, production_units
+from .world_choices import Choice
 
 Traits = dict[str, float]
 _WORLD_SPENDING = {
@@ -87,6 +87,8 @@ class Describer:
                 _add(traits, "emigre_population", goal.population / 100)
                 _add(traits, "emigre_industries", goal.industries / 20)
                 _add(traits, "emigre_inconnu", float(goal.id in self.situation.unseen))
+                if order.action is Action.EMIGRATE_ROBOTS:
+                    _add(traits, "robots_prennent", float(4 * order.amount > goal.population))
             else:
                 _add(traits, _SIMPLE[order.action], 1)
         return traits
@@ -110,7 +112,10 @@ class Describer:
             "bouge": 1, "but_a_moi": float(goal.owner == now.me.id), "but_neutre": float(goal.owner is None),
             "but_rival": float(goal_id in now.rivals), "but_inconnu": float(goal_id in now.unseen),
             "but_population": goal.population / 100, "but_industries": goal.industries / 20,
-            "but_mines": goal.mining_capacity / 6, "but_protections": min(goal.vi + goal.vp, 30) / 10,
+            "but_production": min(now.production(goal_id), 60) / 20,
+            "but_vi": min(goal.vi, 40) / 20 * (goal.owner == now.me.id),
+            "but_stock": min(now.stock(goal_id), 60) / 20, "but_mines": goal.mining_capacity / 6,
+            "but_protections": min(goal.vi + goal.vp, 30) / 10,
             "but_defenseurs": min(guards, 60) / 30, "rapport_de_force": max(-2, min(2, (ships - guards) / 20)),
             "trajet": (len(order.path) if order.action is Action.ROUTE else 1) / 3,
             "vers_le_front": nearer(now.targets), "vers_les_ateliers": nearer(now.workshops),
@@ -145,6 +150,10 @@ class Describer:
             name = {Action.ROBOT_ATTACK: "robots_attaquent", Action.FIRE_POPULATIONS: "tire_habitants",
                     Action.DROP_BOMB: "bombarde"}[order.action]
             traits |= {name: 1, f"{name}_population": world.population / 100}
+            if order.action is Action.ROBOT_ATTACK:
+                traits["robots_prennent"] = float(4 * order.amount > world.population)
+                traits["robots_tuent"] = min(4 * order.amount, world.population) / 50
+                traits["robots_depenses"] = order.amount / (2 * fleet.vc)
         elif order.action is Action.FIRE_INDUSTRIES:
             traits |= {"tire_industries": world.industries / 20}
         else:

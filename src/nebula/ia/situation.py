@@ -5,7 +5,7 @@ jamais ici.
 """
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from nebula.partie.forecast import suppose
@@ -27,6 +27,7 @@ class Situation:
     links: dict[str, tuple[str, ...]]
     holes: frozenset[str]
     unseen: frozenset[str]  # Mondes jamais observés.
+    fresh: frozenset[str]  # Mondes que montre le dernier rapport.
     fleets: tuple[Fleet, ...]  # Les miennes.
     others: dict[str, list[Fleet]]  # Flottes armées des autres, neutres comprises, par monde.
     _distances: dict[frozenset[str], dict[str, int]] = field(default_factory=dict)
@@ -37,7 +38,7 @@ class Situation:
 
     def __post_init__(self):
         name = self.me.id
-        ordinary = [w for w in self.state.worlds if w.id not in self.holes]
+        ordinary = [w for w in self.worlds.values() if w.id not in self.holes]
         self.mine = tuple(w for w in ordinary if w.owner == name)
         self.targets = frozenset(w.id for w in ordinary if w.owner != name)
         self.rivals = frozenset(w.id for w in ordinary if w.owner not in (None, name))
@@ -69,14 +70,29 @@ class Situation:
         places = (world, *self.links.get(world, ()))
         return sum(f.vc for place in places for f in self.others.get(place, ()) if f.owner is not None)
 
+    def production(self, world: str) -> int:
+        """UP d'un de mes mondes : de quoi construire des vaisseaux pour les flottes qui s'y trouvent."""
+        return production_units(self.worlds[world]) if self.worlds[world].owner == self.me.id else 0
+
+    def stock(self, world: str) -> int:
+        """MP à charger sur un de mes mondes."""
+        return self.worlds[world].mp if self.worlds[world].owner == self.me.id else 0
+
     def armed_fleets(self, world: str) -> list[Fleet]:
         return self.others.get(world, [])
+
+
+def production_units(world: World) -> int:
+    active = world.industries if world.active is None else world.active
+    return min(active, world.mp, world.population)
 
 
 def read_situation(report: PublishedReport, profile: Profile, fiche: OwnFiche) -> Situation:
     known = report.known_names.names if report.known_names is not None else ()
     state, me = suppose(report, profile, fiche, {}, known), fiche.player
-    worlds = {w.id: w for w in state.worlds}
+    fresh = {w.id for w in report.knowledge.worlds if w.seen_turn == report.knowledge.turn}
+    # Un de ses mondes que le dernier rapport ne montre plus est perdu : il est à reprendre.
+    worlds = {w.id: replace(w, owner=None) if w.owner == me.id and w.id not in fresh else w for w in state.worlds}
     others: dict[str, list[Fleet]] = {}
     for fleet in state.fleets:
         if fleet.owner != me.id and fleet.vc + fleet.vt:
@@ -86,6 +102,7 @@ def read_situation(report: PublishedReport, profile: Profile, fiche: OwnFiche) -
         {w.id: tuple(near for near in w.links if near in worlds) for w in state.worlds},
         frozenset(w.id for w in state.worlds if w.kind == "trou_noir"),
         frozenset(w.id for w in report.knowledge.worlds if w.details is None and not isinstance(w, BlackHoleIntel)),
+        frozenset(fresh),
         tuple(f for f in state.fleets if f.owner == me.id), others)
 
 

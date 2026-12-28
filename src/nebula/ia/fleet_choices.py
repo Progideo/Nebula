@@ -38,8 +38,12 @@ def _destinations(situation: Situation, fleet: Fleet) -> list[tuple[str, ...]]:
 
     paths = _paths(situation, fleet.world)
     kept = sorted(paths, key=appeal)[:NEAREST] + sorted(paths, key=nearness(situation.workshops))[:2]
-    if situation.me.role == "marchand" and situation.markets:
-        kept += sorted(paths, key=nearness(situation.markets))[:4]
+    kept += sorted((path for path in paths if situation.production(path[-1])),
+                   key=lambda path: (-situation.production(path[-1]), len(path), path[-1]))[:2]
+    if situation.me.role == "marchand":
+        kept += sorted(paths, key=nearness(situation.markets))[:4] if situation.markets else []
+        kept += sorted((path for path in paths if situation.stock(path[-1])),
+                       key=lambda path: (-situation.stock(path[-1]), len(path), path[-1]))[:3]
     return list(dict.fromkeys(kept))
 
 
@@ -97,6 +101,11 @@ def _reinforcements(situation: Situation, fleet: Fleet, world: World, moves: lis
     return choices
 
 
+def robots_needed(world: World) -> int:
+    """Robots qui videraient ce monde de ses habitants : un pour quatre, et deux de réserve. Ils se lancent par deux."""
+    return (world.population // 4 + 3) // 2 * 2
+
+
 def _class_orders(situation: Situation, fleet: Fleet, world: World) -> list[Choice]:
     role = situation.me.role
     if role == "explorateur" and fleet.vc > 2:
@@ -115,7 +124,7 @@ def _class_orders(situation: Situation, fleet: Fleet, world: World) -> list[Choi
         choices.append((order(situation, Action.BUILD_BOMB, fleet.id),))
     if world.owner != situation.me.id and world.population and fleet.vc >= 2:
         choices += [(order(situation, Action.ROBOT_ATTACK, fleet.id, amount=amount),)
-                    for amount in sorted({max(2, fleet.vc // 4 * 2), fleet.vc // 2 * 2})]  # Toujours un nombre pair.
+                    for amount in sorted({min(2 * fleet.vc, robots_needed(world)), 2 * fleet.vc})]
         choices += [(order(situation, Action.FIRE_POPULATIONS, fleet.id),)]
         choices += [(order(situation, Action.FIRE_INDUSTRIES, fleet.id),)] if world.industries else []
     return choices

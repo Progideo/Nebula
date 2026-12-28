@@ -37,7 +37,7 @@ from nebula.regles.research import CLASSES
 from nebula.regles.result import following_snapshot
 from nebula.regles.turn_random import joint_seed_value
 
-NEURONS = 24
+NEURONS = 32
 STANDARD_TURNS = (18, 28)  # Le dernier tour varie, comme dans une vraie partie.
 MAPS = 60  # Cartes d'entraînement par mode ; celles de `comparer` sont au-delà.
 H = datetime(2030, 1, 1, tzinfo=timezone.utc)

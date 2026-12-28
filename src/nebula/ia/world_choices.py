@@ -7,7 +7,7 @@ from typing import Optional
 
 from nebula.regles.orders import Action, Order
 from nebula.regles.state import Fleet, World
-from .situation import Situation
+from .situation import Situation, production_units
 
 Choice = tuple[Order, ...]
 RESEARCH = (Action.RESEARCH_DEP, Action.RESEARCH_ATT, Action.RESEARCH_DEF)
@@ -17,11 +17,6 @@ def order(situation: Situation, action: Action, subject: str, target: Optional[s
           amount: Optional[int] = None) -> Order:
     """Un ordre sans identifiant : `player.py` les numérote quand tout est choisi."""
     return Order("-", situation.me.id, action, subject, target, amount)
-
-
-def production_units(world: World) -> int:
-    active = world.industries if world.active is None else world.active
-    return min(active, world.mp, world.population)
 
 
 def world_choices(situation: Situation, world: World) -> list[Choice]:
@@ -93,11 +88,12 @@ def _settlers(situation: Situation, world: World, units: int, present: list[Flee
     action = Action.EMIGRATE_ROBOTS if robots else Action.EMIGRATE
     neutral = [near for near in situation.links[world.id]
                if near not in situation.holes and situation.worlds[near].owner is None
-               and not (robots and near in situation.unseen)]  # Des robots n'émigrent que vers un monde déjà vu.
+               and (not robots or near in situation.fresh)]  # Des robots n'émigrent que vers un monde vu ce tour.
     neutral.sort(key=lambda near: (-situation.worlds[near].population, near))
     choices = []
     for near in neutral[:3]:
-        for amount in sorted({1, min(3, units)}):
+        enough = situation.worlds[near].population // 4 + 2 if robots else 3  # Un robot tue quatre habitants.
+        for amount in sorted({1, min(enough, units)}):
             first = (order(situation, action, world.id, near, amount),)
             choices.append(_with_ships(situation, world, first, units - amount, present))
     if len(neutral) > 1 and units >= 2:
