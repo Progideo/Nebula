@@ -80,7 +80,7 @@ class Desks:
                     self.annexes.notes(account, view.game, "monde"), dismissed, sent,
                     may_talk, legacy=self.annexes.marks(account, view.game, "saisie").get("mode") == MODE,
                     _saved_text=lambda: self.annexes.order_text(account, view.game, view.turn), cruel=cruel,
-                    diplomacy=diplomacy,
+                    diplomacy=diplomacy, has_referee=self._asked("has_referee", account, False),
                     _numbers=lambda: self._player_numbers(account),
                     referee=self.annexes.referee_messages(view.game, view.player),
                     _unread=lambda: self._unread(account, view, may_talk),

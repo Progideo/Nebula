@@ -135,6 +135,10 @@ class ReportTests(unittest.TestCase):
         offered = {choice.action for choice in choices(self.report.knowledge, "N", COMPLETE_PROFILE)}
         self.assertLessEqual({Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY}, offered)
         self.assertNotIn(Action.BUILD_VI, offered)
+        old = replace(self.report.knowledge, worlds=tuple(
+            replace(w, seen_turn=w.seen_turn - 1) if w.id == "N" else w for w in self.report.knowledge.worlds))
+        self.assertEqual({choice.action for choice in choices(old, "N", COMPLETE_PROFILE)} & {
+            Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY}, {Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY})
 
     def test_un_rapport_d_avant_se_relit_a_l_identique(self):
         old = replace(self.world, active=None)

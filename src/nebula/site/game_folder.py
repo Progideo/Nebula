@@ -149,6 +149,11 @@ def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage:
     return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage, tell)
 
 
+def letters_to_referee(folder: Path, clock: Callable[[], datetime]) -> int:
+    """Messages des joueurs que l'arbitre n'a pas encore lus."""
+    return Annexes.open(folder / _ANNEXES, clock=clock).letters_to_referee()
+
+
 def with_health(app):
     def answer(environ, start_response):
         if environ.get("PATH_INFO") == "/sante":

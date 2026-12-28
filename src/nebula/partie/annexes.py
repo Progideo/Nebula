@@ -324,6 +324,11 @@ class Annexes:
                               "ORDER BY id", (game, player, player)).fetchall()
         return tuple(RefereeMessage(name, bool(mine), datetime.fromisoformat(at), body, bool(read)) for name, mine, at, body, read in rows)
 
+    def letters_to_referee(self) -> int:
+        """Ce que l'arbitre n'a pas lu. Le carnet ne sert qu'une partie."""
+        with self._transaction() as db:
+            return db.execute("SELECT count(*) FROM referee WHERE from_player = 1 AND read = 0").fetchone()[0]
+
     def read_referee(self, game: str, player: str, *, by_player: bool) -> None:
         """Marque comme lus les messages reçus par l'un ou par l'autre."""
         with self._transaction(write=True) as db:

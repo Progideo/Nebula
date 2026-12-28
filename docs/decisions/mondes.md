@@ -521,7 +521,7 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
 
 - **Origine** : un expert du jeu : des VI d'un monde neutre se changent en industries dès que des émigrants l'ont pris. Vérifié avec le programme d'origine 4.22. Le propriétaire a accepté de le suivre.
 - **Règle** : `VI M_m C x I` et `M_m C x I` se jugent aux poids 6 et 7, selon le propriétaire de ce moment. Un monde neutre pris au poids 5, ou repris après une surpopulation, sert aussitôt : ses VI pour l'un, ses industries actives pour l'autre. L'ordre est ramené à ce que le monde peut payer.
-- **Envoi** : l'ordre est accepté, avec un avertissement, si le lot du joueur peut prendre le monde. Le tir des VI et des VP d'un tel monde aussi. Si la prise échoue, l'ordre est sans effet (`possession_requise`).
+- **Envoi** : l'ordre est proposé sur tout monde neutre d'après son dernier rapport, et accepté, avec un avertissement, si le lot du joueur peut prendre le monde. Le tir des VI et des VP d'un tel monde aussi. Si la prise échoue, l'ordre est sans effet (`possession_requise`).
 - **Remplace** : les refus `capture_et_industrie_hors_tranche` du moteur et `industrie_monde_non_possede` de la garde du dépôt.
 - **Tests** : `tests/regles/test_monde_neutre_pris.py`.
 

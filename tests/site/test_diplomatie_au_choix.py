@@ -95,10 +95,33 @@ class ChoiceTests(RefereeCase):
         form = page.partition('action="/partie/1/messages/arbitre"')[2]
         token = re.search(r'name="jeton" value="([^"]+)"', form)[1]
         self.call("/partie/1/messages/arbitre", {"jeton": token, "message": "Une question"}, player)
+        self.assertIn('Arbitre <span class="non-lus">1', self.get(referee, "/")["body"])
         self.assertIn("Une question", self.get(referee, "/arbitre/1/messages", "joueur=Joueur+0")["body"])
         self.now += timedelta(days=1)
         self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].turn, 2)
+
+    def test_sans_arbitre_personne_n_est_invite_a_lui_ecrire(self):
+        self.lobby.choose_diplomacy(1, False)
+        self.lobby.enroll(self.admin, 1, "Chef", ("pirate", "empereur", "marchand"), 10, 7)  # Seul administrateur.
+        self.enroll(6)
+        self.site.launch()
+        player = self.login("j0@exemple.test")
+        self.assertNotIn('href="/partie/1/messages"', self.get(player, "/partie/1/carte")["body"])
+        self.assertEqual(self.get(player, "/partie/1/messages")["headers"]["Location"], "/partie/1/carte")
+        self.assertNotIn("écrire à l’arbitre", self.get(player, "/partie/1/joueurs")["body"])
+
+    def test_le_texte_des_ordres_nomme_la_vraie_raison(self):
+        self.lobby.choose_diplomacy(1, False)
+        self.start(turns=0)
+        player = self.login("j0@exemple.test")
+        page = self.get(player, "/partie/1/carte")["body"]
+        fields = lambda name, body: dict(re.findall(r'name="([^"]+)" value="([^"]*)"', body.partition(f'action="/partie/1{name}"')[2].partition("</form>")[0]))
+        self.call("/partie/1/carte/mode", fields("/carte/mode", page) | {"mode": "legacy"}, player)
+        page = self.get(player, "/partie/1/carte")["body"]
+        ship = self.source(1).report(self.account("j0")).knowledge.own_fleets[0].id
+        saved = self.call("/partie/1/carte/texte", fields("/carte/texte", page) | {"texte": f"F_{ship} P", "suite": ""}, player)
+        self.assertIn("n’existe pas dans une partie sans diplomatie", saved["body"] or self.get(player, "/partie/1/carte")["body"])
 
     def test_une_partie_cruel_avec_diplomatie(self):
         self.lobby.choose_diplomacy(CRUEL, True)

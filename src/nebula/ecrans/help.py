@@ -95,9 +95,10 @@ _CRUEL = (
     '<section class="aide"><h2>Les parties CRUEL</h2><p>{}Huit joueurs, tous <strong>Empereurs</strong>, pendant vingt tours : ici, le dernier tour '
     'est connu de tous. Les règles sont celles d’une partie standard, à ceci près :</p><ul>'
     '<li>{}</li>'
-    '<li>avec au moins <strong>vingt fois</strong> les VC en guerre de tous ses adversaires sur un monde, '
-    'une flotte y prend d’un coup toutes leurs flottes, '
-    'sauf celles de ses alliés. Leurs VI et leurs VP comptent aussi, et le monde ne change pas de main ;</li>'
+    '<li>avec au moins <strong>vingt fois</strong> plus de VC en guerre sur un monde que tous les autres '
+    'n’y ont de vaisseaux en guerre, vous y prenez toutes les flottes, '
+    'même neutres, vides ou en paix, sauf celles de vos alliés. '
+    'Les VI et les VP du monde comptent, s’il n’est pas à vous. Le monde ne change pas de main ;</li>'
     '<li>des mondes plus peuplés, et des départs aussi égaux que possible à trois sauts à la ronde ;</li>'
     '<li>le score du premier et votre place dans le compte rendu des tours 10 et 15.</li></ul></section>')
 
@@ -111,7 +112,8 @@ _NO_DIPLOMACY = (
     'ni don de flotte ou de monde ;</li>'
     '<li>aucune flotte en paix : toutes restent en guerre et tendent leurs embuscades, sans pouvoir les annuler ;</li>'
     '<li>ni message, ni carte montrée, ni fiche de monde envoyée à un autre joueur. '
-    'Vous pouvez toujours écrire à l’<strong>arbitre</strong>, dans « Messages ».</li></ul></section>')
+    'Si la partie a un <strong>arbitre</strong>, vous pouvez toujours lui écrire, '
+    'dans « Messages ».</li></ul></section>')
 
 
 def help_body(role=None, *, cruel: bool = False, diplomacy: bool = True) -> str:

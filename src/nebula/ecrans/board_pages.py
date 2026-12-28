@@ -311,8 +311,8 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
     if desk.cruel:
         people += "<p>Partie CRUEL : tous sont Empereurs.</p>"
     if not desk.diplomacy:
-        people += ("<p>Partie sans diplomatie : ni message, ni accord, ni cadeau entre joueurs. "
-                   "Vous pouvez écrire à l’arbitre.</p>")
+        people += ("<p>Partie sans diplomatie : ni message, ni accord, ni cadeau entre joueurs."
+                   f"{' Vous pouvez écrire à l’arbitre.' if desk.may_write_referee else ''}</p>")
     elif desk.view.encounters and desk.archive is None:
         people += '<p class="muted apart">Une rencontre publiée permet d’écrire à ce joueur et de lui montrer votre carte.</p>'
     sheet = "" if shown is None else (f'<section class="detail-joueur"><p class="vers-liste"><a class="lien" href="{desk.base}/joueurs">{icon("retour")}Tous les joueurs</a></p>'

@@ -20,8 +20,9 @@ class GameSource:
     (NBL-D431). Une connexion gardée ouverte demande donc d'abord à SQLite si une autre a écrit depuis.
     """
 
-    def __init__(self, path: Path, clock: Callable[[], datetime]):
-        self._path, self._clock = path, clock
+    def __init__(self, path: Path, clock: Callable[[], datetime], refereed: Callable[[], bool] = lambda: False):
+        """`refereed` : la partie a-t-elle un arbitre ? Le site le sait ; une partie servie seule n'en a pas."""
+        self._path, self._clock, self._refereed = path, clock, refereed
         self._lock, self._mark, self._app = Lock(), None, None
         self._watch, self._file, self._seen = None, None, None
 
@@ -89,6 +90,9 @@ class GameSource:
 
     def member(self, player):
         return self._current().member(player)
+
+    def has_referee(self, account):
+        return self._refereed()
 
     def has_diplomacy(self, account):
         return self._current().has_diplomacy(account)

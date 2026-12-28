@@ -157,11 +157,12 @@ def production(place):
 
 
 def production_if_taken(place):
-    """Un monde neutre pris au poids 5 sert dès les poids 6 et 7 (NBL-D507)."""
-    if place.neutral_world:
-        if place.details.industries:
+    """Un monde neutre pris au poids 5 sert dès les poids 6 et 7 (NBL-D507), même vu pour la dernière fois plus tôt."""
+    known = getattr(place.intel, "details", None)
+    if known is not None and known.owner is None:
+        if known.industries:
             yield place.of_world(Action.BUILD_INDUSTRY)
-        if place.details.vi:
+        if known.vi:
             yield place.of_world(Action.CONVERT_VI_TO_INDUSTRY)
 
 

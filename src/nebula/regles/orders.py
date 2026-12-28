@@ -264,7 +264,7 @@ POPULATION_DECLARATIONS = POPULATION_LOADING_DECLARATIONS | POPULATION_UNLOADING
 ALLIANCE_DECLARATIONS = frozenset((Action.DECLARE_ALLY, Action.DECLARE_ENEMY))
 DIRECTIONAL_DECLARATIONS = (PLUNDER_DECLARATIONS | MP_LOADING_DECLARATIONS | POPULATION_DECLARATIONS
                             | ALLIANCE_DECLARATIONS)
-# Ordres fermés dans une partie CRUEL (NBL-D469) : comme l'original, l'attitude des flottes et l'annulation d'embuscade aussi.
+# Ordres fermés dans une partie sans diplomatie (NBL-D469) : comme l'original, l'attitude des flottes et l'annulation d'embuscade aussi.
 DIPLOMATIC_ACTIONS = (DIRECTIONAL_DECLARATIONS | set(POSTURES)
                       | {Action.GIFT_FLEET, Action.GIFT_WORLD, Action.SUPPRESS_AMBUSH, Action.SUPPRESS_AMBUSHES})
 COMBAT_ACTIONS = frozenset((Action.FIRE, Action.CONDITIONAL_FIRE))

@@ -5,7 +5,7 @@ from nebula.ecrans.board_icons import icon, planet
 from nebula.ecrans.deposit_html import _time
 from nebula.ecrans.help import class_list
 from nebula.ecrans.history import game_body, game_facts, history_body
-from nebula.ecrans.page_frame import action_link, banner, chip, plural
+from nebula.ecrans.page_frame import action_link, banner, chip, plural, unread
 from nebula.partie.publication import PlayerAccessDenied
 from nebula.regles.orders import CRUEL_TURNS
 from nebula.regles.research import CLASSES
@@ -49,7 +49,8 @@ class PlayerPages(LobbyFrame):
         if followed:
             body += block("Parties que j’arbitre", len(followed), "".join(
                 f'<div class="ligne-partie">{planet("neutre")}<p class="nom"><strong>{escape(game.label)}</strong>'
-                f'<small>Partie {kind(game)} · {plural(game.count, "joueur")}</small></p><p>Arbitre</p>'
+                f'<small>Partie {kind(game)} · {plural(game.count, "joueur")}</small></p>'
+                f'<p>Arbitre{unread(self._letters(game.id))}</p>'
                 f'<p>Tour {game.turn}<small class="echeance">{_time(game.deadline)}</small></p>'
                 f'<a class="bouton" href="{self._home}/arbitre/{game.id}/" aria-label="Suivre '
                 f'{escape(game.label, quote=True)}">{icon("oeil")}Suivre</a></div>' for game in followed))

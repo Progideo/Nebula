@@ -18,7 +18,7 @@ UNKNOWN = "Cette ligne n’est pas un ordre reconnu. Voyez l’aide-mémoire des
 def refusal(desk, action: Action, fields: Fields) -> str:
     """La cause la plus simple d'un refus. À n'appeler que pour un ordre refusé."""
     if not action_supported(desk.profile, action):
-        return "Cet ordre n’existe pas dans une partie CRUEL."
+        return "Cet ordre n’existe pas dans une partie sans diplomatie."
     subject, target = fields["sujet"], fields.get("cible")
     if (action in DIPLOMATIC_ORDERS or action is Action.DECLARE_JIHAD) and target not in desk.recipients:
         return unknown_player(target)

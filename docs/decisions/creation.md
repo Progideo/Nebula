@@ -161,6 +161,6 @@ est une convention du projet.
 - **Origine** : le propriétaire : « Ajoute une option à la création d'une partie pour désactiver la diplomatie (pas de message entre joueurs, mais possible avec l'arbitre). Par défaut la diplomatie est active en standard, mais désactivée en CRUEL. »
 - **Portée** : la même qu'en NBL-D469, confirmée par le propriétaire : messages, cartes et fiches montrées, alliances, autorisations, cadeaux et paix.
 - **Choix** : à la création d'une partie privée, puis sur la page d'administration de toute partie jusqu'à son départ, CRUEL comprise. La partie proposée ensuite reprend l'usage. La page d'inscription annonce une partie sans diplomatie.
-- **Arbitre** : sans diplomatie, un joueur peut lui écrire le premier, puisqu'il n'a personne d'autre à qui écrire. Complète NBL-D500.
+- **Arbitre** : sans diplomatie, un joueur peut lui écrire le premier, puisqu'il n'a personne d'autre à qui écrire. Sans arbitre, l'écran n'est pas proposé. « Mes parties » compte les messages que l'arbitre n'a pas lus ; aucun courriel ne lui est envoyé. Complète NBL-D500.
 - **Code** : `variants` du profil porte l'écart à l'usage (`sans-diplomatie` ou `avec-diplomatie`) ; les profils d'avant ne changent pas. En ligne de commande : `--diplomatie oui` ou `non`.
 - **Tests** : `tests/site/test_diplomatie_au_choix.py`.

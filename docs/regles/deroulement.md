@@ -71,4 +71,4 @@ L’administrateur ouvre ou ferme la diplomatie à la création, puis jusqu’au
 - ni allié, ni autorisation, ni cadeau, ni message entre joueurs, ni carte ou fiche montrée ;
 - aucune flotte en paix, aucune embuscade annulée.
 
-Chacun peut toujours écrire à l’arbitre. Fichier : `game_profile` et `diplomacy_supported` dans `regles/orders.py`.
+Chacun peut toujours écrire à l’arbitre de la partie, s’il y en a un. Fichier : `game_profile` et `diplomacy_supported` dans `regles/orders.py`.

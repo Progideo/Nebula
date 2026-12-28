@@ -20,7 +20,7 @@ THING = ("Ce trésor agit au hasard, un tour sur deux chez un joueur : il change
 CRUEL_FACTS = (f"{CRUEL_PLAYERS} joueurs, tous Empereurs, {CRUEL_TURNS} tours. "
                "Les départs sont aussi égaux que possible, et les mondes plus peuplés.")
 NO_DIPLOMACY = ("Partie sans diplomatie : ni message, ni alliance, ni cadeau, ni carte partagée entre joueurs, et aucune "
-                "flotte en paix. Chacun peut écrire à l’arbitre.")
+                "flotte en paix. L’arbitre, s’il y en a un, reste joignable.")
 NOTICES = {
     "inscrit": "Votre inscription est enregistrée.",
     "retire": "Vous n’êtes plus inscrit à cette partie.",
