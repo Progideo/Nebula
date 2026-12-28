@@ -29,6 +29,7 @@ class PrefillFacts:
     start: Optional[str] = None  # Son monde de départ.
     origins: Mapping[str, str] = None  # Par flotte qui vient d'arriver, le monde d'où elle vient.
     names: tuple[str, ...] = ()  # Joueurs qu'il peut nommer dans un ordre, chacun précédé de son numéro.
+    game: str = ""  # Nom actuel de la partie ; sans lui, celui du départ.
 
 
 def prefill(report: PublishedReport, facts: PrefillFacts) -> str:
@@ -39,7 +40,7 @@ def prefill(report: PublishedReport, facts: PrefillFacts) -> str:
     for piece in getattr(report, "own_treasures", ()):
         pieces[piece.location, piece.holder].append(piece)
     own = {fleet.world for fleet in view.own_fleets}
-    lines = [_FRAME, f'# Ordres de "{view.player}" pour le tour {facts.number}', f"# Partie {view.game}", _FRAME]
+    lines = [_FRAME, f'# Ordres de "{view.player}" pour le tour {facts.number}', f"# {facts.game or view.game}", _FRAME]
     for world in sorted(view.worlds, key=lambda w: _rank(w.id)):
         if world.seen_turn != view.turn and world.id not in own:
             continue

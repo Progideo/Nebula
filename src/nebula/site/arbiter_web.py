@@ -37,10 +37,10 @@ _NOTES = {
 
 
 class ArbiterPages:
-    def __init__(self, source, annexes: Annexes, label: str, home: str, manage: str, tell):
+    def __init__(self, source, annexes: Annexes, home: str, manage: str, tell):
         """`manage` : la page d'administration de la partie. `tell(comptes, texte)` : envoie un courriel à chacun et en rend le nombre."""
         self._tell = tell
-        self._source, self._annexes, self._label, self._home, self._manage = source, annexes, label, home, manage
+        self._source, self._annexes, self._home, self._manage = source, annexes, home, manage
         self._secret = token_bytes(32)
 
     def __call__(self, environ, start_response):
@@ -156,15 +156,16 @@ class ArbiterPages:
     # -------------------------------------------------------------------------------------------------- cadre
 
     def _screen(self, base: str, game: str, active: str, title: str, body: str, **head) -> str:
+        name = self._source.game_name() or game
         waiting = sum(m.from_player and not m.read for m in self._annexes.referee_messages(game))
         deadline = self._source.open_deadline()
         state = "Partie terminée" if deadline is None else (
             f'Tour {self._source.published() + 1} · <span class="jusque">jusqu’au </span><span class="echeance">{_time(deadline)}</span>')
-        strip = (f'<div class="bandeau"><a class="retour" href="{self._home}/">{icon("retour")}<span>Mes parties</span></a><p class="partie">{escape(self._label)}</p>'
+        strip = (f'<div class="bandeau"><a class="retour" href="{self._home}/">{icon("retour")}<span>Mes parties</span></a><p class="partie">{escape(name)}</p>'
                  f'<p class="qui"><strong>Arbitre</strong></p><p class="etat">{icon("historique")}<span>{state}</span></p>{sign_out(self._home)}</div>')
         links = [(f"{base}/revoir", "La partie", "carte", active == "revoir"), (f"{base}/messages", "Messages" + unread(waiting), "messages", active == "messages"),
                  (self._manage, "Administrer", "bouclier", False)]
         bar = top_bar(f"{base}/revoir", links, strip=strip, alert=bool(waiting),
-                      leave=f'<p class="qui replie"><strong>Arbitre</strong> · {escape(self._label)}</p>'
+                      leave=f'<p class="qui replie"><strong>Arbitre</strong> · {escape(name)}</p>'
                             f'<a class="rentrer" href="{self._home}/">{icon("retour")}Mes parties</a>' + sign_out(self._home, " replie"))
         return page(title, f'<body class="page">{bar}<main>{heading(title, **head)}{body}</main></body>')

@@ -86,7 +86,7 @@ class LobbyTests(test_lobby.SiteCase):
 
     def test_toujours_une_partie_proposee(self):
         self.assertEqual([(g.label, g.cruel, g.private) for g in self.lobby.proposed()],
-                         [("Partie n° 1", False, False), ("CRUEL n° 1", True, False)])
+                         [("Partie 1", False, False), ("Partie 2", True, False)])
         self.join(7)
         self.now += timedelta(days=300)  # Aucun délai : elle attend ses huit joueurs.
         self.assertEqual(self.site.launch(), [])
@@ -98,7 +98,7 @@ class LobbyTests(test_lobby.SiteCase):
         game, entries, _, _ = self.lobby.roster(CRUEL)
         self.assertEqual((game.state, game.count, game.minimum, game.maximum, game.absent), (State.RUNNING, 8, 8, 8, 0))
         self.assertEqual({(e.role, e.final_turn) for e, _ in entries}, {("empereur", CRUEL_TURNS)})
-        self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie n° 1", "CRUEL n° 2"])
+        self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie 1", "Partie 3"])
         self.assertIn("dès qu'elle réunit 8 joueurs", next(m.body for m in self.mails() if "inscription à" in m.subject))
 
     def test_une_base_d_avant_ce_mode_en_propose_une(self):
@@ -117,7 +117,7 @@ class LobbyTests(test_lobby.SiteCase):
         self.assertEqual((len(seats), {s.role for s in seats}, {s.final_turn for s in seats}), (8, {"empereur"}, {CRUEL_TURNS}))
         self.assertEqual(self.site.launch(), [CRUEL])
         self.assertEqual(self.lobby.roster(CRUEL)[0].absent, 7)
-        self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie n° 1", "CRUEL n° 2"])
+        self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie 1", "Partie 3"])
 
     def test_les_reglages_generaux_n_en_changent_que_la_duree_des_tours(self):
         self.lobby.configure(test_lobby.Rules(turn_days=2, delay_days=5, minimum=9, maximum=12))
@@ -133,10 +133,10 @@ class PlayedTests(test_lobby.SiteCase):
         self.app = self.site.app()
 
     def test_une_partie_entiere_par_les_ecrans(self):
-        self.assertIn("CRUEL n° 1", self.call("/connexion")["body"])
+        self.assertIn("Partie 2", self.call("/connexion")["body"])
         admin, player = self.login(test_lobby.ADMIN), self.login("j0@exemple.test")
         home = self.call("/", cookie=player)["body"]
-        self.assertLess(home.index("Partie n° 1"), home.index("CRUEL n° 1"))
+        self.assertLess(home.index("Partie 1"), home.index("Partie 2"))
         self.assertIn(f'href="/inscription?partie={CRUEL}"', home)
         form = self.call("/inscription", cookie=player, query=f"partie={CRUEL}")["body"]
         self.assertIn("tous Empereurs", form)
@@ -145,7 +145,7 @@ class PlayedTests(test_lobby.SiteCase):
         self.assertEqual(self.post(player, "/inscription", partie="1", pseudonyme="Joueur 0")["status"], 400)  # Il manque les classes.
         self.assertEqual(self.post(player, "/inscription", partie=str(CRUEL), pseudonyme="Joueur 0")["headers"]["Location"], "/?avis=inscrit")
         listing = self.call("/admin", cookie=admin)["body"]
-        self.assertRegex(listing, r"CRUEL n° 1</th><td>CRUEL</td>")
+        self.assertRegex(listing, r"Partie 2</th><td>CRUEL</td>")
         page = self.call("/admin/partie", cookie=admin, query=f"id={CRUEL}")["body"]
         self.assertIn("dès qu’elle réunit 8 joueurs", page)
         self.assertIn("Forcer le départ avec 1 joueur et 7 absents", page)
@@ -199,7 +199,7 @@ class PlayedTests(test_lobby.SiteCase):
         self.assertEqual([game.id for game, _ in self.lobby.history(self.account("j20"))], [CRUEL])
         self.assertEqual(self.lobby.public_results(), [])
         past = self.call("/historique", cookie=player)["body"]
-        self.assertIn("CRUEL n° 1</a> · tous Empereurs", past)
+        self.assertIn("Partie 2</a> · tous Empereurs", past)
         self.assertIn("que les parties standard publiques", past)
 
 

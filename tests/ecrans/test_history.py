@@ -58,8 +58,8 @@ class HistoryTests(SiteCase):
 
         status, body = self.page(outsider)
         self.assertEqual(status, "200")
-        self.assertIn("Partie n° 1</a>", body)
-        self.assertIn("Partie n° 2</a> · essai", body)
+        self.assertIn("Partie 1</a>", body)
+        self.assertIn("Partie 3</a> · essai", body)
         self.assertNotIn("Entre amis", body)  # Une partie privée ne se montre qu'à ses joueurs et aux administrateurs.
         self.assertNotIn("Mes statistiques", body)
         self.assertNotIn("900", body)

@@ -177,13 +177,12 @@ class LobbyStore:
                    "AND state = 'inscription'")
         standard = self._open_standard(db)
         if db.execute("SELECT 1 FROM game WHERE private = 2 AND state = 'inscription'").fetchone() is None:
-            rank = db.execute("SELECT count(*) FROM game WHERE private = 2").fetchone()[0] + 1
             # Réglages écrits, pour une version antérieure du site ; celle-ci suit les réglages généraux jusqu'au
             # départ.
-            db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
-                       "VALUES (?, 2, 'inscription', ?, ?, ?, ?, ?)",
-                       (f"CRUEL n° {rank}", self._now(), self._rules(db).turn_days,
-                        CRUEL_PLAYERS, CRUEL_PLAYERS, WORLDS_PER_PLAYER))
+            self._name_by_number(db, db.execute(
+                "INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
+                "VALUES ('', 2, 'inscription', ?, ?, ?, ?, ?)",
+                (self._now(), self._rules(db).turn_days, CRUEL_PLAYERS, CRUEL_PLAYERS, WORLDS_PER_PLAYER)).lastrowid)
         self._name_referees(db)
         return standard
 
@@ -191,9 +190,15 @@ class LobbyStore:
         row = db.execute("SELECT id FROM game WHERE private = 0 AND state = 'inscription'").fetchone()
         if row is not None:
             return row[0]
-        rank = db.execute("SELECT count(*) FROM game WHERE private = 0").fetchone()[0] + 1
-        return db.execute("INSERT INTO game(label, private, state, opened, worlds) VALUES (?, 0, 'inscription', ?, ?)",
-                          (f"Partie n° {rank}", self._now(), WORLDS_PER_PLAYER)).lastrowid
+        number = db.execute("INSERT INTO game(label, private, state, opened, worlds) "
+                            "VALUES ('', 0, 'inscription', ?, ?)", (self._now(), WORLDS_PER_PLAYER)).lastrowid
+        self._name_by_number(db, number)
+        return number
+
+    @staticmethod
+    def _name_by_number(db, number: int) -> None:
+        """Nom d'une partie que le site ouvre d'office, jusqu'à ce qu'un administrateur la renomme (NBL-D514)."""
+        db.execute("UPDATE game SET label = ? WHERE id = ?", (f"Partie {number}", number))
 
     @staticmethod
     def _set_thing(db, number: int, present: bool) -> None:

@@ -164,11 +164,22 @@ class GamePages(LobbyFrame):
             state += ", archivée"
         tone = {State.OPEN: "ok", State.RUNNING: "actif", State.LAUNCHING: "actif",
                 State.CANCELLED: "arret"}.get(game.state, "")
+        side += self._name_part(account, game, typed)
         body = f'{above}<div class="deux large"><div class="pile">{left}</div><div class="pile">{side}</div></div>'
-        return self._screen(account, game.label, body if side else above + left, code, "/admin",
+        return self._screen(account, game.label, body, code, "/admin",
                             back=self._back("/admin", "Administration"),
                             mark=chip(state, tone) + (" " + chip("Départ forcé", "attention") if game.forced else ""),
                             lead=self._facts(game))
+
+    def _name_part(self, account: str, game: Game, typed: Optional[dict]) -> str:
+        """Renommer la partie, à tout moment : avant le départ, en cours de jeu ou une fois finie (NBL-D514)."""
+        shown = (typed or {}).get("nouveau_nom", game.label)
+        form = self._form(account, "/admin/renommer", (
+            f'{hidden_fields(partie=game.id)}<label><span>Nom de la partie</span> <input type="text" '
+            f'name="nouveau_nom" maxlength="{LABEL_LIMIT}" autocomplete="off" required '
+            f'value="{escape(shown, quote=True)}"></label>'), "Renommer", style="action")
+        return (f'<section><h2>Nom</h2>{form}<p class="muted">Le nouveau nom paraît partout aussitôt. Aucun courriel '
+                'ne prévient les joueurs.</p></section>')
 
     @staticmethod
     def _facts(game: Game) -> str:
@@ -402,7 +413,7 @@ class GamePages(LobbyFrame):
                              f'{icon("dossier")}{"Remettre dans les listes" if archived else "Archiver la partie"}',
                              style="action")
                 + f'</section><section><h2 class="blocking">Supprimer définitivement</h2>'
-                  f'<details class="deplier rouge"{" open" if typed else ""}><summary>'
+                  f'<details class="deplier rouge"{" open" if typed and "classement" in typed else ""}><summary>'
                   f'{icon("chevron", "chevron")}Lire les conséquences</summary>'
                   '<p>Les cartes, les ordres, les comptes rendus, les '
                   'messages et les notes de cette partie sont effacés pour tous ses joueurs. C’est sans retour depuis '

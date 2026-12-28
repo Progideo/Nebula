@@ -104,7 +104,7 @@ def standings_page(desk, standings) -> str:
         f'<li>{action_link(f"{desk.base}/carte", "Ma carte du dernier tour", "carte")}</li>'
         f'<li>{action_link(f"{desk.base}/bilan", "Mes comptes rendus", "rapport")}</li></ul></section></div>'
         f'<section id="points"><h2>Points tour après tour</h2>{progress_table(standings)}</section>'),
-        lead=f"{escape(desk.view.game)} / {plural(len(standings[0].history), 'tour')} / {plural(len(standings), 'joueur')}")
+        lead=f"{escape(desk.name)} / {plural(len(standings[0].history), 'tour')} / {plural(len(standings), 'joueur')}")
 
 
 def replay_page(desk, title: str, body: str, **head) -> str:

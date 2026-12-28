@@ -80,7 +80,8 @@ class Desks:
                     self.annexes.notes(account, view.game, "monde"), dismissed, sent,
                     may_talk, legacy=self.annexes.marks(account, view.game, "saisie").get("mode") == MODE,
                     _saved_text=lambda: self.annexes.order_text(account, view.game, view.turn), cruel=cruel,
-                    diplomacy=diplomacy, has_referee=self._asked("has_referee", account, False),
+                    diplomacy=diplomacy, name=self._game_name(view),
+                    has_referee=self._asked("has_referee", account, False),
                     _numbers=lambda: self._player_numbers(account),
                     referee=self.annexes.referee_messages(view.game, view.player),
                     _unread=lambda: self._unread(account, view, may_talk),
@@ -150,6 +151,10 @@ class Desks:
     def _asked(self, question: str, account: str, usual: bool) -> bool:
         ask = getattr(self.source, question, None)  # Absent d'une source d'essai.
         return bool(ask(account)) if callable(ask) else usual
+
+    def _game_name(self, view: Knowledge) -> str:
+        ask = getattr(self.source, "game_name", None)  # Absent d'une source d'essai.
+        return callable(ask) and ask() or view.game
 
     def _player_numbers(self, account: str) -> dict[str, int]:
         ask = getattr(self.source, "player_numbers", None)  # Absent d'une source d'essai.

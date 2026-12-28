@@ -29,8 +29,8 @@ def openings(games: list[Game]) -> str:
     if not games:
         return ""
     paces = {pace(game.turn_days) for game in games}
-    rows = "".join(f'<li><strong>{escape(game.label)}</strong><span class="muted">{game.count} / {game.maximum} '
-                   f'inscrit{"s" if game.maximum > 1 else ""}{"" if len(paces) == 1 else f", {pace(game.turn_days)}"}'
+    rows = "".join(f'<li><strong>{escape(game.label)}</strong><span class="muted">{"CRUEL, " if game.cruel else ""}'
+                   f'{game.count} / {game.maximum} inscrits{"" if len(paces) == 1 else f", {pace(game.turn_days)}"}'
                    f'</span></li>' for game in games)
     single = paces.pop() if len(paces) == 1 else ""
     return (f'<section class="ouvertes"><h2 class="surtitre muted">Inscriptions ouvertes</h2><ul>{rows}</ul>'

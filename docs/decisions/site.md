@@ -276,3 +276,11 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Stockage** : tables `created` et `closing`. Une version antérieure du site lit une partie créée comme privée et standard : ne pas y revenir tant qu'une partie créée publique ou CRUEL attend des joueurs.
 - **Heure** : saisie et montrée à l'heure de l'appareil, envoyée en UTC ; sans script, le champ est en UTC.
 - **Tests** : `tests/site/test_creation_d_une_partie.py`.
+
+## NBL-D514 — Nom de chaque partie (acceptée le 28 décembre 2026)
+
+- **Origine** : le propriétaire : « Il faut un champ pour la création d'une partie à la main, et juste "Partie X" où X est le numéro de la partie pour les parties automatiques, mais ça doit être éditable pour toutes les parties. »
+- **Nom** : saisi à la création par un administrateur ; « Partie X » pour une partie ouverte d'office, standard ou CRUEL. X est le numéro de la partie sur le site, celui de son adresse. Une partie nommée avant cette règle garde son nom.
+- **Renommer** : tout administrateur, sur la page de la partie, quel que soit son état. Le nom paraît aussitôt partout, sans courriel aux joueurs (choix du projet).
+- **Technique** : le fichier de la partie garde le nom du départ, dont le moteur tire son hasard et auquel se rattachent les carnets. Les écrans demandent le nom actuel au site.
+- **Tests** : `tests/site/test_nom_d_une_partie.py`.
