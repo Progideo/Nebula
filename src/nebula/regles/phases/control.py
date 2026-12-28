@@ -324,7 +324,10 @@ def check_robot_senders(turn) -> None:
 
 
 def check_robots_used(turn) -> None:
-    """Garde interne : les robots transformés au poids 3 et ceux qui émigrent sont tous présents à l'ouverture."""
+    """Les robots transformés au poids 3 et ceux qui émigrent doivent tous être présents à l'ouverture.
+
+    Ceux construits ce tour n'arrivent qu'au poids 5 : un lot qui compte sur eux lève ici.
+    """
     used = Counter()
     for order in turn.orders:
         if order.action is Action.EMIGRATE_ROBOTS or (order.action in ROBOT_TRANSFORMS

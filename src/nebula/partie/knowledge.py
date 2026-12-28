@@ -1665,7 +1665,7 @@ def _unload_pool(action, fleet) -> int:
 def _convert_cargo_code(o, fleet, details, own_role, *, captures=frozenset()):
     """Lot C5 (NBL-D131, NBL-D135) : refus d'un ordre de populations du profil `missionnaire-cargaison/1`.
 
-    Mêmes codes que la résolution (`_unload_missionary_cargo`, `_load_missionary_cargo`) ou que les lots C1 et
+    Mêmes codes que la résolution (`regles/phases/cargo.py`) ou que les lots C1 et
     C2 ; un monde d'autrui ou neutre reste hors tranche, comme au lot C1 (pas de déclaration ni de prise par
     déchargement dans ce profil).
 

@@ -78,10 +78,8 @@ def overpopulation(turn) -> None:
 def overpopulated_world(turn, ident, world) -> None:
     faith, converted = turn.converts.get(ident, (None, 0))
 
-    def mortality(kind, index, bound):
-        # Sur un monde à convertis, un premier tirage dit si l'habitant en excès est converti.
-        label = "surpopulation" if kind == "survie" else "surpopulation_categorie"
-        return turn.draw(turn.key("initialisation", label, ident, index), bound)
+    def mortality(index, bound):
+        return turn.draw(turn.key("initialisation", "surpopulation", ident, index), bound)
 
     loss = shared_opening_losses(world.population, converted, world.cap, mortality)
     lost = loss.nonconverted + loss.converted
@@ -150,7 +148,7 @@ def settle_pacts(turn) -> None:
 def settle_population_rights(turn) -> None:
     """Chargeurs et déchargeurs de populations (R02 § VII.3.3 p. 42).
 
-    Contrairement aux autres droits, il ne faut pas avoir rencontré le bénéficiaire (NBL-D120).
+    Le bénéficiaire doit avoir été rencontré, comme pour les autres droits ; le dépôt l'a déjà vérifié (NBL-D120).
     """
     state = turn.state
     prior = DeclarationState(state.game, state.turn - 1, frozenset(turn.players), frozenset(

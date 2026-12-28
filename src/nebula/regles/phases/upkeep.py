@@ -24,7 +24,7 @@ class Upkeep:
 
 def maintain_worlds(turn) -> None:
     state = turn.state
-    # Le blocage des industries se lit cette fois sur les orbites et les alliances de la fin du tour (NBL-D50).
+    # Le blocage des industries se lit sur les orbites et les alliances de la fin du tour (NBL-D50, NBL-D103).
     turn.blockades = BlockadeWindow(turn.worlds, turn.fleets, turn.alliances or ())
     upkeep = Upkeep(
         owners={world.id: world.owner for world in state.worlds},

@@ -42,10 +42,10 @@ class Turn:
     robot_cargo: dict[str, int] = field(default_factory=dict)
     cargo_owners: dict[str, Optional[str]] = field(default_factory=dict)
 
-    # Travail du tour, par monde : il réduit l'extraction et les industries actives de la mise au point.
+    # Travail du tour, par monde : qui a travaillé n'extrait pas de MP à la mise au point.
     construction_workers: Counter = field(default_factory=Counter)
     built_robots: Counter = field(default_factory=Counter)
-    transformed: Counter = field(default_factory=Counter)  # Robots transformés, qui comptent encore comme présents.
+    transformed: Counter = field(default_factory=Counter)  # Transformés ou tués, mais comptés dans la main-d'œuvre.
     robot_builders: dict[str, str] = field(default_factory=dict)  # (NBL-D389)
     crews: dict[str, int] = field(default_factory=dict)
 

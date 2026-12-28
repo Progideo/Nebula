@@ -35,7 +35,8 @@ def robot_attacks(turn, attacks, before_fire) -> None:
         if len(by_player) > 1:
             concurrent_robot_attacks(turn, ident, by_player)
         else:
-            robot_assault(turn, ident, *by_player.items())
+            (attack,) = by_player.items()
+            robot_assault(turn, ident, attack)
 
 
 def robot_attack_clash(forces, world_owner=None, world_robots=0):

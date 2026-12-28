@@ -27,7 +27,7 @@ class Arrivals:
     robot_landings: set[str] = field(default_factory=set)  # Mondes où des robots sont déchargés d'une flotte.
     neutral_before: frozenset[str] = frozenset()  # Mondes neutres et sans robots avant les arrivées de robots.
     built: Counter = field(default_factory=Counter)  # Robots construits au poids 3, pas encore arrivés.
-    home_built: frozenset[str] = frozenset()  # Mondes humains attaqués par les robots qu'ils ont construits.
+    home_built: frozenset[str] = frozenset()  # Mondes humains où n'arrivent que des robots construits sur place.
     humans_on_robots: dict[str, int] = field(default_factory=dict)  # Humains arrivés sur un monde robotisé.
     contested: dict[str, Counter] = field(default_factory=dict)  # Mondes à plusieurs Foi, départagées plus tard.
     garrisons: dict[str, Counter] = field(default_factory=dict)  # {monde robotisé: {propriétaire: robots}}.
@@ -256,6 +256,7 @@ def welcome_built_robots(turn, landing, ident) -> None:
 
 
 def launch_built_robots(turn, landing) -> None:
+    """Sur un monde humain, les robots construits attaquent les habitants, avec ceux qui arrivent (NBL-D389)."""
     human = set(landing.built) - turn.robotized
     landing.home_built = frozenset(human - set(landing.robots))
     for ident in sorted(human):
@@ -316,7 +317,7 @@ def count_crews(turn, landing) -> None:
     """Main-d'œuvre de chaque monde pour l'extraction du tour (NBL-D444).
 
     Qui a travaillé avant de partir, de mourir ou de se transformer compte comme présent : ses travaux se retrancheront
-    de ce total. Des robots qui viennent de prendre un monde humain n'extraient pas ce tour.
+    de ce total.
     """
     for ident in landing.home_built - turn.robotized:
         turn.transformed[ident] += landing.before_robots[ident] - turn.worlds[ident].population
@@ -327,8 +328,10 @@ def count_crews(turn, landing) -> None:
             turn.crews[ident] = landing.before_robots[ident] + turn.built_robots[ident]
         elif ident in turn.opening_robots and ident in landing.garrisons:
             turn.crews[ident] = reinforced_crew(turn, landing, ident)
+        elif ident in turn.opening_robots:
+            turn.crews[ident] = world.population + turn.transformed[ident]
         else:
-            turn.crews[ident] = world.population + turn.transformed[ident] if ident in turn.opening_robots else 0
+            turn.crews[ident] = 0  # Robots qui viennent de prendre un monde humain.
 
 
 def reinforced_crew(turn, landing, ident) -> int:

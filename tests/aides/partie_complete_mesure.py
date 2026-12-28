@@ -1306,7 +1306,7 @@ def oracle_points(state, result):
 
 
 def oracle_pillages(state, result):
-    """NBL-D322 : points, pertes et convertis des pillages recalculés sans `world_phase` ni `_apply_world_plunder`.
+    """NBL-D322 : points, pertes et convertis des pillages recalculés sans `world_phase` ni `conquest.plunder_worlds`.
 
     Lit les évènements publiés `pillage_monde`, les cadres qui encadrent « 16 » et les registres de l'instantané et
     du résultat. Le rang d'un pillage est celui de l'instantané plus un (premier rang sur un monde bombé au tour,
@@ -1374,7 +1374,7 @@ def oracle_pillages(state, result):
 
 
 def oracle_noms(state, orders, result, reports):
-    """NBL-D333 : nom de chaque monde recalculé sans `_apply_world_names` ni les classes du moteur.
+    """NBL-D333 : nom de chaque monde recalculé sans `conquest.name_worlds` ni les classes du moteur.
 
     Le nom d'un monde est celui du dernier « M_m = nom » du lot gelé (ordre du dépôt) dont l'auteur possède le monde
     au cadre « capture », sinon celui de l'instantané (R02 § III.1.1). Chaque rapport publie ce nom avec les détails du
