@@ -52,10 +52,12 @@ HELP = {
         "Phase 4 · Une unité de production par place, avant l’émigration.",
     ),
     Action.BUILD_INDUSTRY: (
-        "Phase 6 · Budget partagé d’unités de production.",
+        "Phase 6 · Budget partagé d’unités de production. Sur un monde neutre que vous prenez à la phase 5, "
+        "ses industries actives servent aussitôt.",
     ),
     Action.CONVERT_VI_TO_INDUSTRY: (
-        "Phase 7 · Utilise des VI déjà disponibles à cette phase.",
+        "Phase 7 · Utilise des VI déjà disponibles à cette phase, même ceux d’un monde neutre que vous prenez à la "
+        "phase 5.",
     ),
     Action.EMIGRATE_CONVERTS: (
         "Phase 5 · Budget partagé d’unités de production. Au plus les convertis du monde ; ils restent à leur Foi, "

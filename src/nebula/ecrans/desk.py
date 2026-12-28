@@ -50,7 +50,9 @@ class Desk:
     _peek: Callable[[Knowledge], Optional[Draft]] = field(default=None, repr=False)
     _account: Callable[[int], Optional[TurnAccount]] = field(default=None, repr=False)
     latest: int = 0  # Dernier tour publié.
-    cruel: bool = False  # Mode CRUEL : ni messages, ni cartes partagées (NBL-D469).
+    cruel: bool = False  # Mode CRUEL : tous Empereurs, vingt tours (NBL-D468).
+    has_referee: bool = False  # Un arbitre peut lire ce que ce joueur lui écrit.
+    diplomacy: bool = True  # Sinon, ni messages entre joueurs, ni cartes partagées, ni déclarations (NBL-D510).
     _interim: Callable[[int], Optional[tuple[int, int]]] = field(default=lambda turn: None, repr=False)
     shared_with: frozenset[str] = frozenset()  # Joueurs qui voient ma carte (NBL-D427).
     sharers: tuple[str, ...] = field(default=(), repr=False)  # Comptes qui me montrent la leur : jamais affichés.
@@ -65,6 +67,11 @@ class Desk:
     _saved_text: Callable[[], Optional[str]] = field(default=lambda: None, repr=False)
 
     _numbers: Callable[[], dict[str, int]] = field(default=dict, repr=False)  # De tous : voir `number_of`.
+
+    @property
+    def may_write_referee(self) -> bool:
+        """Répondre à l'arbitre, toujours ; lui écrire le premier, quand il est le seul à qui écrire (NBL-D510)."""
+        return bool(self.referee) or self.has_referee and not self.diplomacy and self.archive is None
 
     @cached_property
     def _all_numbers(self) -> dict[str, int]:

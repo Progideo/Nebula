@@ -12,7 +12,7 @@ from nebula.ecrans.page_frame import action_link, banner, chip, plural, tabs
 from nebula.partie.durable import DurabilityError
 from .lobby_frame import LobbyFrame, hidden_fields, kind, number_field, pace, sizes_fields
 from .lobby_records import ARCHIVED, ERASED, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, Game, State
-from .lobby_texts import STATES, THING
+from .lobby_texts import NO_DIPLOMACY, STATES, THING
 
 
 _LOG = logging.getLogger("nebula")
@@ -70,7 +70,7 @@ class GamePages(LobbyFrame):
         """Créer une partie privée ; ce qui a été saisi revient après une erreur."""
         rules = self._lobby.rules()
         fresh = typed or {"nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum,
-                          "mondes": WORLDS_PER_PLAYER, "chose": "oui"}
+                          "mondes": WORLDS_PER_PLAYER, "chose": "oui", "diplomatie": "oui"}
         form = self._form(account, "/admin/creer", (
             f'<label><span>Nom de la partie</span> <input type="text" name="nom" maxlength="{LABEL_LIMIT}" required '
             f'value="{escape(str(fresh.get("nom", "")), quote=True)}"></label><div class="champs">'
@@ -80,14 +80,19 @@ class GamePages(LobbyFrame):
                            fresh.get("mondes", ""), MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER) + sizes_fields(fresh)
             + f'</div><label class="case">'
               f'<input type="checkbox" name="chose" value="oui"{" checked" if fresh.get("chose") == "oui" else ""}>'
-              f' Avec La Chose</label>'
+              f' Avec La Chose</label><label class="case">'
+              f'<input type="checkbox" name="diplomatie" value="oui"'
+              f'{" checked" if fresh.get("diplomatie") == "oui" else ""}>'
+              f' Avec la diplomatie</label>'
             f'<div class="fin-formulaire"><a class="bouton" href="{self._home}/admin">Annuler</a>'),
             f'{icon("plus")}Créer la partie privée', after="</div>")
         return self._screen(account, "Nouvelle partie privée", (
             f'<div class="deux large"><section>{form}</section><section><h2>Partie sur invitation</h2>'
             f'<p class="muted">Après la création, invitez les joueurs depuis la fiche de la partie. L’administrateur '
             f'choisit le moment du départ.</p><div class="partie-suivante"><h2>La Chose</h2><p class="muted">'
-            f'{THING} Vous pourrez changer ce choix avant le départ.</p></div></section></div>'),
+            f'{THING}</p><h2>La diplomatie</h2><p class="muted">Sans elle : ni message, ni alliance, ni cadeau, '
+            f'ni carte partagée entre joueurs. L’arbitre reste joignable.</p><p class="muted">Vous pourrez '
+            f'changer ces deux choix avant le départ.</p></div></section></div>'),
             code, "/admin", back=self._back("/admin", "Administration"))
 
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
@@ -109,11 +114,13 @@ class GamePages(LobbyFrame):
         referee, above, side = self._referee_part(account, game), "", ""
         if waiting:
             guests = self._invitations(account, game, invited, typed, button) if game.private else ""
-            opened = {"joueur_retire": "inscrits", "readmis": "retires", "chose": "chose"}
+            opened = {"joueur_retire": "inscrits", "readmis": "retires", "chose": "chose",
+                      "diplomatie": "diplomatie"}
             left = tabs("partie", (("invitations", "Invitations", guests),
                                    ("inscrits", f"Inscrits ({len(entries)})" if entries else "Inscrits", roster),
                                    ("retires", "Joueurs retirés", self._removed_part(game, removed, button)),
-                                   ("chose", "La Chose", self._thing_part(account, game))),
+                                   ("chose", "La Chose", self._thing_part(account, game)),
+                                   ("diplomatie", "Diplomatie", self._diplomacy_part(account, game))),
                         opened.get(code, "invitations" if game.private else "inscrits"))
             side = self._start_part(game, confirmed) + referee
         elif game.forced and game.state is State.RUNNING:
@@ -194,6 +201,18 @@ class GamePages(LobbyFrame):
             said, change, wanted = ("Elle est retirée de cette partie.", "Remettre La Chose", "oui")
         form = self._form(account, "/admin/chose", hidden_fields(partie=game.id, chose=wanted), change, style="action")
         return f'<section><h2>La Chose</h2><p>{said}</p><p class="muted">{THING}</p>{form}</section>'
+
+    def _diplomacy_part(self, account: str, game: Game) -> str:
+        """Ouverte ou fermée : le choix reste ouvert jusqu'au départ, CRUEL comprise."""
+        said, change, wanted = ("Les joueurs peuvent s’écrire, s’allier et s’offrir des flottes ou des mondes.",
+                                "Désactiver la diplomatie", "non")
+        if not game.diplomacy:
+            said, change, wanted = NO_DIPLOMACY, "Activer la diplomatie", "oui"
+        warned = ('<p class="muted">Les joueurs déjà inscrits ne sont pas prévenus de ce changement.</p>'
+                  if game.count else "")
+        form = self._form(account, "/admin/diplomatie", hidden_fields(partie=game.id, diplomatie=wanted), change,
+                          style="action")
+        return f'<section><h2>Diplomatie</h2><p>{said}</p>{warned}{form}</section>'
 
     def _invitations(self, account: str, game: Game, invited, typed: Optional[dict], button) -> str:
         text = "" if typed is None else escape(typed.get("adresses", ""))

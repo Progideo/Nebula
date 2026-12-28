@@ -55,7 +55,8 @@ class GameSettings(LobbyStore):
                        (self._now() - 86400 * rules.delay_days,))
 
     def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
-                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True, creator: Optional[str] = None) -> int:
+                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True, diplomacy: bool = True,
+                       creator: Optional[str] = None) -> int:
         """`creator` : l'administrateur qui la crée en est l'arbitre, sauf s'il s'y inscrit ou en choisit un autre."""
         label = checked_text(label, LABEL_LIMIT, "nom")
         checked_number(turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
@@ -66,6 +67,7 @@ class GameSettings(LobbyStore):
                                 "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
                                 (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
             self._set_thing(db, number, thing)
+            self._set_diplomacy(db, self._game(db, number), diplomacy)
             if creator is not None:
                 db.execute("INSERT INTO referee VALUES (?, ?)", (number, creator))
             self._name_referees(db)
@@ -76,6 +78,11 @@ class GameSettings(LobbyStore):
         with self._access._transaction() as db:
             self._game(db, number, state=State.OPEN)
             self._set_thing(db, number, present)
+
+    def choose_diplomacy(self, number: int, allowed: bool) -> None:
+        """L'administrateur ouvre ou ferme la diplomatie, jusqu'au départ de la partie, CRUEL comprise (NBL-D510)."""
+        with self._access._transaction() as db:
+            self._set_diplomacy(db, self._game(db, number, state=State.OPEN), allowed)
 
     def invite(self, number: int, addresses: tuple[str, ...]) -> int:
         """Invite des adresses à une partie privée, toutes ou aucune. Rend le nombre de nouveaux invités."""

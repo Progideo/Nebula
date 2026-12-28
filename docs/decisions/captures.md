@@ -514,3 +514,10 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : une autre classe perd 40, 25, 20, 15, puis 10 points selon le rang du pillage de ce monde, au lieu de 40 à chaque fois.
 - **Tests** : `tests/regles/test_regles_code_source.py` (`ScoreTests`).
+
+## NBL-D509 — CRUEL : piratage à vingt contre un (acceptée le 28 décembre 2026)
+
+- **Origine** : un expert du jeu signale cette règle des parties CRUEL. Le programme d'origine l'a, comme option à part (`PiratageMultiClasse`). Le propriétaire l'a acceptée d'office en CRUEL.
+- **Règle** : au poids 17, tout joueur dont les VC en guerre valent au moins vingt fois les forces adverses sur un monde prend toutes les flottes en orbite, même neutres, vides ou en paix, sauf celles de ses alliés. Les forces adverses sont les VC et les VT en guerre de tous les autres, plus les VI et les VP d'un monde qui n'est pas à lui.
+- **Ne change pas** : le monde garde son propriétaire. Dans une partie standard, seul le Pirate pirate, à trois contre un (NBL-D18).
+- **Tests** : `tests/regles/test_piracy_turn.py`.

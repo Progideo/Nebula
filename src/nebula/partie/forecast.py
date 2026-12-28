@@ -14,7 +14,7 @@ from nebula.regles.combat_turn import valid_combat_levels
 from nebula.regles.exploration import ExplorerLedgerEntry, MevaMinesLedger
 from nebula.regles.fallback import resolve_turn
 from nebula.regles.jihad_turn import seed_jihad_ledger
-from nebula.regles.orders import CRUEL_TURNS, Action, diplomacy_supported
+from nebula.regles.orders import CRUEL_TURNS, Action, is_cruel
 from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.result import following_snapshot
 from nebula.regles.state import (
@@ -28,7 +28,9 @@ from .annexes import PlayerNote
 from .knowledge import published_links
 from .known_fleets import carried_converts, carried_population, carried_robots, carries_bomb
 from .known_treasures import treasure_piece
-from .known_worlds import BlackHoleIntel, BombedWorldIntel, NamedWorldIntel, PlunderedWorldIntel, robotized
+from .known_worlds import (
+    BlackHoleIntel, BombedWorldIntel, NamedWorldIntel, PlunderedWorldIntel, active_industries, robotized,
+)
 from .order_families import TREASURE_ORDERS
 from .own_fiche import OwnFiche
 from .projection import project_report
@@ -105,7 +107,7 @@ def _world(intel, links, rank: int) -> World:
         return World(intel.id, links, place, None, 0, 0, 0, 0, 0, 0)
     owner = details.owner if details.population else None
     world = World(intel.id, links, place, owner, details.population, details.cap, details.industries, details.mp,
-                  details.mining_capacity, details.vp, details.vi, getattr(details, "active", None))
+                  details.mining_capacity, details.vp, details.vi, active_industries(intel))
     changes = {}
     if owner is not None and details.mining_capacity:
         changes.update(mining=True, possession_turns=getattr(details, "possession_turns", 0))
@@ -154,7 +156,7 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
     treasures = tuple(piece for piece in map(treasure_piece, getattr(report, "own_treasures", ()))
                       if piece is not None and piece.holder in holders)
     return Snapshot(
-        view.game, view.turn + 1, "simulation", profile, view.turn + _FAR if diplomacy_supported(profile) else CRUEL_TURNS, players, worlds, tuple(sorted(fleets, key=lambda f: f.id)),
+        view.game, view.turn + 1, "simulation", profile, view.turn + _FAR if not is_cruel(profile) else CRUEL_TURNS, players, worlds, tuple(sorted(fleets, key=lambda f: f.id)),
         plunder_grants=pairs(fiche.plunder), mp_loading_grants=pairs(fiche.mp_loading), treasures=treasures,
         exploration=MevaMinesLedger(tuple(explorers), tuple(
             (w.id, getattr(details.get(w.id), "meva_count", int(any(w.id in e.observed for e in explorers))))
@@ -184,7 +186,7 @@ def _doubtful_transfer(order, state: Snapshot, notes: Mapping[str, PlayerNote], 
     role = next(p.role for p in state.players if p.id == order.player)
     if role == "antiquaire" and (piece.location is TreasureLocation.WORLD or not unloaded):
         return False  # Un Antiquaire donne à qui il veut (NBL-D450).
-    if not diplomacy_supported(state.profile):
+    if is_cruel(state.profile):
         return False  # Partie CRUEL : tous sont Empereurs, l'issue est certaine.
     receiver = next((f.owner for f in state.fleets if f.id == order.target), None)
     supposed = next((p.role for p in state.players if p.id == receiver), None)

@@ -155,7 +155,8 @@ sur un monde propre que l’ouverture peut vider (population 1, plafond 0) lève
 poids 5 (`capture_et_industrie_hors_tranche`). La garde la refuse sous
 `industrie_monde_non_possede` quand `min(population, plafond)` moins les départs
 du lot est nul ; avec ce correctif, graines 21 à 23 (700 parties chacune),
-12 631 lots acceptés, 0 levée d’un lot seul. Les chiffres `fuzz2.py` ci-dessus
+12 631 lots acceptés, 0 levée d’un lot seul. Cette garde a été retirée :
+l'ordre se juge désormais au poids 7 (NBL-D507). Les chiffres `fuzz2.py` ci-dessus
 sont pris avec les arguments `<graine> 500 4 2`.
 
 Coût pour le joueur sur ce générateur (graines 4 à 12, ordres soumis, refus de

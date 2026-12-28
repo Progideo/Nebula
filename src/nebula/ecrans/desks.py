@@ -73,13 +73,14 @@ class Desks:
                 mark = marks.get(str(context.number))
                 sent = "a-jour" if mark == str(draft.revision) else "modifie"
         dismissed = frozenset(self.annexes.marks(account, view.game, f"ecarte:{view.turn}")) if current else frozenset()
-        cruel = self._cruel(account)
-        may_talk = self.talks is not None and archive is None and not cruel
+        cruel, diplomacy = self._asked("is_cruel", account, False), self._asked("has_diplomacy", account, True)
+        may_talk = self.talks is not None and archive is None and diplomacy
         return Desk(base, account, report, current, context, is_open, draft if current or context is None else None,
                     archive, self._first(account, view.turn), self.annexes.notes(account, view.game, "joueur"),
                     self.annexes.notes(account, view.game, "monde"), dismissed, sent,
                     may_talk, legacy=self.annexes.marks(account, view.game, "saisie").get("mode") == MODE,
                     _saved_text=lambda: self.annexes.order_text(account, view.game, view.turn), cruel=cruel,
+                    diplomacy=diplomacy, has_referee=self._asked("has_referee", account, False),
                     _numbers=lambda: self._player_numbers(account),
                     referee=self.annexes.referee_messages(view.game, view.player),
                     _unread=lambda: self._unread(account, view, may_talk),
@@ -90,7 +91,7 @@ class Desks:
                     _account=lambda number: self.source.turn_account(account, number), latest=latest.knowledge.turn,
                     _grants=lambda: self.annexes.marks(account, view.game, "accord"),
                     _active=lambda: self.desk(base, account),
-                    **({} if archive is not None or cruel else dict(
+                    **({} if archive is not None or not diplomacy else dict(
                         _sheets=lambda: self._received(view),
                         shared_with=frozenset(self.annexes.marks(account, view.game, "partage")),
                         sharers=self.annexes.holders(view.game, "partage", view.player))))
@@ -146,9 +147,9 @@ class Desks:
         except PlayerAccessDenied:
             return None
 
-    def _cruel(self, account: str) -> bool:
-        ask = getattr(self.source, "is_cruel", None)  # Absent d'une source d'essai.
-        return bool(ask(account)) if callable(ask) else False
+    def _asked(self, question: str, account: str, usual: bool) -> bool:
+        ask = getattr(self.source, question, None)  # Absent d'une source d'essai.
+        return bool(ask(account)) if callable(ask) else usual
 
     def _player_numbers(self, account: str) -> dict[str, int]:
         ask = getattr(self.source, "player_numbers", None)  # Absent d'une source d'essai.

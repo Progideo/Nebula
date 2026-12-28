@@ -8,7 +8,7 @@ from nebula.partie.known_fleets import OwnPosturedFleet, TotalFleet
 from nebula.partie.known_worlds import WorldDetails, WorldIntel
 from nebula.partie.order_review.review import validate
 from nebula.partie.projection import project_report
-from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.orders import COMPLETE_PROFILE, CRUEL_PROFILE, Action, Order, game_profile
 from nebula.regles.piracy_turn import plan_piracy
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet, ObservationResearchPlayer
@@ -112,6 +112,21 @@ class PiracyTurnTests(unittest.TestCase):
         self.assertIsNone(record(result.final.worlds, "N").owner)
         self.assertEqual(result.score("A").delta, 15)
 
+    def test_en_cruel_toute_classe_pirate_a_vingt_contre_un(self):
+        """Un vaisseau et un VP adverses demandent 40 VC. Une partie standard garde ce droit au Pirate (NBL-D509)."""
+        empires = tuple(replace(p, role="empereur") for p in PLAYERS)
+        victim = replace(VICTIM, vc=1, vt=0, cargo_mp=0)
+        idle = Fleet("FC", "C", "N", 0, 5, 0, peaceful=True)
+
+        def owners(vc, profile):
+            state = situation(vc, victim=victim, protections=(0, 1), extra=(idle,), players=empires)
+            final = finish(replace(state, profile=profile), ()).final
+            return record(final.fleets, "FB").owner, record(final.fleets, "FC").owner, record(final.worlds, "N").owner
+
+        for vc, profile, expected in ((39, CRUEL_PROFILE, "BC"), (40, CRUEL_PROFILE, "AA"),
+                                      (40, game_profile(cruel=True, diplomacy=True), "AA"), (99, COMPLETE_PROFILE, "BC")):
+            with self.subTest(vc=vc, profile=profile):
+                self.assertEqual(owners(vc, profile), (*expected, "B"))
 
     def test_reports_and_preview_use_player_visibility_only(self):
         state = situation(1, victim=replace(VICTIM, peaceful=True), ready=False)

@@ -525,3 +525,7 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D503](deroulement-du-tour.md#nbl-d503--deux-variantes-de-règles-seulement-acceptée-le-28-décembre-2026) | Deux variantes de règles seulement |
 | [NBL-D505](ecrans.md#nbl-d505--saisie-legacy--tous-les-ordres-dans-un-texte-acceptée-le-28-décembre-2026) | Saisie Legacy : tous les ordres dans un texte |
 | [NBL-D506](ecrans.md#nbl-d506--un-numéro-par-joueur-acceptée-le-28-décembre-2026) | Un numéro par joueur |
+| [NBL-D507](mondes.md#nbl-d507--industries-sur-un-monde-pris-au-poids-5-acceptée-le-28-décembre-2026) | Industries sur un monde pris au poids 5 |
+| [NBL-D508](mondes.md#nbl-d508--industries-actives-des-mondes-neutres-acceptée-le-28-décembre-2026) | Industries actives des mondes neutres |
+| [NBL-D509](captures.md#nbl-d509--cruel--piratage-à-vingt-contre-un-acceptée-le-28-décembre-2026) | CRUEL : piratage à vingt contre un |
+| [NBL-D510](creation.md#nbl-d510--diplomatie-au-choix-acceptée-le-28-décembre-2026) | Diplomatie au choix |

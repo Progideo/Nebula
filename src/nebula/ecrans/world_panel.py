@@ -30,7 +30,7 @@ from .fleet_panels import fleet_orders, move_link, on_fleet, simulate_link, move
 from .order_labels import ACTIONS
 from .page_frame import hidden, plural
 from .player_map import connections, world_status
-from .report_html import _trail, foreign_fleet_text, own_fleet_text, world_facts, world_marks
+from .report_html import _trail, foreign_fleet_text, industries_text, own_fleet_text, world_facts, world_marks
 from .sheets import send_form
 from .suggestions import owned_worlds, spent
 from .treasure_forms import treasures_section
@@ -213,10 +213,10 @@ def _world_tiles(desk, world, offers, here, owned: bool) -> str:
     details, tiles = world.details, []
     if details is None:
         return ""
-    budget = published_budget(details) if owned else 0
+    budget = published_budget(world) if owned else 0
     left = budget - spent(desk.view, desk.draft.orders, world.id, desk.role) if owned and desk.draft is not None else 0
     robots = isinstance(details, ROBOT_DETAILS)
-    values = {"population": f"{details.population}{'R' if robots else ''} / {details.cap}", "industries": details.industries, "mp": f"{details.mp} MP",
+    values = {"population": f"{details.population}{'R' if robots else ''} / {details.cap}", "industries": industries_text(world), "mp": f"{details.mp} MP",
               "mine": f"{details.mining_capacity} MP / tour", "defenses": f"{details.vi} VI  {details.vp} VP"}
     facts = world_facts(desk.view, world)
     late = "" if owned else _IF_TAKEN

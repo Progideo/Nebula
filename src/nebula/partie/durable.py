@@ -374,6 +374,10 @@ class DurableGame:
         app, _, _ = self._state()
         return app.is_cruel(account)
 
+    def has_diplomacy(self, account: str) -> bool:
+        app, _, _ = self._state()
+        return app.has_diplomacy(account)
+
     def player_numbers(self, account: str) -> dict[str, int]:
         app, _, _ = self._state()
         return app.player_numbers(account)

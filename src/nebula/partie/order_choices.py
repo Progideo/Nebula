@@ -88,6 +88,7 @@ class Place:
         self.neighbours = tuple(sorted(set(self.intel.links) & {item.id for item in view.worlds}))
         self.owned = self.details is not None and self.details.owner == me
         self.foreign = self.details is not None and self.details.owner not in (None, me)
+        self.neutral_world = self.details is not None and self.details.owner is None
         self.robots = robotized(self.details)
         self.fleets = tuple(sorted((f for f in view.own_fleets if f.world == world), key=lambda fleet: fleet.id))
         self.merchant = bool(self.fleets) and merchant_is_published(view)
@@ -155,8 +156,18 @@ def production(place):
     yield OrderChoice(Action.SPY, place.world, SPY_CATEGORIES)
 
 
+def production_if_taken(place):
+    """Un monde neutre pris au poids 5 sert dès les poids 6 et 7 (NBL-D507), même vu pour la dernière fois plus tôt."""
+    known = getattr(place.intel, "details", None)
+    if known is not None and known.owner is None:
+        if known.industries:
+            yield place.of_world(Action.BUILD_INDUSTRY)
+        if known.vi:
+            yield place.of_world(Action.CONVERT_VI_TO_INDUSTRY)
+
+
 def battery_fires(place):
-    if not place.owned:
+    if not (place.owned or place.neutral_world and (place.details.vi or place.details.vp)):
         return
     if place.others:
         yield from (place.of_world(action, place.others) for action in BATTERY_FLEET_FIRES)
@@ -300,7 +311,7 @@ def robot_cargo(place):
 
 
 def is_vacant(place) -> bool:
-    return place.details is not None and place.details.owner is None and not lowest_population(place.details)
+    return place.neutral_world and not lowest_population(place.details)
 
 
 def has_ships(fleet) -> bool:
@@ -316,6 +327,7 @@ def has_room(fleet, aboard=None) -> bool:
     return bool(fleet.vt) or fleet.vc > fleet.cargo_mp + (carried_people(fleet) if aboard is None else aboard)
 
 
-BLACK_HOLE_STEPS = (departures, ambush_ban, moves, protections, production, battery_fires, robot_production)
+BLACK_HOLE_STEPS = (departures, ambush_ban, moves, protections, production, production_if_taken, battery_fires,
+                    robot_production)
 STEPS = (*BLACK_HOLE_STEPS, gifts, merchant_fleets, probes_and_meva, merchant_worlds, world_acts, robots_and_bombs,
          world_fires, postures, ship_transfers, fleet_fires, mp_cargo, human_cargo, landings, robot_cargo)

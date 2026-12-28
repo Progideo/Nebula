@@ -293,7 +293,7 @@ def _classes(scene: Scene, world) -> str:
     if risk is not None:
         found.append(f"r{risk.level}")
     if details is not None:
-        budget = published_budget(details)
+        budget = published_budget(world)
         found.append(f"e{0 if not budget else 1 if budget < 10 else 2 if budget < 30 else 3}")
     found.append("x0" if world.seen_turn is None and not isinstance(world, BlackHoleIntel)
                  else "x2" if world.seen_turn == view.turn else "x1")

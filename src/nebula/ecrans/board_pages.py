@@ -126,7 +126,8 @@ def account_page(desk) -> str:
 
 
 def help_page(desk) -> str:
-    return _screen(desk, "aide", "Comment jouer", help_body(desk.role, cruel=desk.cruel), above=_tools(desk, "aide"),
+    return _screen(desk, "aide", "Comment jouer",
+                   help_body(desk.role, cruel=desk.cruel, diplomacy=desk.diplomacy), above=_tools(desk, "aide"),
                    lead="Aide pour votre partie" + (f" / {escape(desk.role.capitalize())}" if desk.role else ""))
 
 
@@ -308,14 +309,17 @@ def players_page(desk, code: Optional[str], name: Optional[str] = None, tab: str
     people = f'<h2 class="surtitre">Noms connus</h2><ul class="liste-choix">{rows}</ul>' if rows else (
         "<p>Vous ne connaissez encore personne. Les joueurs apparaissent ici dès que votre rapport cite leur nom.</p>")
     if desk.cruel:
-        people += "<p>Partie CRUEL : tous sont Empereurs, et aucune diplomatie n’est possible.</p>"
+        people += "<p>Partie CRUEL : tous sont Empereurs.</p>"
+    if not desk.diplomacy:
+        people += ("<p>Partie sans diplomatie : ni message, ni accord, ni cadeau entre joueurs."
+                   f"{' Vous pouvez écrire à l’arbitre.' if desk.may_write_referee else ''}</p>")
     elif desk.view.encounters and desk.archive is None:
         people += '<p class="muted apart">Une rencontre publiée permet d’écrire à ce joueur et de lui montrer votre carte.</p>'
     sheet = "" if shown is None else (f'<section class="detail-joueur"><p class="vers-liste"><a class="lien" href="{desk.base}/joueurs">{icon("retour")}Tous les joueurs</a></p>'
                                       f'{_player_sheet(desk, shown, tab, met)}</section>')
     return _screen(desk, "joueurs", "Joueurs", (
         f'<div class="deux{" choisi" if name else ""}"><section class="liste">{people}{_general_orders(desk)}</section>{sheet}</div>'), code,
-        actions="" if desk.cruel else action_link(f"{desk.base}/equipe", "Carte d’équipe", "carte", "bouton"))
+        actions="" if not desk.diplomacy else action_link(f"{desk.base}/equipe", "Carte d’équipe", "carte", "bouton"))
 
 
 # ------------------------------------------------------------------------------------------------- messages
@@ -325,8 +329,8 @@ def _referee_letters(desk) -> str:
     """Les messages de l'arbitre, et la réponse (NBL-D500)."""
     return (f'<section><h2>Messages de l’arbitre</h2>{referee_thread(desk.referee)}'
             f'<form method="post" action="{desk.base}/messages/arbitre">{hidden("jeton", desk.ticket("arbitre"))}'
-            f'<label>Votre réponse <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
-            f'<button class="principal">{icon("envoyer")}Répondre à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
+            f'<label>{"Votre réponse" if desk.referee else "Votre message"} <textarea name="message" rows="4" maxlength="{MAX_TEXT}" required></textarea></label>'
+            f'<button class="principal">{icon("envoyer")}{"Répondre" if desk.referee else "Écrire"} à l’arbitre</button></form><p class="muted">L’arbitre est un administrateur du site qui ne joue pas cette partie. Les autres joueurs ne voient pas cette conversation.</p></section>')
 
 
 def referee_page(desk, code: Optional[str]) -> str:

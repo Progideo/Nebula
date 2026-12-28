@@ -82,7 +82,9 @@ def main(argv=None) -> int:
     parsers["creer"].add_argument("--nom", default="nebula")
     parsers["creer"].add_argument("--mondes", type=int, help="21 par joueur si absent")
     parsers["creer"].add_argument("--sans-la-chose", action="store_true", help="retirer ce trésor, présent sinon")
-    parsers["creer"].add_argument("--cruel", action="store_true", help="mode CRUEL : huit Empereurs, vingt tours, sans diplomatie")
+    parsers["creer"].add_argument("--cruel", action="store_true", help="mode CRUEL : huit Empereurs, vingt tours")
+    parsers["creer"].add_argument("--diplomatie", choices=("oui", "non"),
+                                 help="messages, accords et cadeaux entre joueurs ; sans ce choix : non en CRUEL, oui sinon")
     parsers["ouvrir"].add_argument("--adresse", required=True)
     parsers["ouvrir"].add_argument("--administrateur", required=True, help="adresse de courriel")
     parsers["servir"].add_argument("--ecoute", default="127.0.0.1")
@@ -96,7 +98,7 @@ def main(argv=None) -> int:
         if args.command == "creer":
             create_game(args.dossier, Settings(args.nom, args.adresse, args.heures_par_tour),
                         read_players(args.joueurs), args.premier_tour, worlds=args.mondes, thing=not args.sans_la_chose,
-                        cruel=args.cruel)
+                        cruel=args.cruel, diplomacy=None if args.diplomatie is None else args.diplomatie == "oui")
             print(status(args.dossier))
         elif args.command == "ouvrir":
             Site.create(args.dossier, args.adresse, args.administrateur)

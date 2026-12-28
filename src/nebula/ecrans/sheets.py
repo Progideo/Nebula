@@ -125,7 +125,7 @@ def panel(desk, sheet: Sheet, *, alone: bool) -> str:
 
 
 def send_form(desk, world) -> str:
-    """Envoyer la fiche de ce monde. Rien pour qui n'a rencontré personne, en CRUEL ou après la partie."""
+    """Envoyer la fiche de ce monde. Rien pour qui n'a rencontré personne, sans diplomatie ou après la partie."""
     if not (desk.may_talk and desk.current and desk.view.encounters and sendable(world)):
         return ""
     options = "".join(f'<option value="{escape(name)}">{escape(name)}</option>' for name in sorted(desk.view.encounters))

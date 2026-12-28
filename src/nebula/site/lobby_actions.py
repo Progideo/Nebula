@@ -19,6 +19,7 @@ class LobbyActions(LobbyFrame):
         return {
             "/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete,
             "/admin/reglages": self._configure, "/admin/creer": self._create, "/admin/chose": self._thing,
+            "/admin/diplomatie": self._diplomacy,
             "/admin/arbitre": self._referee, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
             "/admin/readmettre": self._readmit, "/admin/lancer": self._launch, "/admin/annuler": self._cancel,
             "/admin/clore": self._close, "/admin/archiver": self._archive, "/admin/supprimer": self._erase,
@@ -67,13 +68,18 @@ class LobbyActions(LobbyFrame):
         number = self._lobby.create_private(
             fields["nom"], self._count(fields, "jours", "duree_du_tour"), self._count(fields, "minimum", "joueurs"),
             self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"),
-            thing=fields.get("chose") == "oui", creator=account)
+            thing=fields.get("chose") == "oui", diplomacy=fields.get("diplomatie") == "oui", creator=account)
         return f"/admin/partie?id={number}&avis=creee"
 
     def _thing(self, _, fields):
         number = _number(fields["partie"])
         self._lobby.choose_thing(number, fields["chose"] == "oui")
         return f"/admin/partie?id={number}&avis=chose"
+
+    def _diplomacy(self, _, fields):
+        number = _number(fields["partie"])
+        self._lobby.choose_diplomacy(number, fields["diplomatie"] == "oui")
+        return f"/admin/partie?id={number}&avis=diplomatie"
 
     def _referee(self, account, fields):
         number = _number(fields["partie"])

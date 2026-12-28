@@ -35,6 +35,7 @@ Fichiers : `regles/phases/faith.py`, `regles/conversion.py`.
 - Une **flotte sans vaisseau** suit son monde : elle va au seul joueur qui y est en guerre ou y a des protections. Sinon, elle devient neutre.
 - **Piratage** (automatique, poids 17) : un Pirate dont les VC en guerre sont au moins trois fois plus nombreux que tous les vaisseaux adverses en guerre, ceux de ses alliés
   et les VI et VP du monde compris, prend toutes les autres flottes en orbite, même neutres, vides ou en paix, sauf celles de ses alliés déclarés.
+- En **CRUEL**, tout joueur pirate de la même façon, à vingt contre un (NBL-D509).
 - La cargaison suit la flotte. Ce qui dépasse la place du nouveau propriétaire est perdu.
 
 Fichier : `regles/piracy_turn.py`.

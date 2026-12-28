@@ -23,7 +23,7 @@ from nebula.partie.durable_drafts import DurableDraftStore
 from nebula.partie.notices import NoticeLedger, early_reminder
 from nebula.partie.runner import ScheduledOpening, run_scheduled_cycle
 from nebula.partie.turn_records import utc
-from nebula.regles.orders import COMPLETE_PROFILE, CRUEL_PROFILE
+from nebula.regles.orders import game_profile
 from .arbiter_web import ArbiterPages
 from .game_source import GameSource
 
@@ -70,10 +70,10 @@ def read_players(path: Path) -> tuple[dict, ...]:
 
 def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_deadline: datetime, *,
                worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
-               thing: bool = True, cruel: bool = False) -> None:
+               thing: bool = True, cruel: bool = False, diplomacy: Optional[bool] = None) -> None:
     """Écrit les fichiers de jeu dans un dossier existant, sans compte ni courriel."""
     start, treasures = prepare_start(settings.name, seats, worlds=worlds, seed=seed, thing=thing, cruel=cruel)
-    provision_pilot(folder / _GAME, start, CRUEL_PROFILE if cruel else COMPLETE_PROFILE, first_deadline, "tour-1", clock=clock,
+    provision_pilot(folder / _GAME, start, game_profile(cruel=cruel, diplomacy=diplomacy), first_deadline, "tour-1", clock=clock,
                     treasure_setup=treasures).close_connection()
     NoticeLedger(folder / _NOTICES).__exit__()
     DurableDraftStore.create(folder / _DRAFTS)
@@ -83,7 +83,7 @@ def write_game(folder: Path, settings: Settings, seats: tuple[Seat, ...], first_
 
 def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], first_deadline: datetime, *,
                 worlds: Optional[int] = None, clock: Callable[[], datetime] = _now, seed: Optional[int] = None,
-                thing: bool = True, cruel: bool = False) -> None:
+                thing: bool = True, cruel: bool = False, diplomacy: Optional[bool] = None) -> None:
     """Crée tout le dossier, ou rien. Les courriels d'accueil attendent dans la file."""
     folder = Path(folder).resolve()
     if type(settings.turn_hours) is not int or settings.turn_hours < 1 or utc(first_deadline) <= clock():
@@ -98,7 +98,8 @@ def create_game(folder: Path, settings: Settings, players: tuple[dict, ...], fir
         with_access(None, access, settings.base_url, secure=settings.secure)
         seats = tuple(Seat(access.invite(row["courriel"]), row["pseudonyme"], row["classe"], row.get("tour_final", 20))
                       for row in players)
-        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing, cruel=cruel)
+        write_game(staged, settings, seats, first_deadline, worlds=worlds, clock=clock, seed=seed, thing=thing, cruel=cruel,
+                   diplomacy=diplomacy)
         limit = utc(first_deadline).strftime("%d/%m/%Y à %H h %M (UTC)")
         for seat in seats:
             access.queue_mail(seat.account, "Nebula : la partie commence",
@@ -146,6 +147,11 @@ def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Option
 def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, tell, *, clock: Callable[[], datetime] = _now):
     """Les écrans de l'arbitre. L'appelant a vérifié que `REMOTE_USER` arbitre cette partie (NBL-D499). `tell(comptes, texte)` envoie les courriels."""
     return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage, tell)
+
+
+def letters_to_referee(folder: Path, clock: Callable[[], datetime]) -> int:
+    """Messages des joueurs que l'arbitre n'a pas encore lus."""
+    return Annexes.open(folder / _ANNEXES, clock=clock).letters_to_referee()
 
 
 def with_health(app):

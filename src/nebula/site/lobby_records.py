@@ -101,7 +101,8 @@ class Game:
     closing: Optional[int] = None  # Tour dont il a demandé la clôture.
     shelved: Optional[str] = None  # `ARCHIVED` ou `ERASED` (NBL-D428).
     thing: bool = True  # La Chose est parmi les trésors (NBL-D467).
-    cruel: bool = False  # Huit Empereurs, vingt tours, sans diplomatie (NBL-D468).
+    cruel: bool = False  # Huit Empereurs, vingt tours (NBL-D468).
+    diplomacy: bool = True  # Messages, accords et cadeaux entre joueurs (NBL-D510).
 
     @property
     def absent(self) -> int:

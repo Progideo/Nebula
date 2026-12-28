@@ -26,7 +26,8 @@ from nebula.partie.notices import LAST_REMINDER, early_reminder
 from nebula.partie.turn_records import Receipt, utc
 from .backups import COPY_EVERY, back_up, copy_base, daily_copy
 from .game_folder import (
-    _ACCESS, _GAME, RETRY_EVERY, Settings, _now, advance, arbiter_app, game_app, run_clock, with_health, write_game,
+    _ACCESS, _GAME, RETRY_EVERY, Settings, _now, advance, arbiter_app, game_app, letters_to_referee, run_clock,
+    with_health, write_game,
 )
 from .game_source import GameSource
 from .lobby import Lobby
@@ -131,7 +132,8 @@ class Site:
             staged = Path(private) / "partie"
             staged.mkdir(mode=0o700)
             write_game(staged, settings, seats, self._clock() + timedelta(days=game.turn_days),
-                       worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing, cruel=game.cruel)
+                       worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing, cruel=game.cruel,
+                       diplomacy=game.diplomacy)
             staged.rename(folder)
 
     def _progress(self, number: int) -> tuple[int, datetime, bool]:
@@ -198,7 +200,8 @@ class Site:
     def _source(self, number: int) -> GameSource:
         """À appeler sous verrou. Une seule lecture de la partie pour ses joueurs et son arbitre : elle pèse lourd en mémoire."""
         if number not in self._sources:
-            self._sources[number] = GameSource(self.game_folder(number) / _GAME, self._clock)
+            self._sources[number] = GameSource(self.game_folder(number) / _GAME, self._clock,
+                                               lambda: self.lobby.referee(number) is not None)
         return self._sources[number]
 
     def _game_app(self, number: int, home: str):
@@ -218,7 +221,8 @@ class Site:
 
     def app(self, *, mail: bool = True):
         home = urlsplit(self.base_url).path
-        pages = LobbyPages(self.lobby, home, submissions=self.submissions, forget=self._forget)
+        pages = LobbyPages(self.lobby, home, submissions=self.submissions, forget=self._forget,
+                           letters=lambda number: letters_to_referee(self.game_folder(number), self._clock))
 
         def answer(environ, start_response):
             # /partie/N/… pour ses joueurs, /arbitre/N/… pour son seul arbitre ; le droit se vérifie à chaque demande.

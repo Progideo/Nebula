@@ -6,7 +6,9 @@ from typing import Optional, Union
 
 from nebula.partie.knowledge import Knowledge, industry_role
 from nebula.partie.known_fleets import DetailedFleet, TotalFleet
-from nebula.partie.known_worlds import BlackHoleIntel, WorldDetails, lowest_population
+from nebula.partie.known_worlds import (
+    BlackHoleIntel, WorldDetails, WorldIntel, active_industries, lowest_population,
+)
 from nebula.regles.industry_turn import industry_cost_range
 from nebula.regles.orders import ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, CATALOGUE, EMIGRATIONS, Action, Order
 from nebula.regles.population import plan_capacity
@@ -35,10 +37,11 @@ def production_cost(order: Order, details: WorldDetails, own_role: Optional[str]
     return None
 
 
-def published_budget(details: WorldDetails) -> int:
+def published_budget(world: WorldIntel) -> int:
     """UP que le dernier rapport promet à un monde possédé."""
+    details = world.details
     budget = min(details.industries, details.population, details.mp)
-    active = getattr(details, "active", None)
+    active = active_industries(world)
     return budget if active is None else min(budget, active)
 
 

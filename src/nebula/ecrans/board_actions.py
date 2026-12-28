@@ -101,7 +101,7 @@ class Actions:
         level = lambda name: _number(form[name], digits=2) if form.get(name) else None
         self._annexes.save_note(desk.account, desk.view.game, "joueur", form["joueur"], PlayerNote(
             form.get("classe") or None, form["confiance"], level("att"), level("def"), form.get("texte", "").strip()))
-        if not desk.cruel:
+        if desk.diplomacy:
             self._annexes.mark(desk.account, desk.view.game, "accord", form["joueur"], read_grants(form))
         return "note", {"joueur": form["joueur"], "voir": "notes"}
 
@@ -140,9 +140,10 @@ class Actions:
         return "posee" if keep else "otee", {}
 
     def _answer_referee(self, desk: Desk, form: Form) -> Done:
-        """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation (NBL-D500)."""
+        """Un joueur répond à l'arbitre (NBL-D500), ou lui écrit le premier dans une partie sans diplomatie."""
         self._check(desk, form, "arbitre")
-        self._annexes.answer_referee(desk.view.game, desk.view.player, form["message"])
+        self._annexes.answer_referee(desk.view.game, desk.view.player, form["message"],
+                                     first=desk.may_write_referee)
         return "reponse", {}
 
     def _send_anonymous(self, desk: Desk, form: Form) -> Done:

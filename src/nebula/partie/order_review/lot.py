@@ -10,7 +10,7 @@ from nebula.regles.orders import (
     WORLD_PROBES, Action,
 )
 from nebula.regles.research_turn import dep_investment_limit, potential_dep
-from .captures import HUMAN_LANDINGS, possible_captures
+from .captures import HUMAN_LANDINGS, possible_captures, robot_captures
 from .transfers import Transfers
 
 
@@ -44,6 +44,10 @@ class Lot:
     @cached_property
     def captures(self):
         return possible_captures(self)
+
+    def usable(self, ident):
+        """Le monde est à l'auteur, ou son lot peut le prendre au poids 5 et s'en servir ensuite (NBL-D507)."""
+        return self.owned(ident) is not None or ident in self.worlds and ident in self.captures | robot_captures(self)
 
     @cached_property
     def transfers(self):

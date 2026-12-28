@@ -30,7 +30,6 @@ RESEARCH_CAP = "up_au_dela_du_plafond"
 DEP_SHORT = "dep_insuffisant"
 LOAD_QUANTITY = "quantite_chargement_mp_hors_tranche"
 UNLOAD_QUANTITY = "quantite_dechargement_mp_hors_tranche"
-LOST_WORLD_CONVERSION = "industrie_monde_non_possede"
 ROBOTRON_ONLY = "attaque_robots_reservee_au_robotron"
 ATTACK_VC = "vc_d_attaque_insuffisants"
 BOMB_VC = "vc_de_bombe_insuffisants"
@@ -41,8 +40,8 @@ def combat_guard(published, me, orders) -> dict[str, tuple[str, ...]]:
     """Ordres refusés au dépôt, par code. `published` : rapport du tour précédent ; `me` : fiche de l'auteur."""
     batch = _Batch(published, me, orders)
     refused = defaultdict(set)
-    for rule in (_blocked_budget, _overcrowded_budget, _conversion_on_a_lost_world, _research, _route_length,
-                 _mp_loads, _mp_unloads, _robot_attacks, _bombs):
+    for rule in (_blocked_budget, _overcrowded_budget, _research, _route_length, _mp_loads,
+                 _mp_unloads, _robot_attacks, _bombs):
         for code, ident in rule(batch):
             refused[code].add(ident)
     return {code: tuple(sorted(ids)) for code, ids in sorted(refused.items())}
@@ -169,16 +168,6 @@ def _overcrowded_budget(batch):
             guaranteed = min(guaranteed, active)
         if sum(cost for _, cost in items) > guaranteed:
             yield from ((OVERCROWDED_BUDGET, o.id) for o, _ in items)
-
-
-def _conversion_on_a_lost_world(batch):
-    """Conversion de VI en industrie sur un monde que l'ouverture et les émigrations du lot peuvent vider : il n'est
-    alors plus au joueur. Les arrivées ne comptent pas."""
-    for o in batch.of(Action.CONVERT_VI_TO_INDUSTRY):
-        details = batch.held(o.subject)
-        leaving = sum(e.amount or 0 for e in batch.orders if e.action in EMIGRATIONS and e.subject == o.subject)
-        if details is not None and _lowest(details) <= leaving:
-            yield LOST_WORLD_CONVERSION, o.id
 
 
 def _research_by_technology(batch):

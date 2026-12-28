@@ -26,13 +26,14 @@ def check_probes(lot):
 
 def conversion_costs(lot) -> dict[str, tuple[int, int]]:
     """VI que les conversions en industries prennent à chaque monde, au moins et au plus."""
-    return {ident: industry_cost_range(lot.role_on(lot.owned(ident)), total(orders), conversion=True)
+    return {ident: industry_cost_range(lot.role_on(lot.fresh(ident)), total(orders), conversion=True)
             for ident, orders in sorted(lot.conversions.items())}
 
 
 def check_conversions(lot, costs):
     for ident, (lowest, _) in costs.items():
-        if lowest > lot.world_stock(ident, lot.owned(ident), "vi"):
+        details = lot.fresh(ident)  # `None` : un monde que l'auteur espère prendre sans l'avoir vu ce tour.
+        if details is not None and lowest > lot.world_stock(ident, details, "vi"):
             yield refuse("vi_de_conversion_insuffisants", *lot.conversions[ident])
 
 
@@ -59,8 +60,11 @@ def check_robots(lot):
 
 def check_expenses(lot):
     for ident, orders in sorted(lot.expenses.items()):
-        yield from check_departures(lot, ident, lot.owned(ident), orders)
-        yield from check_budget(lot, lot.owned(ident), orders)
+        if lot.owned(ident) is not None:
+            yield from check_departures(lot, ident, lot.owned(ident), orders)
+            yield from check_budget(lot, lot.owned(ident), orders)
+        elif lot.fresh(ident) is not None:
+            yield from check_taken_budget(lot, lot.worlds[ident], orders)
 
 
 def check_departures(lot, ident, details, orders):
@@ -99,6 +103,14 @@ def check_budget(lot, details, orders):
         guaranteed = min(details.industries, details.cap, details.mp)
         if guaranteed < budget and spent + highest > guaranteed:
             yield warn("budget_apres_surpopulation_a_verifier", *orders)
+
+
+def check_taken_budget(lot, world, orders):
+    """Un monde pris au poids 5 ne sert plus qu'à construire des industries, avec ses industries actives."""
+    details = world.details
+    lowest, _ = industry_cost_range(lot.role_on(details), total(orders), conversion=False)
+    if lowest > (min(details.industries, details.population, details.mp) if world.active is None else world.active):
+        yield refuse("budget_connu_insuffisant", *orders)
 
 
 def check_meva(lot):

@@ -80,7 +80,7 @@ def project_world(result, viewer, world):
     """Un monde vu ce tour. Sa position s'ajoute dans `project_worlds`."""
     if world.kind == "trou_noir":
         return BlackHoleIntel(world.id, result.turn)
-    seen = world.id, result.turn, tuple(sorted(world.links)), None, project_details(result, viewer, world)
+    seen = world.id, result.turn, tuple(sorted(world.links)), None, project_details(result, viewer, world), world.active
     bombed = world.id in result.bombs.worlds
     if isinstance(world, PlunderedWorld):
         record = {"plunder_count": world.plunder_count, "plunder_countdown": world.plunder_countdown}

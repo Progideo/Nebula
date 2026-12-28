@@ -238,6 +238,11 @@ def robot_details(details):
                                           robots=details.population)
 
 
+def active_industries(world: "WorldIntel") -> Optional[int]:
+    """Un rapport d'avant NBL-D508 ne les donne que pour une mine du joueur."""
+    return getattr(world.details, "active", None) if world.active is None else world.active
+
+
 def lowest_population(details) -> int:
     """Population au plus bas après l'ouverture : tout l'excédent sur le plafond meurt, sauf des robots (NBL-D76)."""
     return details.population if robotized(details) else min(details.population, details.cap)
@@ -260,6 +265,7 @@ class WorldIntel:
         ConvertedIndustryWorldDetails, ConvertedIndustryMineDetails, ConvertedActiveIndustryMineDetails,
         RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails, RobotActiveIndustryMineDetails,
     ]] = None
+    active: Optional[int] = None  # Industries actives au prochain tour (NBL-D508) ; `None` : non dites.
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ from nebula.regles.orders import Action
 from nebula.regles.phases.arrivals import emigration_parts
 from .people_cargo import unload_pool
 
+ROBOT_LANDINGS = (Action.EMIGRATE_ROBOTS, Action.UNLOAD_ROBOTS)
 HUMAN_LANDINGS = (Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS)
 
 
@@ -14,6 +15,13 @@ def possible_captures(lot) -> frozenset[str]:
     settled = {order.target for order in lot.emigrations
                if lot.can_emigrate(order) and may_be_neutral(lot, order.target)}
     return frozenset({ident for ident in settled if prevails(lot, ident)} | landed_worlds(lot))
+
+
+def robot_captures(lot) -> frozenset[str]:
+    """Mondes neutres où le lot envoie des robots. Ils s'y battent d'abord : la prise dépend du tour."""
+    aimed = {order.target if order.action is Action.EMIGRATE_ROBOTS else lot.fleet_worlds.get(order.subject)
+             for order in lot.orders if order.action in ROBOT_LANDINGS}
+    return frozenset(ident for ident in aimed if lot.fresh(ident) is not None and may_be_neutral(lot, ident))
 
 
 def may_be_neutral(lot, ident) -> bool:

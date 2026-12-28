@@ -96,7 +96,7 @@ def suggest(view: Knowledge, profile: Profile, orders: tuple[Order, ...], *, for
                 used.add(fleet.id)
                 break
     for ident, world in owned.items():
-        left = published_budget(world.details) - spent(view, orders, ident, own_role)
+        left = published_budget(world) - spent(view, orders, ident, own_role)
         if left > 0:
             hosts = [f.id for f in sorted(view.own_fleets, key=lambda f: world_order(f.id)) if f.world == ident]
             reason = f"Il reste {left} unités de production sur ce monde."

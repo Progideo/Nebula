@@ -9,8 +9,8 @@ from nebula.partie.known_fleets import (
     carries_bomb,
 )
 from nebula.partie.known_worlds import (
-    CONVERTED_DETAILS, ROBOT_DETAILS, ActiveIndustryMineDetails, ActiveMevaMineDetails, BombedWorldIntel,
-    MevaWorldDetails, NamedWorldIntel, PlunderedWorldIntel, WorldIntel,
+    CONVERTED_DETAILS, ROBOT_DETAILS, BombedWorldIntel,
+    MevaWorldDetails, NamedWorldIntel, PlunderedWorldIntel, WorldIntel, active_industries,
 )
 from nebula.partie.player_report import OwnBlackHoleOutcome, OwnMpLoadOutcome, OwnUnforeseenOutcome
 from nebula.partie.publication import PublishedReport
@@ -179,10 +179,8 @@ def world_facts(view: Knowledge, world: WorldIntel) -> list[tuple[str, str]]:
         if isinstance(details, CONVERTED_DETAILS):
             # R02 § III.1.5 p. 8 : [P=86(167)/12C:"Miria"].
             facts.insert(-2, ("Convertis", f"{details.converts} · Foi de {details.faith}"))
-        if (isinstance(details, (ActiveIndustryMineDetails, ActiveMevaMineDetails))
-                and details.owner == view.player
-                and world.seen_turn == view.turn):
-            facts.append(("Industries actives au prochain tour", str(details.active)))
+        if active_industries(world) is not None and world.seen_turn == view.turn:
+            facts.append(("Industries actives au prochain tour", str(active_industries(world))))
         mine_blocked = (isinstance(world, PlunderedWorldIntel) and world.plunder_countdown > 0
                         and details.mining_capacity > 0)
         capacity_label = "Capacité minière acquise" if mine_blocked else "Capacité minière"
@@ -201,6 +199,12 @@ def world_facts(view: Knowledge, world: WorldIntel) -> list[tuple[str, str]]:
     if indicator is not None:
         facts.append(("Mises en valeur", indicator))
     return facts
+
+
+def industries_text(world: WorldIntel) -> str:
+    """« 4 / 8 » : actives, puis total, comme le compte rendu d'origine ; le total seul si les actives manquent."""
+    active, total = active_industries(world), world.details.industries
+    return str(total) if active is None or not total else f"{active} / {total}"
 
 
 def world_marks(report: PublishedReport, world: WorldIntel) -> str:

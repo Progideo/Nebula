@@ -95,7 +95,8 @@ class Archives(LobbyStore):
                 raise LobbyError("classement_absent")
             db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
             db.execute("INSERT OR REPLACE INTO shelf VALUES (?, ?, ?)", (number, ERASED, self._now()))
-            for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", "referee",
+            for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", "other_diplomacy",
+                          "referee",
                           *(() if keep else ("result",))):
                 db.execute(f"DELETE FROM {table} WHERE game = ?", (number,))
             # Un compte supprimé n'était gardé, sans adresse, que pour sa place dans une partie terminée.

@@ -11,9 +11,9 @@ from .lobby_records import CRUEL, PRIVATE, PUBLIC, Entry, Game, LobbyError, Rule
 
 GAME_QUERY = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, "
               "g.turn, g.deadline, (SELECT count(*) FROM entry e WHERE e.game = g.id), "
-              "f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL "
+              "f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL, d.game IS NULL "
               "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id "
-              "LEFT JOIN without_thing t ON t.game = g.id ")
+              "LEFT JOIN without_thing t ON t.game = g.id LEFT JOIN other_diplomacy d ON d.game = g.id ")
 
 
 class LobbyStore:
@@ -36,6 +36,8 @@ class LobbyStore:
                        "at REAL NOT NULL)")
             # L'arbitre de chaque partie, à part aussi (NBL-D499).
             db.execute("CREATE TABLE IF NOT EXISTS referee (game INTEGER PRIMARY KEY, account TEXT NOT NULL)")
+            # Parties qui s'écartent de l'usage : standard sans diplomatie, ou CRUEL avec (NBL-D510).
+            db.execute("CREATE TABLE IF NOT EXISTS other_diplomacy (game INTEGER PRIMARY KEY)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'game'").fetchone() is not None:
                 self._ensure_open(db)  # Une base d'avant le mode CRUEL n'en propose pas encore (NBL-D472).
             db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
@@ -83,7 +85,7 @@ class LobbyStore:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             joined, forced, closing, shelved, thing) in db.execute(GAME_QUERY + where, values).fetchall():
+             joined, forced, closing, shelved, thing, usual) in db.execute(GAME_QUERY + where, values).fetchall():
             waiting = private != PRIVATE and state == State.OPEN
             if waiting:
                 days = rules.turn_days
@@ -92,7 +94,8 @@ class LobbyStore:
                               worlds, joined,
                               rules.delay_days if waiting and private == PUBLIC else None, turn,
                               None if deadline is None else utc_date(deadline),
-                              bool(forced), closing, shelved, bool(thing), private == CRUEL))
+                              bool(forced), closing, shelved, bool(thing), private == CRUEL,
+                              diplomacy=bool(usual) != (private == CRUEL)))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:
@@ -183,6 +186,11 @@ class LobbyStore:
     def _set_thing(db, number: int, present: bool) -> None:
         db.execute("DELETE FROM without_thing WHERE game = ?" if present
                    else "INSERT OR IGNORE INTO without_thing VALUES (?)", (number,))
+
+    @staticmethod
+    def _set_diplomacy(db, game: Game, allowed: bool) -> None:
+        db.execute("DELETE FROM other_diplomacy WHERE game = ?" if allowed != game.cruel
+                   else "INSERT OR IGNORE INTO other_diplomacy VALUES (?)", (game.id,))
 
     def _mail(self, db, account: str, subject: str, text: str) -> bool:
         row = db.execute("SELECT address FROM member WHERE account = ?", (account,)).fetchone()

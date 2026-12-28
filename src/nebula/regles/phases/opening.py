@@ -12,7 +12,7 @@ from ..errors import InvalidTurn
 from ..jihad_turn import declaration_refusal, declare, jihad_conflicts
 from ..order_checks import _ordered_batch, _plan_treasure_unloads
 from ..orders import (
-    ALLIANCE_DECLARATIONS, MP_LOADING_DECLARATIONS, OPENING_WORLD_ORDERS, PLUNDER_DECLARATIONS,
+    ALLIANCE_DECLARATIONS, INDUSTRY_ACTIONS, MP_LOADING_DECLARATIONS, OPENING_WORLD_ORDERS, PLUNDER_DECLARATIONS,
     POPULATION_DECLARATIONS, POSTURES, Action,
 )
 from ..people_checks import ANY_OWNED, check_converts, check_robots
@@ -101,9 +101,10 @@ def cancel_orders_of_emptied_worlds(turn) -> None:
     """Les ordres d'un monde que sa surpopulation vient de vider sont sans effet (NBL-D369)."""
     emptied = {world.id for world in turn.state.worlds
                if world.owner is not None and turn.worlds[world.id].owner is None}
-    # « Z m » reste permis : il vaut sur tout monde, même neutre (NBL-D437).
+    # « Z m » reste permis : il vaut sur tout monde, même neutre (NBL-D437). Les industries se décident aux
+    # poids 6 et 7, quand le monde a pu être repris (NBL-D507).
     void = {order.id for order in turn.orders
-            if order.subject in emptied and order.action in OPENING_WORLD_ORDERS
+            if order.subject in emptied and order.action in OPENING_WORLD_ORDERS - INDUSTRY_ACTIONS
             and order.action is not Action.SUPPRESS_AMBUSH}
     for order in turn.orders:
         if order.id in void:

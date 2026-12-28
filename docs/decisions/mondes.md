@@ -516,3 +516,19 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
 - **Décision** (`complet/1`) : toute la population envoyée arrive, même loin au-dessus du plafond. Au tour suivant, chaque habitant en trop meurt une fois sur deux, et les convertis perdent leur part, arrondie vers le bas.
 - **Remplace** : la marge de dix habitants de l'émigration.
 - **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`).
+
+## NBL-D507 — Industries sur un monde pris au poids 5 (acceptée le 28 décembre 2026)
+
+- **Origine** : un expert du jeu : des VI d'un monde neutre se changent en industries dès que des émigrants l'ont pris. Vérifié avec le programme d'origine 4.22. Le propriétaire a accepté de le suivre.
+- **Règle** : `VI M_m C x I` et `M_m C x I` se jugent aux poids 6 et 7, selon le propriétaire de ce moment. Un monde neutre pris au poids 5, ou repris après une surpopulation, sert aussitôt : ses VI pour l'un, ses industries actives pour l'autre. L'ordre est ramené à ce que le monde peut payer.
+- **Envoi** : l'ordre est proposé sur tout monde neutre d'après son dernier rapport, et accepté, avec un avertissement, si le lot du joueur peut prendre le monde. Le tir des VI et des VP d'un tel monde aussi. Si la prise échoue, l'ordre est sans effet (`possession_requise`).
+- **Remplace** : les refus `capture_et_industrie_hors_tranche` du moteur et `industrie_monde_non_possede` de la garde du dépôt.
+- **Tests** : `tests/regles/test_monde_neutre_pris.py`.
+
+## NBL-D508 — Industries actives des mondes neutres (acceptée le 28 décembre 2026)
+
+- **Origine** : même expert, même vérification.
+- **Règle** : la mise au point compte les industries actives d'un monde neutre comme celles d'un monde possédé. Les VC en guerre d'un joueur les bloquent ; les VI, les VP et les VC neutres les défendent. Qui prend le monde au poids 5 du tour suivant dispose de ces industries actives.
+- **Rapport** : tout monde vu ce tour montre ses industries actives et leur total (« 4 / 8 »), quel que soit son propriétaire, comme le compte rendu d'origine.
+- **Parties commencées** : un ancien rapport n'a pas ce nombre ; il se relit à l'identique et montre le total seul.
+- **Tests** : `tests/regles/test_monde_neutre_pris.py`.

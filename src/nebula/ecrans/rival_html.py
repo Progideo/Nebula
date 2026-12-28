@@ -106,7 +106,7 @@ def _fleets(desk, seen: tuple[Sighting, ...]) -> str:
 
 
 def grant_fields(desk, name: str) -> str:
-    if desk.cruel:
+    if not desk.diplomacy:
         return ""
     held = desk.grants.get(name, frozenset())
     boxes = "".join(f'<label><input type="checkbox" name="accord_{key}" value="oui"{" checked" if key in held else ""}> {text}</label>'

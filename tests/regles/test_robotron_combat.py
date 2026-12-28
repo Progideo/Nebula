@@ -413,18 +413,19 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.draws_raising(hostile, move, idle=3), set())
 
     def test_converting_vi_on_a_world_that_may_empty(self):
-        # Revue finale : M0 (population 1, plafond 0) peut redevenir neutre à l'ouverture ; la conversion
-        # de VI en industrie y lèverait `industrie_monde_non_possede`, même avec des émigrants du lot.
+        # M0 (population 1, plafond 0) peut redevenir neutre à l'ouverture : la conversion se décide au poids 7,
+        # selon le propriétaire de ce moment, que des émigrants du lot l'aient repris ou non (NBL-D507).
         conv = Order("c", "M", Action.CONVERT_VI_TO_INDUSTRY, "M0", amount=1)
         state = setup(war("FM", "M", "M0", 4, peaceful=True),
                       M0={"population": 1, "cap": 0, "industries": 4, "vi": 6, "vp": 3, "mp": 26})
-        self.assertEqual(self.draws_raising(state), set())
-        self.assertEqual(deposit(state, "M", conv), {"industrie_monde_non_possede"})
+        self.assertEqual(deposit(state, "M", conv), set())
+        self.assertEqual(self.draws_raising(state, conv), set())
         fed = setup(war("FM", "M", "M0", 4, peaceful=True),
                     M0={"population": 1, "cap": 0, "industries": 4, "vi": 6, "vp": 3, "mp": 26},
                     N={"owner": "M", "population": 20, "cap": 30, "industries": 3, "mp": 10})
         emi = Order("e", "M", Action.EMIGRATE, "N", "M0", 3)
-        self.assertEqual(deposit(fed, "M", conv, emi), {"industrie_monde_non_possede"})
+        self.assertEqual(deposit(fed, "M", conv, emi), set())
+        self.assertEqual(self.draws_raising(fed, conv, emi), set())
         # Plafond 1 et population 3 : le monde ne se vide jamais ; la conversion est acceptée et tient.
         safe = setup(war("FM", "M", "M0", 4, peaceful=True),
                      M0={"population": 3, "cap": 1, "industries": 4, "vi": 6, "mp": 26})
