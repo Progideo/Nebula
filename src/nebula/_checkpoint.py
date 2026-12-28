@@ -16,10 +16,7 @@ from .coloniser import (
     Draw, DrawKey, Event, Fleet, MiningWorld, NamedWorld, ObservationResearchPlayer, BlackHoleOutcome,
     FrozenOrdersWithNames, MpLoadOutcome, Order, Outcome, PhaseFrame, Player, PlunderedMiningWorld,
     PlunderedNamedWorld, PlunderedWorld, Profile, NamedMiningWorld, PlunderedNamedMiningWorld, ResearchPlayer,
-    Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, ali_intelligence_supported,
-    complete_supported, frozen_names_supported, order_shape, published_names_supported, treasure_load_conflicts,
-    treasure_transfer_supported, treasure_unload_available, treasure_unload_conflicts, treasure_unload_supported,
-    treasure_web_supported,
+    Resolution, RouteOrder, Score, Snapshot, World, WorldNameOrder, order_shape, treasure_unload_conflicts,
 )
 from .espionage import OwnStatistics, PublishedSurvey, Survey, SurveyEntry
 from .report_mentions import FleetTrail
@@ -429,24 +426,10 @@ def _restore_submissions(app, turn, record):
                  and receipt.registered_at < turn.deadline and receipt.order_count == len(entry.orders))
         _require(all(order.player == entry.player and order_shape(order) for order in entry.orders)
                  and len({order.id for order in entry.orders}) == len(entry.orders))
-        if treasure_web_supported(turn.initial.profile):
-            orders = tuple(o for o in entry.orders if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
-            report = app._publication._published[number - 1][entry.player]
-            _require(not treasure_unload_conflicts(orders)
-                     and (complete_supported(turn.initial.profile) or not treasure_load_conflicts(orders))  # NBL-D482.
-                     and all(treasure_order_available(report, order) for order in orders))
-        elif treasure_unload_supported(turn.initial.profile):
-            _require(not treasure_unload_conflicts(entry.orders)
-                     and all(treasure_unload_available(turn.initial, entry.player, order.subject)
-                             for order in entry.orders if order.action is Action.UNLOAD_TREASURE))
-        if treasure_transfer_supported(turn.initial.profile) and not treasure_web_supported(turn.initial.profile):
-            _require(not treasure_load_conflicts(entry.orders))
-            loads = tuple(order for order in entry.orders if order.action is Action.LOAD_TREASURE)
-            if loads:
-                report = app._publication._published.get(number - 1, {}).get(entry.player)
-                _require(report is not None)
-                destinations = {f.id for f in (*report.knowledge.own_fleets, *report.foreign_fleets)}
-                _require(all(order.target in destinations for order in loads))
+        orders = tuple(o for o in entry.orders if o.action in (Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
+        report = app._publication._published[number - 1][entry.player]
+        _require(not treasure_unload_conflicts(orders)  # NBL-D482.
+                 and all(treasure_order_available(report, order) for order in orders))
         turn.submissions[entry.player] = entry
 
 
@@ -465,7 +448,7 @@ def _restore_turn(app, plans, record):
         _require(grant is None and plan is None and result is None and not record.reports)
         return
     _require(cutoff is not None and freeze.closed_at >= cutoff)
-    source = app._publication._previous_names_at(initial) if frozen_names_supported(initial.profile) else None
+    source = app._publication._previous_names_at(initial)
     batch = _close(turn, app._players, app._mode, freeze.closed_at, prior_names=source)
     binding = batch.engine_batch.name_binding if isinstance(batch.engine_batch, FrozenOrdersWithNames) else None
     _require(freeze.name_binding == binding)
@@ -499,11 +482,7 @@ def _restore_turn(app, plans, record):
         initial, batch.engine_batch, result, batch.local_order_ids,
     )
     if record.reports:
-        _require(all((r.known_names is not None) == published_names_supported(initial.profile)
-                     for r in record.reports))
-        _require(ali_intelligence_supported(initial.profile) or not any(r.known_military for r in record.reports))
-        _require(all((type(r) is PublishedTreasureReport) == treasure_web_supported(initial.profile)
-                     for r in record.reports))
+        _require(all(type(r) is PublishedTreasureReport and r.known_names is not None for r in record.reports))
         published = GamePublication(app._members, record.reports)
         _require(published._game == initial.game and number in published._published)
         app._publication._published[number] = published._published[number]

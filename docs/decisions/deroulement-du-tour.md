@@ -282,3 +282,14 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 - **NBL-D489, attaque de robots trop grande** : tous les VC de la flotte se transforment, au lieu du refus de l'ordre.
 - **Laissé de côté** : la cargaison d'une flotte prise par un Pirate puis offerte dans le tour perd son excédent à chaque étape, l'original seulement à la fin ; plusieurs chargements de MP d'une même flotte dans le tour, cadeau et tir de la même flotte, nombre impair de robots à transformer : le dépôt les refuse avec un motif, l'original les corrige en silence.
 - **Tests** : `tests/test_regles_code_source.py` (`SameTurnTests`).
+
+## NBL-D503 — Deux variantes de règles seulement (acceptée le 28 décembre 2026)
+
+- **Contexte** : le moteur a été construit par étapes, et chaque étape gardait les règles de la précédente dans une variante à part. Il en
+  restait une centaine ; le site n'en lance que deux, `complet/1` et `cruel/1`.
+- **Décision** du propriétaire : garder ces deux variantes et retirer les autres, avec leur code et leurs tests. Git les garde. Cette décision
+  remplace la consigne du 23 décembre de ne pas supprimer les anciennes variantes.
+- **Sans effet** sur les règles, les écrans et les parties enregistrées de ces deux variantes. Une partie d'une autre variante est refusée avec un
+  motif clair, sans modifier son fichier.
+- **Tests** : `tests/test_parties_temoins.py` compare douze parties entières au résultat d'avant le retrait ; `tests/test_refus_du_depot.py` et
+  `tests/test_etats_impossibles.py`.

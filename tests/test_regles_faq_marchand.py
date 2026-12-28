@@ -6,13 +6,14 @@ from types import SimpleNamespace
 
 from nebula._jihad_turn import Jihad
 from nebula.coloniser import (
-    Action, BombLedger, ConvertCargo, Converts, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder, resolve_turn,
+    Action, BombLedger, ConvertCargo, Converts, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
 )
 from nebula.knowledge import treasure_destinations, treasure_transfer_limited
 from nebula.treasure_inventory import TreasureLocation, load_treasure_piece
 
 import partie_complete_mesure as M
 import test_regles_neutre_mines_robots as L1
+from parties import resoudre
 
 A = Action
 
@@ -41,7 +42,7 @@ class FaqTests(L1.RulesCase):
         for owner, fired in ((self.empire, True), (self.pirate, False), (None, False)):
             state = self.build({self.near: dict(self.neutral, owner=owner)}, bomber, watcher,
                                bombs=BombLedger((self.army,), ()))
-            result = resolve_turn(state, M.frozen(state, (drop, reply)), M.rm.seeded_draws(5))
+            result = resoudre(state, M.frozen(state, (drop, reply)), M.rm.seeded_draws(5))
             self.assertEqual(self.lost(result, "perte_vc_combat") > 0, fired, owner)
             self.assertEqual(self.scores(result, self.robotron)["bombes_larguees"], 200)  # Largage jamais empêché.
 
@@ -80,7 +81,7 @@ class FaqTests(L1.RulesCase):
                            Fleet(self.army, self.robotron, self.far, 5, 0, 0, False))
         for gift in ((Order("g", self.pirate, A.GIFT_FLEET, self.raider, self.merchant),), ()):
             orders = (self.route(self.near, self.far, after), Order("m", self.robotron, A.MOVE, self.army, self.near), *gift)
-            result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+            result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
             stopped = next(f for f in result.final.fleets if f.id == self.guard)
             self.assertEqual((stopped.world, stopped.vc), (self.near, 0))
             self.assertEqual({o.id: o.reason for o in result.outcomes}["r"], "flotte_vide")
@@ -211,7 +212,7 @@ class TreasureTests(unittest.TestCase):
                                               ("antiquaire", TreasureLocation.FLEET, "f1", ["f2", "g1"]),
                                               ("pirate", TreasureLocation.WORLD, "W", ["f1", "f2", "g1"])):
             piece = SimpleNamespace(location=place, holder=holder, world="W")
-            limited = treasure_transfer_limited(self.state.profile, role)
+            limited = treasure_transfer_limited(role)
             self.assertEqual([f.id for f in treasure_destinations(view, foreign, piece, limited=limited)], expected)
 
 

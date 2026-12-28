@@ -9,7 +9,7 @@ import unittest
 
 from nebula import _checkpoint
 from nebula.coloniser import (
-    Action, ConvertCargo, Event, Order, PopulationCargo, RobotCargo, _check_snapshot, resolve_turn,
+    Action, ConvertCargo, Event, Order, PopulationCargo, RobotCargo, _check_snapshot,
 )
 from nebula.knowledge import (
     OwnConvertFleet, OwnMixedFleet, carried_converts, carried_people, carried_population, carried_robots,
@@ -18,6 +18,7 @@ from nebula.turns import TurnFlowError
 
 import partie_complete_mesure as M
 from test_partie_complete_revue import Bench
+from parties import avec, resoudre
 
 
 class HandedCargoTests(unittest.TestCase):
@@ -40,7 +41,7 @@ class HandedCargoTests(unittest.TestCase):
             ("convert_cargo", ConvertCargo, (owner, converts), converts),
             ("robot_cargo", RobotCargo, (robots,), robots)) if count}
         berths = {loaded.id: {"vc": 2, "vt": 3, "peaceful": True, **berth}, pirate.id: {"vc": taker_vc, "vt": 0}}
-        state = replace(b.state0, fleets=tuple(
+        state = avec(b.state0, fleets=tuple(
             replace(f, **{"world": self.calm, "cargo_mp": 0, "peaceful": False, **berths[f.id]})
             if f.id in berths else f for f in b.state0.fleets),
             players=tuple(replace(p, car=cars.get(p.id, p.car)) for p in b.state0.players), **fields)
@@ -48,7 +49,7 @@ class HandedCargoTests(unittest.TestCase):
         return state, loaded.id
 
     def resolve(self, state, *orders):
-        result = resolve_turn(state, M.frozen(state, orders), self.draw)
+        result = resoudre(state, M.frozen(state, orders), self.draw)
         _check_snapshot(M.nxt(state, result))  # Le tour suivant s'ouvre sur un état valide.
         return result
 
@@ -95,7 +96,7 @@ class HandedCargoTests(unittest.TestCase):
     def test_cadeau_d_une_flotte_chargee(self):
         # Du Marchand (CAR 3, place 11) à l'Empereur (CAR 1, place 5).
         state, ident = self.scene(self.V, 1, people=9, cargo_mp=2, cars=(3, 1))
-        state = replace(state, fleets=tuple(replace(f, peaceful=True) if f.world == self.calm else f
+        state = avec(state, fleets=tuple(replace(f, peaceful=True) if f.world == self.calm else f
                                             for f in state.fleets),
                         players=tuple(replace(p, car=1) if p.id == self.E else p for p in state.players))
         gift = Order("don", self.V, Action.GIFT_FLEET, ident, self.E)
@@ -111,7 +112,7 @@ class HandedCargoTests(unittest.TestCase):
         fleet = b.fleet(self.Mi)
         berth = {"vc": 5, "vt": 0, "peaceful": True, "cargo_mp": 1}
         fleets = tuple(replace(f, **berth) if f.id == fleet.id else f for f in b.state0.fleets)
-        state = replace(b.state0, fleets=fleets, population_cargo=(PopulationCargo(fleet.id, 1),),
+        state = avec(b.state0, fleets=fleets, population_cargo=(PopulationCargo(fleet.id, 1),),
                         robot_cargo=(RobotCargo(fleet.id, 1),), convert_cargo=(ConvertCargo(fleet.id, self.Mi, 2),))
         with self.assertRaisesRegex(TurnFlowError, "publiee_differente"):
             M.Game(state, self.published(fleet, OwnConvertFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2)), b.bindings)

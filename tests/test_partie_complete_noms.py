@@ -8,10 +8,10 @@ import partie_complete_mesure as M
 import test_partie_complete_revue as RV
 from nebula._jihad_turn import seed_jihad_ledger
 from nebula.coloniser import (
-    Action, COMPLETE_PROFILE, Event, EXPLORER_MEVA_MINES_PROFILE, InvalidTurn, NamedMiningWorld,
-    NamedWorld, Order, PlunderedNamedMiningWorld, World,
-    WorldNameOrder, _check_snapshot, _WORLD_TYPES, retyped_world,
+    Action, Event, InvalidTurn, NamedMiningWorld, NamedWorld, Order, PlunderedNamedMiningWorld,
+    World, WorldNameOrder, _check_snapshot, _WORLD_TYPES, retyped_world,
 )
+from parties import avec
 
 
 def name(ident, player, world, text):
@@ -45,7 +45,7 @@ class RetypedWorldTests(unittest.TestCase):
         def placed(**changes):
             worlds = tuple(retyped_world(w, mining=True, owner=owner, possession_turns=1, **changes)
                            if w.id == mine.id else w for w in b.state0.worlds)
-            return replace(b.state0, worlds=worlds, jihad=seed_jihad_ledger(worlds))
+            return avec(b.state0, worlds=worlds, jihad=seed_jihad_ledger(worlds))
 
         _check_snapshot(placed())
         _check_snapshot(placed(named=True, name="Mine"))
@@ -120,13 +120,6 @@ class NamesTests(unittest.TestCase):
                          ["None", "nommage_remplace"])
         self.assertIsNone(M.chain(g.state, (), 3, g.current_binding(), 3))
 
-    def test_brouillon_propose_la_mine(self):
-        from nebula.drafts import choices
-        g, mine, _ = self.open_mine(self.X)
-        knowledge = g.report(self.X).knowledge
-        self.assertIn(mine, {c.subject for c in choices(knowledge, mine, COMPLETE_PROFILE)
-                             if c.action is Action.NAME_WORLD})
-        self.assertNotIn(Action.NAME_WORLD, {c.action for c in choices(knowledge, mine, EXPLORER_MEVA_MINES_PROFILE)})
 
     def test_seul_le_proprietaire(self):
         g, mine, _ = self.open_mine(self.X)
@@ -230,7 +223,7 @@ class NamesTests(unittest.TestCase):
         from nebula.knowledge import BombedWorldIntel
         b = self.bench
         home, fleet = self.home(self.A), b.fleet(self.E)
-        state = replace(b.state0, fleets=tuple(replace(f, world=home.id, vc=40, vt=0, cargo_mp=0, peaceful=True)
+        state = avec(b.state0, fleets=tuple(replace(f, world=home.id, vc=40, vt=0, cargo_mp=0, peaceful=True)
                                               if f.id == fleet.id else f for f in b.state0.fleets))
         g = M.Game(state, b.reports, b.bindings)
         self.turn(g, {self.A: [name("n1", self.A, home.id, "Terra")]})

@@ -1,16 +1,16 @@
 from dataclasses import asdict, replace
 import unittest
 
-from nebula.coloniser import Action, Fleet, FrozenOrders, InvalidTurn, Order, Outcome, Player
+from nebula.coloniser import InvalidTurn, Outcome
 from nebula.declarations import (
-    DECLARATION_RULE, HISTORICAL_DECLARATIONS, DeclarationAction, DeclarationBatch,
+    HISTORICAL_DECLARATIONS, DeclarationAction, DeclarationBatch,
     DeclarationChange, DeclarationOrder, DeclarationState, Permission, resolve_declarations_v1,
 )
-from nebula.fleet_gifts import PublishedNames as GiftNames, resolve_fleet_gifts_v1
 from nebula.knowledge import Knowledge, ProjectedKnowledge
-from nebula.publication import GamePublication, PlayerAccessDenied, PublishedReport
+from nebula.publication import GamePublication, PlayerAccessDenied
 from nebula.published_names import PublishedNames
 from nebula.world_phase import WorldAtWeight16
+from parties import rapport
 
 
 GAME = "declarations"
@@ -31,49 +31,7 @@ def apply(*orders, state=INITIAL, names=None, game=GAME, turn=None):
 
 
 class DeclarationTests(unittest.TestCase):
-    def test_directionality_independent_permissions_and_defaults(self):
-        for permission in Permission:
-            self.assertFalse(INITIAL.allows("A", "B", permission))
-        loaded = apply(ALLY, MP)
-        self.assertEqual(loaded.version, DECLARATION_RULE)
-        self.assertEqual(loaded.state.turn, 4)
-        self.assertEqual(loaded.state.pairs(Permission.ALLIANCE), frozenset({("A", "B")}))
-        self.assertEqual(loaded.state.pairs(Permission.LOAD_MP), frozenset({("A", "B")}))
-        self.assertFalse(loaded.state.allows("B", "A", Permission.ALLIANCE))
-        self.assertFalse(loaded.state.allows("A", "B", Permission.LOAD_POPULATION))
-        self.assertFalse(loaded.state.allows("A", "C", Permission.LOAD_MP))
-        self.assertEqual(loaded, apply(MP, ALLY))
-        next_link = replace(ALLY, id="alliance-suivante", player="B", target="C")
-        directed = apply(ALLY, next_link, names=ledger(b=("A", "C")))
-        self.assertEqual(directed.state.pairs(Permission.ALLIANCE), frozenset({("A", "B"), ("B", "C")}))
 
-    def test_revoking_one_permission_keeps_all_other_directions_and_categories(self):
-        grants = (
-            ALLY, MP,
-            DeclarationOrder("charge-pop", "A", DeclarationAction.GRANT_LOAD_POPULATION, "B"),
-            DeclarationOrder("decharge-pop", "A", DeclarationAction.GRANT_UNLOAD_POPULATION, "B"),
-            DeclarationOrder("pillage", "A", DeclarationAction.GRANT_PLUNDER, "B"),
-            replace(ALLY, id="alliance-inverse", player="B", target="A"),
-        )
-        before = apply(*grants)
-        self.assertEqual(apply(state=before.state).state.grants, before.state.grants)
-        changes = (
-            replace(ALLY, action=DeclarationAction.ENEMY),
-            replace(MP, action=DeclarationAction.REVOKE_LOAD_MP),
-            replace(grants[2], action=DeclarationAction.REVOKE_LOAD_POPULATION),
-            replace(grants[3], action=DeclarationAction.REVOKE_UNLOAD_POPULATION),
-            replace(grants[4], action=DeclarationAction.REVOKE_PLUNDER),
-        )
-        for revoke, permission in zip(changes, Permission):
-            with self.subTest(revoke=revoke.action):
-                after = apply(revoke, state=before.state)
-                self.assertEqual(after.changes, (DeclarationChange("A", "B", permission, False),))
-                self.assertTrue(after.state.allows("B", "A", Permission.ALLIANCE))
-                for other in Permission:
-                    self.assertEqual(after.state.allows("A", "B", other), other is not permission)
-        all_revoked = apply(*changes, state=before.state)
-        self.assertEqual(all_revoked.state.pairs(Permission.ALLIANCE), frozenset({("B", "A")}))
-        self.assertTrue(all(not all_revoked.state.pairs(p) for p in Permission if p is not Permission.ALLIANCE))
 
     def test_only_published_name_of_target_from_previous_turn_enables_declaration(self):
         inverse = replace(ALLY, id="inverse", player="B", target="A")
@@ -130,7 +88,7 @@ class DeclarationTests(unittest.TestCase):
         members = {f"compte-prive-{actor}": actor for actor in PARTICIPANTS}
         def app(sender, recipient):
             encounters = {"A": sender, "B": recipient}
-            reports = tuple(PublishedReport(Knowledge(GAME, actor, 3, 3, (), (), encounters.get(actor, ())))
+            reports = tuple(rapport(Knowledge(GAME, actor, 3, 3, (), (), encounters.get(actor, ())))
                             for actor in sorted(PARTICIPANTS))
             return GamePublication(members, reports)
 
@@ -141,15 +99,6 @@ class DeclarationTests(unittest.TestCase):
         self.assertFalse(apply(ALLY, names=ledger(a=())).outcomes[0].applied)
         self.assertNotIn("compte-prive", repr(asdict(apply(ALLY))))
 
-    def test_fleet_gifts_keeps_published_name_contract_and_existing_import(self):
-        self.assertIs(GiftNames, PublishedNames)
-        fleet = Fleet("FA", "A", "W", 1, 0, 0)
-        players = tuple(Player(actor, "empereur", 0, 1, 3, 1) for actor in sorted(PARTICIPANTS))
-        gift = FrozenOrders(GAME, 4, "r4", (Order("offrir", "A", Action.GIFT_FLEET, "FA", "B"),))
-        allowed = resolve_fleet_gifts_v1(gift, (fleet,), players, ledger())
-        self.assertEqual(allowed.fleets, (replace(fleet, owner="B"),))
-        with self.assertRaisesRegex(InvalidTurn, "noms_publies_non_rattaches"):
-            resolve_fleet_gifts_v1(gift, (fleet,), players, ledger(4))
 
     def test_wrong_game_turn_or_structure_cant_mutate_old_state(self):
         for kwargs in ({"game": "autre"}, {"turn": 3}, {"turn": 5}, {"turn": True}):
@@ -165,6 +114,34 @@ class DeclarationTests(unittest.TestCase):
                 apply(ALLY, state=replace(INITIAL, grants=frozenset(invalid_grants)))
         self.assertEqual(set(HISTORICAL_DECLARATIONS.values()),
                          {f"{code} : j" for code in ("A", "E", "C", "N", "CP", "NCP", "DP", "NDP", "PI", "NPI")})
+
+    def test_revoking_one_permission_keeps_all_other_directions_and_categories(self):
+        grants = (
+            ALLY, MP,
+            DeclarationOrder("charge-pop", "A", DeclarationAction.GRANT_LOAD_POPULATION, "B"),
+            DeclarationOrder("decharge-pop", "A", DeclarationAction.GRANT_UNLOAD_POPULATION, "B"),
+            DeclarationOrder("pillage", "A", DeclarationAction.GRANT_PLUNDER, "B"),
+            replace(ALLY, id="alliance-inverse", player="B", target="A"),
+        )
+        before = apply(*grants)
+        self.assertEqual(apply(state=before.state).state.grants, before.state.grants)
+        changes = (
+            replace(ALLY, action=DeclarationAction.ENEMY),
+            replace(MP, action=DeclarationAction.REVOKE_LOAD_MP),
+            replace(grants[2], action=DeclarationAction.REVOKE_LOAD_POPULATION),
+            replace(grants[3], action=DeclarationAction.REVOKE_UNLOAD_POPULATION),
+            replace(grants[4], action=DeclarationAction.REVOKE_PLUNDER),
+        )
+        for revoke, permission in zip(changes, Permission):
+            with self.subTest(revoke=revoke.action):
+                after = apply(revoke, state=before.state)
+                self.assertEqual(after.changes, (DeclarationChange("A", "B", permission, False),))
+                self.assertIn(("B", "A"), after.state.pairs(Permission.ALLIANCE))
+                for other in Permission:
+                    self.assertEqual(("A", "B") in after.state.pairs(other), other is not permission)
+        all_revoked = apply(*changes, state=before.state)
+        self.assertEqual(all_revoked.state.pairs(Permission.ALLIANCE), frozenset({("B", "A")}))
+        self.assertTrue(all(not all_revoked.state.pairs(p) for p in Permission if p is not Permission.ALLIANCE))
 
 
 if __name__ == "__main__":

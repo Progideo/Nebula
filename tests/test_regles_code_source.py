@@ -9,16 +9,16 @@ from nebula import _thing_turn as thing
 from nebula._protection_turn import _halved_protection_losses
 from nebula._start_balance import surroundings, worth
 from nebula.coloniser import (
-    Action, BombLedger, Converts, Event, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder, resolve_turn,
+    Action, BombLedger, Converts, Event, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
 )
 from nebula._combat_turn import split_in_turn
 from nebula._logistics_turn import fleet_rank
 from nebula.conversion import resolve_faith, standing_faiths
+from nebula.shared_scores import StartingWorldPotential, settle_starting_world_potential
 from nebula.launch import Seat, prepare_start
 from nebula.population import shared_opening_losses
 from nebula.publication import following_snapshot
 from nebula.report_mentions import report_mentions
-from nebula.shared_scores import StartingWorldPotential, settle_starting_world_potential
 from nebula.start_setup import CLASSIC_ROLES
 from nebula.treasure_inventory import SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
@@ -26,13 +26,14 @@ from nebula.treasure_setup import place_treasures
 
 import partie_complete_mesure as M
 import test_regles_moteur_original as L2
+from parties import avec, resoudre
 
 A = Action
 
 
 class SourceCase(L2.OriginalCase):
     def resolve(self, state, *orders):
-        return resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        return resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
 
     def refused(self, state, order):
         return next(o.reason for o in self.resolve(state, order).outcomes if o.id == order.id)
@@ -42,20 +43,10 @@ class SourceCase(L2.OriginalCase):
 
 
 class FaithTests(SourceCase):
-    # NBL-D473
-    def test_les_foi_trop_faibles_sont_ecartees_l_une_apres_l_autre(self):
-        for before, after in (((10, 3, 3), (10,)), ((10, 5, 3), (10, 5)), ((30, 10), (30,)), ((31, 11), (31, 11)),
-                              ((12, 5, 5, 5, 5), (12, 5, 5, 5, 5)), ((60, 21, 10, 0), (60, 21)), ((4,), (4,)), ((0, 0), ())):
-            names = dict(zip("ABCDE", before))
-            self.assertEqual(standing_faiths(names), {n: v for n, v in names.items() if v in after and v}, before)
-        key = ("jeu", 1, "conversion", "conflit_de_foi", "N", 0)
-        certain = lambda *_: self.fail("aucun tirage attendu")
-        self.assertEqual(resolve_faith({"A": 10, "B": 3, "C": 3}, 50, key, certain, original=True).winner, "A")
-        self.assertEqual(resolve_faith({"A": 10, "B": 3, "C": 3}, 50, key, lambda k, n: 0).draws[0].bound, 24)
 
     # NBL-D474
     def test_des_convertis_de_deux_foi_se_departagent_a_l_arrivee(self):
-        rival = replace(self.state, players=tuple(replace(p, role="missionnaire") if p.id == self.empire else p for p in self.state.players))
+        rival = avec(self.state, players=tuple(replace(p, role="missionnaire") if p.id == self.empire else p for p in self.state.players))
         own = next(w.id for w in self.state.worlds if w.owner == self.missionary)
         rich = dict(population=20, cap=40, industries=15, mp=15)
         for here, winners in ((3, {self.empire, self.missionary}), (12, {self.missionary})):
@@ -65,7 +56,7 @@ class FaithTests(SourceCase):
                     state = self.build({self.home: rich, own: rich, self.near: dict(self.neutral, vp=0, population=20)},
                                        converts=tuple(sorted((Converts(self.home, self.empire, 9), Converts(self.near, self.missionary, here)), key=lambda c: c.world)))
                 order = Order("a", self.empire, A.EMIGRATE_CONVERTS, self.home, self.near, 3)
-                result = resolve_turn(state, M.frozen(state, (order,)), M.rm.seeded_draws(seed))
+                result = resoudre(state, M.frozen(state, (order,)), M.rm.seeded_draws(seed))
                 fights = [e for e in result.events if e.kind == "conflit_de_foi"]
                 self.assertEqual([(e.phase, e.subject) for e in fights], [("5", self.near)])
                 loser, lost = ((self.missionary, here) if fights[0].player == self.empire else (self.empire, 3))
@@ -79,16 +70,25 @@ class FaithTests(SourceCase):
         roles = tuple(replace(p, role="missionnaire") if p.id == self.empire else p for p in self.state.players)
         rich = dict(population=20, cap=40, industries=15, mp=15)
         for robots, both in ((3, False), (15, True)):
-            with patch.object(self, "state", replace(self.state, players=roles)):
+            with patch.object(self, "state", avec(self.state, players=roles)):
                 state = self.build({self.home: rich, self.near: dict(self.neutral, vp=0, population=20), self.factory: dict(population=30, cap=60, industries=30, mp=30)},
                                    converts=tuple(sorted((Converts(self.home, self.empire, 9), Converts(self.near, self.missionary, 8)), key=lambda c: c.world)),
                                    robots=tuple(sorted({*self.state.robots, self.factory})))
-            state = replace(state, worlds=tuple(replace(w, links=tuple(sorted({*w.links, end}))) if end else w for w in state.worlds
+            state = avec(state, worlds=tuple(replace(w, links=tuple(sorted({*w.links, end}))) if end else w for w in state.worlds
                                                 for end in [{self.factory: self.near, self.near: self.factory}.get(w.id)]))
             result = self.resolve(state, Order("a", self.empire, A.EMIGRATE_CONVERTS, self.home, self.near, 8),
                                   Order("b", self.robotron, A.EMIGRATE_ROBOTS, self.factory, self.near, robots))
             martyrs = {p for p in (self.empire, self.missionary) if self.points(result, p, "martyrs")}
             self.assertEqual((len(martyrs) == 2, any(e.kind == "conflit_de_foi" for e in result.events)), (both, not both))
+
+    def test_les_foi_trop_faibles_sont_ecartees_l_une_apres_l_autre(self):
+        for before, after in (((10, 3, 3), (10,)), ((10, 5, 3), (10, 5)), ((30, 10), (30,)), ((31, 11), (31, 11)),
+                              ((12, 5, 5, 5, 5), (12, 5, 5, 5, 5)), ((60, 21, 10, 0), (60, 21)), ((4,), (4,)), ((0, 0), ())):
+            names = dict(zip("ABCDE", before))
+            self.assertEqual(standing_faiths(names), {n: v for n, v in names.items() if v in after and v}, before)
+        key = ("jeu", 1, "conversion", "conflit_de_foi", "N", 0)
+        certain = lambda *_: self.fail("aucun tirage attendu")
+        self.assertEqual(resolve_faith({"A": 10, "B": 3, "C": 3}, 50, key, certain).winner, "A")
 
 
 class FireTests(SourceCase):
@@ -144,7 +144,7 @@ class ProductionTests(SourceCase):
         for amounts in ((8, 0), (5, 99)):
             orders = [Order(f"o{i}", self.empire, action, self.home, target, n) for i, (action, target, n) in enumerate(
                 ((A.BUILD_VC, self.guard, amounts[0]), (A.BUILD_VP, None, amounts[1]))) if n]
-            _, _, result = self.play(replace(state, fleets=tuple(
+            _, _, result = self.play(avec(state, fleets=tuple(
                 Fleet(f.id, f.owner, self.home, 1, 0, 0, True) if f.id == self.guard else f for f in state.fleets)), *orders)
             built.append(sum(e.amount for e in result.events if e.kind in ("construction_vc", "construction_vp")))
         self.assertEqual(built, [8, 8])
@@ -174,7 +174,7 @@ class ProductionTests(SourceCase):
         worlds, _, result = self.play(state, Order("a", self.empire, A.EMIGRATE, self.home, self.near, 25))
         self.assertEqual((worlds[self.near].owner, worlds[self.near].population), (self.empire, 25))
         after_turn = following_snapshot(state, result, "suite")
-        after = resolve_turn(after_turn, M.frozen(after_turn, ()), M.rm.seeded_draws(3))
+        after = resoudre(after_turn, M.frozen(after_turn, ()), M.rm.seeded_draws(3))
         self.assertTrue(any(e.kind == "mortalite_surpopulation" and e.subject == self.near for e in after.events))
 
     def test_un_habitant_en_trop_sur_deux_meurt(self):
@@ -248,7 +248,7 @@ class SameTurnTests(SourceCase):
         for role, final in (("antiquaire", 1), ("empereur", 0)):
             roles = tuple(replace(p, role=role) if p.id == self.empire else p for p in self.state.players)
             first, second = [f.id for f in self.state.fleets if f.owner == self.empire][:2]
-            with patch.object(self, "state", replace(self.state, players=roles)):
+            with patch.object(self, "state", avec(self.state, players=roles)):
                 state = self.build({self.home: dict(population=20, cap=60)},
                                    *(Fleet(i, self.empire, self.home, 4, 0, 0, True) for i in (first, second)))
             state = replace(state, treasures=(SpecialTreasurePiece("7", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),))
@@ -287,7 +287,7 @@ class SameTurnTests(SourceCase):
         rival = self.empire
         roles = tuple(replace(p, role="missionnaire") if p.id == rival else p for p in self.state.players)
         home = next(w.id for w in self.state.worlds if w.owner == self.missionary)
-        with patch.object(self, "state", replace(self.state, players=roles)):
+        with patch.object(self, "state", avec(self.state, players=roles)):
             state = self.build({home: dict(population=90, cap=100, vp=10)}, converts=(Converts(home, rival, 60),))
         declare = Order("a", self.missionary, A.DECLARE_JIHAD, self.missionary, rival)
         fire = Order("b", self.missionary, A.FIRE_VP_CONVERTS, home)
@@ -389,17 +389,6 @@ class ScoreTests(SourceCase):
         worlds, _, _ = self.play(self.build(world, taker, plunder_grants=((self.missionary, self.empire),)), plunder)
         self.assertEqual(worlds[self.near].owner, self.missionary)
 
-    # NBL-D454
-    def test_vi_et_vp_observent_le_monde_de_depart_d_un_autre(self):
-        world = replace(next(w for w in self.state.worlds if w.id == self.home), owner=self.explorer, vi=0, vp=0)
-        starts = {self.home: StartingWorldPotential(self.empire, 500)}
-
-        def share(place, protections=True):
-            (_, award), = settle_starting_world_potential("g", 3, starts, frozenset({self.explorer}), worlds=(place,), fleets=(),
-                                                          protections=protections)
-            return sum(points for _, points in award.points.points)
-        self.assertEqual([share(world), share(replace(world, vp=1)), share(replace(world, vi=1)), share(replace(world, vi=1), False)],
-                         [0, 300, 300, 0])
 
     # NBL-D455
     def test_monde_entierement_converti_quelle_que_soit_la_foi(self):
@@ -408,6 +397,15 @@ class ScoreTests(SourceCase):
             state = self.build(full, converts=(Converts(self.near, self.missionary, count),))
             base = self.points(self.play(self.build(full))[2], self.missionary, "mondes_convertis")
             self.assertEqual(self.points(self.play(state)[2], self.missionary, "mondes_convertis") - base, points)
+
+    def test_vi_et_vp_observent_le_monde_de_depart_d_un_autre(self):
+        world = replace(next(w for w in self.state.worlds if w.id == self.home), owner=self.explorer, vi=0, vp=0)
+        starts = {self.home: StartingWorldPotential(self.empire, 500)}
+
+        def share(place):
+            (_, award), = settle_starting_world_potential("g", 3, starts, frozenset({self.explorer}), worlds=(place,), fleets=())
+            return sum(points for _, points in award.points.points)
+        self.assertEqual([share(world), share(replace(world, vp=1)), share(replace(world, vi=1))], [0, 300, 300])
 
 
 class StartTests(unittest.TestCase):
@@ -474,9 +472,9 @@ class ThingTests(SourceCase):
             return steps.get(key[4], 0) if key[3] == thing.DRAW else draws(key, bound)
 
         def run(state):
-            result = resolve_turn(state, M.frozen(state, ()), draw)
+            result = resoudre(state, M.frozen(state, ()), draw)
             after = following_snapshot(state, result, "suite")
-            resolve_turn(after, M.frozen(after, ()), M.rm.seeded_draws(6))
+            resoudre(after, M.frozen(after, ()), M.rm.seeded_draws(6))
             return after
         return run
 
@@ -498,7 +496,7 @@ class ThingTests(SourceCase):
             ship = Fleet(self.guard, self.empire, self.home, 0, 10, 30 - people, True)
             cargo = dict(population_cargo=(PopulationCargo(self.guard, people),)) if people else {}
             state = self.build({}, ship, **self.held(), **cargo)
-            state = replace(state, players=tuple(replace(p, car=3) if p.id == self.empire else p for p in state.players))
+            state = avec(state, players=tuple(replace(p, car=3) if p.id == self.empire else p for p in state.players))
             after = self.forced(17, technologie=5, niveaux=1)(state)
             left = next(f.cargo_mp for f in after.fleets if f.id == self.guard)
             self.assertEqual((left, sum(c.count for c in after.population_cargo)), (20, 0) if not people else (10, 10))
@@ -507,7 +505,7 @@ class ThingTests(SourceCase):
         pieces = (SpecialTreasurePiece("200", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),)
         state, scored = self.build({}, treasures=pieces), 0
         for seed in range(60):
-            result = resolve_turn(state, M.frozen(state, ()), M.rm.seeded_draws(seed))
+            result = resoudre(state, M.frozen(state, ()), M.rm.seeded_draws(seed))
             scored += self.points(result, self.empire, "la_chose") != 0
             self.assertEqual(len(result.treasures), 1)
         self.assertGreater(scored, 0)
@@ -515,7 +513,7 @@ class ThingTests(SourceCase):
     def test_chez_un_neutre_elle_part_toujours(self):
         state = self.build({self.near: self.open}, treasures=(
             SpecialTreasurePiece("200", TreasureLocation.WORLD, self.near, SpecialTreasure.THING),))
-        places = {resolve_turn(state, M.frozen(state, ()), M.rm.seeded_draws(seed)).treasures[0].holder for seed in range(8)}
+        places = {resoudre(state, M.frozen(state, ()), M.rm.seeded_draws(seed)).treasures[0].holder for seed in range(8)}
         self.assertGreater(len(places), 4)
 
 

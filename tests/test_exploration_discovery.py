@@ -1,10 +1,10 @@
 """R02 VI.6–VI.6.1 pp. 32–33 et révision de septembre 1999 pour le plancher."""
 
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError
 from unittest import TestCase
 
-from nebula.coloniser import Fleet, NamedWorld, World
-from nebula.exploration import Discovery, ExplorationMemory, discover, exploration_presence, observation_points
+from nebula.coloniser import World
+from nebula.exploration import Discovery, ExplorationMemory, discover, observation_points
 
 
 P = "Explorateur A"
@@ -16,54 +16,7 @@ def site(ident, *, owner=None, vi=0, vp=0, kind="ordinaire"):
 
 
 class ExplorationDiscoveryTests(TestCase):
-    def test_seuls_les_vaisseaux_propres_ou_les_protections_d_un_monde_propre_comptent(self):
-        worlds = (
-            site("vc", owner=OTHER), site("vt"), site("vi", owner=P, vi=1),
-            NamedWorld("vp", (), (0, 0), P, 1, 1, 0, 0, 0, 1, name="Monde nommé"),
-            site("possession", owner=P), site("vide", owner=P),
-            site("protections-adverses", owner=OTHER, vi=2, vp=1),
-            site("adverse"), site("neutre"), site("trou", kind="trou_noir"),
-        )
-        fleets = (
-            Fleet("commerçant", P, "vc", 1, 0, 0, peaceful=True),
-            Fleet("transport", P, "vt", 0, 1, 0, peaceful=False),
-            Fleet("second-transport", P, "vt", 0, 1, 0),
-            Fleet("enveloppe", P, "vide", 0, 0, 0),
-            Fleet("enveloppe-adverse", P, "protections-adverses", 0, 0, 0),
-            Fleet("flotte-adverse", OTHER, "adverse", 1, 0, 0),
-            Fleet("flotte-neutre", None, "neutre", 1, 0, 0),
-            # Même si une source mentionnait une flotte sur un trou, celui-ci
-            # est exclu de la présence exploratoire.
-            Fleet("sonde-hors-monde", P, "trou", 1, 0, 0),
-        )
-        expected = frozenset({"vc", "vt", "vi", "vp"})
-        self.assertEqual(exploration_presence(P, worlds, fleets), expected)
-        self.assertEqual(exploration_presence(P, reversed(worlds), reversed(fleets)), expected)
-        self.assertEqual(exploration_presence(OTHER, worlds, fleets), frozenset({"protections-adverses", "adverse"}))
-        self.assertEqual(exploration_presence(P, (), ()), frozenset())
-        for invalid in (None, "", " ", 0):
-            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "joueur_exploration_invalide"):
-                exploration_presence(invalid, worlds, fleets)
 
-    def test_sondage_transit_et_trou_localisent_sans_presence_finale(self):
-        worlds = tuple(site(ident) for ident in ("départ", "transit", "arrivée", "sonde")) + (
-            site("trou", kind="trou_noir"),
-        )
-        departure = Fleet("flotte-mobile", P, "départ", 1, 0, 0)
-        transit = replace(departure, world="transit")
-        arrival = replace(departure, world="arrivée")
-        prior = ExplorationMemory(localized=frozenset({"départ"}), observed=frozenset({"départ"}))
-        mentioned = frozenset({"départ", transit.world, arrival.world, "sonde", "trou"})
-        here = exploration_presence(P, worlds, (arrival,))
-        self.assertEqual(here, frozenset({"arrivée"}))
-
-        result = discover(prior, mentioned, here)
-        self.assertEqual(result, Discovery(
-            ExplorationMemory(mentioned, frozenset({"départ", "arrivée"})),
-            frozenset({"transit", "arrivée", "sonde", "trou"}),
-            frozenset({"arrivée"}),
-        ))
-        self.assertEqual(result.localization_points, 80)
 
     def test_memoire_persistante_une_localisation_et_une_observation_par_monde(self):
         initial = ExplorationMemory()

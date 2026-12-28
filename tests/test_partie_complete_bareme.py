@@ -4,20 +4,18 @@ Module `destruction_scores` (barème par auteur, classe et moyen), points de cha
 un monde, embuscade, robots, bombe et cargaison dans la résolution, contrôle unique du point de reprise
 (`_checkpoint._valid_complete_destructions`) et Explorateur en guerre.
 """
-from collections import Counter
 from dataclasses import replace
 import random
 import unittest
 
 from nebula.coloniser import (
-    Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, _check_snapshot, resolve_turn,
+    Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, _check_snapshot,
 )
 from nebula.coloniser import complete_destructions
-from nebula.destruction_scores import (
-    Destruction, Drop, MOTIVES, destruction_motives, holy_destruction, parse_trace, tally, trace_kind,
-)
+from nebula.destruction_scores import Destruction, Drop, MOTIVES, destruction_motives, holy_destruction
 
 import partie_complete_mesure as M
+from parties import avec, resoudre
 
 ROLES = {"R": "robotron", "M": "missionnaire", "E": "empereur", "P": "pirate", "X": "explorateur",
          "C": "marchand", "A": "antiquaire"}
@@ -99,18 +97,6 @@ class ModuleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Destruction("R", "tir", "vaisseaux", 0, "E", "w1")
 
-    def test_trace_round_trip_and_tally(self):
-        e = Destruction("M", "tir_monde", "populations", 2, "P", "w1", True)
-        self.assertEqual(trace_kind(e), "bareme:tir_monde:populations:jihad")
-        self.assertEqual(parse_trace(trace_kind(e)), ("tir_monde", "populations", True))
-        self.assertIsNone(parse_trace("tir_flotte"))
-        for bad in ("bareme:tir", "bareme:tir:robots", "bareme:tir:vaisseaux:x", "bareme:vol:vaisseaux"):
-            with self.assertRaises(ValueError):
-                parse_trace(bad)
-        self.assertEqual(tally([e, e]), Counter({("M", "tir_monde", "populations", True): 4}))
-        self.assertEqual(set(MOTIVES), {"vaisseaux_detruits", "populations_detruites", "industries_detruites",
-                                        "bombes_larguees", "destructions_en_combat", "destructions_en_jihad"})
-
 
 class SceneTests(unittest.TestCase):
     """Résolution de `complet/1` : chaque moyen, pour chaque classe, et le contrôle unique du point de reprise."""
@@ -134,13 +120,13 @@ class SceneTests(unittest.TestCase):
         fleets = tuple(replace(f, **{"world": moves[f.id][0], "vc": 40, "vt": 0, "cargo_mp": 0, "peaceful": False,
                                      **moves[f.id][1]}) if f.id in moves else f for f in self.state.fleets)
         changed = {w.id: w for w in worlds}
-        state = replace(self.state, fleets=fleets, worlds=tuple(changed.get(w.id, w) for w in self.state.worlds),
+        state = avec(self.state, fleets=fleets, worlds=tuple(changed.get(w.id, w) for w in self.state.worlds),
                         **fields)
         _check_snapshot(state)
         return state
 
     def resolve(self, state, orders, seed=5):
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(seed))
+        result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(seed))
         self.assertEqual(M.oracle_points(state, result), {})
         return result
 
@@ -267,13 +253,13 @@ class SceneTests(unittest.TestCase):
         author, victim = self.player("empereur"), self.player("pirate")
         fa, fv = self.fleet(author), self.fleet(victim)
         state = self.scene({fa.id: (site, {}), fv.id: (start, {"vc": 200, "peaceful": True})}, (replace(home, vi=30),))
-        same = replace(state, fleets=tuple(replace(f, id=site) if f.id == fa.id else f for f in state.fleets))
+        same = avec(state, fleets=tuple(replace(f, id=site) if f.id == fa.id else f for f in state.fleets))
         _check_snapshot(same)
         route = RouteOrder("r1", victim, Action.ROUTE, fv.id, path=(site, end))
         found = []
         for scene, ident in ((state, fa.id), (same, site)):
             # Sans l'oracle de `resolve` : il lit les évènements, qui ne portent que le numéro de l'auteure.
-            result = resolve_turn(scene, M.frozen(scene, (route,)), M.rm.seeded_draws(5))
+            result = resoudre(scene, M.frozen(scene, (route,)), M.rm.seeded_draws(5))
             by = [(e.target, e.amount) for e in result.events if e.kind == "perte_vc_embuscade"]
             # À numéro égal, la part de la flotte est publiée avant celle du monde ; sinon dans l'ordre des numéros.
             self.assertEqual(by, [(site, 40), (site, 30)] if ident == site else sorted([(ident, 40), (site, 30)]))
@@ -323,7 +309,7 @@ class SceneTests(unittest.TestCase):
             bomber = self.fleet(self.player("antiquaire"))
             bomber = replace(bomber, owner=emperor)
             fleets = tuple(bomber if f.id == bomber.id else f for f in self.state.fleets)
-            base = replace(self.state, fleets=fleets)
+            base = avec(self.state, fleets=fleets)
         else:
             base = self.state
         saved = self.state
@@ -351,7 +337,7 @@ class ExplorerAtWarTests(unittest.TestCase):
         explorer = next(p for p, r in sorted(roles.items()) if r == "explorateur")
         f = next(f for f in state.fleets if f.owner == explorer)
         # Posture : « mettre en guerre » appliqué.
-        result = resolve_turn(state, M.frozen(state, (Order("g1", explorer, Action.SET_WAR, f.id),)),
+        result = resoudre(state, M.frozen(state, (Order("g1", explorer, Action.SET_WAR, f.id),)),
                               M.rm.seeded_draws(3))
         self.assertTrue(next(o for o in result.outcomes if o.id == "g1").applied)
         self.assertFalse(next(x for x in result.final.fleets if x.id == f.id).peaceful)
@@ -361,13 +347,13 @@ class ExplorerAtWarTests(unittest.TestCase):
         neutral = replace(neutral, vp=0, vi=0)
         fleets = tuple(replace(x, world=neutral.id, peaceful=False, vc=20) if x.id == f.id else x
                        for x in state.fleets)
-        scene = replace(state, fleets=fleets, worlds=tuple(neutral if w.id == neutral.id else w for w in state.worlds))
+        scene = avec(state, fleets=fleets, worlds=tuple(neutral if w.id == neutral.id else w for w in state.worlds))
         _check_snapshot(scene)
-        taken = resolve_turn(scene, M.frozen(scene, ()), M.rm.seeded_draws(3))
+        taken = resoudre(scene, M.frozen(scene, ()), M.rm.seeded_draws(3))
         self.assertEqual(next(w for w in taken.final.worlds if w.id == neutral.id).owner, explorer)
         self.assertIn("capture_ordinaire", {e.kind for e in taken.events if e.subject == neutral.id})
         # Combat : −1 par population détruite, publié avec ses motifs d'Explorateur.
-        fire = resolve_turn(scene, M.frozen(scene, (Order("t1", explorer, Action.FIRE_POPULATIONS, f.id),)),
+        fire = resoudre(scene, M.frozen(scene, (Order("t1", explorer, Action.FIRE_POPULATIONS, f.id),)),
                             M.rm.seeded_draws(3))
         motives = dict(next(s for s in fire.scores if s.player == explorer).motives)
         self.assertIn("observations", motives)

@@ -9,18 +9,18 @@ import unittest
 
 from nebula import coloniser as engine
 from nebula.coloniser import (
-    ALLIANCES_PROFILE, ALLIANCE_DECLARATIONS, Action, Event, Fleet, InvalidTurn, MP_LOAD_REPORT_PROFILE, Order,
-    action_supported, alliances_supported, declaration_conflicts, mp_load_report_supported,
+    COMPLETE_PROFILE, Action, Event, Fleet, InvalidTurn, Order, declaration_conflicts,
 )
 from nebula.knowledge import project_report
 from test_ali_intelligence_turn import STATE as ALI_STATE, resolve, seeds
 from test_radar_projection import change
 from test_research_turn import record
+from parties import avec
 
 
 KNOWN = {"A": ("B", "C"), "B": ("A", "C"), "C": ("A", "B")}
 # P (A) – N (B) – H (C). Toutes les flottes en paix au départ.
-STATE = replace(ALI_STATE, game="alliances-r02", profile=ALLIANCES_PROFILE, treasures=(), alliance_grants=())
+STATE = replace(ALI_STATE, game="alliances-r02", profile=COMPLETE_PROFILE, treasures=(), alliance_grants=())
 ALLY_AB = Order("allie-A-B", "A", Action.DECLARE_ALLY, "A", "B")
 ENEMY_AB = Order("ennemi-A-B", "A", Action.DECLARE_ENEMY, "A", "B")
 
@@ -30,17 +30,10 @@ def run(state, *orders):
 
 
 def fleets(state, *fleets):
-    return replace(state, fleets=fleets)
+    return avec(state, fleets=fleets)
 
 
 class DeclarationTests(unittest.TestCase):
-    def test_profile_chain_and_matrix(self):
-        self.assertTrue(alliances_supported(ALLIANCES_PROFILE))
-        self.assertTrue(mp_load_report_supported(ALLIANCES_PROFILE))
-        self.assertFalse(alliances_supported(MP_LOAD_REPORT_PROFILE))
-        for action in ALLIANCE_DECLARATIONS:
-            self.assertTrue(action_supported(ALLIANCES_PROFILE, action))
-            self.assertFalse(action_supported(MP_LOAD_REPORT_PROFILE, action))
 
     def test_declaration_is_directional_immediate_and_persistent_until_e(self):
         result = run(STATE, ALLY_AB)
@@ -71,16 +64,6 @@ class DeclarationTests(unittest.TestCase):
         with self.assertRaisesRegex(InvalidTurn, "declarations_contradictoires"):
             run(STATE, ALLY_AB, ENEMY_AB)
 
-    def test_snapshot_register_is_required_in_profile_and_absent_elsewhere(self):
-        with self.assertRaisesRegex(InvalidTurn, "declarations_allies_invalides"):
-            run(replace(STATE, alliance_grants=None))
-        with self.assertRaisesRegex(InvalidTurn, "declarations_allies_invalides"):
-            run(replace(STATE, alliance_grants=(("A", "A"),)))
-        with self.assertRaisesRegex(InvalidTurn, "declarations_allies_invalides"):
-            run(replace(STATE, profile=MP_LOAD_REPORT_PROFILE, alliance_grants=()))
-        old = replace(STATE, profile=MP_LOAD_REPORT_PROFILE, alliance_grants=None)
-        self.assertIsNone(run(old).alliance_grants)
-
     def test_only_the_author_sees_his_declaration(self):
         result = run(STATE, ALLY_AB)
         for source in seeds(STATE, KNOWN):
@@ -108,7 +91,7 @@ class EffectTests(unittest.TestCase):
 
     def test_piracy_spares_the_pirates_allies_but_they_count_against_him(self):
         players = tuple(replace(p, role="pirate") if p.id == "A" else p for p in STATE.players)
-        state = fleets(replace(STATE, players=players), Fleet("FA", "A", "N", 30, 0, 0, peaceful=False),
+        state = fleets(avec(STATE, players=players), Fleet("FA", "A", "N", 30, 0, 0, peaceful=False),
                        Fleet("FB", "B", "N", 2, 0, 0, peaceful=False), Fleet("FC", "C", "N", 2, 0, 0, peaceful=False))
         state = change(state, "N", vi=0, vp=0)
         plain = run(state)
@@ -153,19 +136,6 @@ class EffectTests(unittest.TestCase):
         self.assertEqual(record(idle.final.fleets, "FC").vc, 6)
         allied = run(replace(state, alliance_grants=(("A", "B"),)), aggression, guard)
         self.assertLess(record(allied.final.fleets, "FC").vc, 6)
-
-
-class FuzzTests(unittest.TestCase):
-    """NBL-D70 (NBL-D177) : aucun lot accepté n'ajoute de levée propre au lot « Alliances », ni à son tour ni pendant
-    trois tours sans ordre. Échantillon de la suite ; mesures plus larges dans `docs/archives/alliances.md`."""
-
-    def test_no_accepted_lot_raises_because_of_alliances(self):
-        from alliances_fuzz import run as fuzz
-        for pirates in (False, True):
-            stats, _inherited, own = fuzz(40, pirates=pirates)
-            self.assertEqual(own, {}, pirates)
-            for key in ("lots_acceptes", "declarations", "effets_possibles"):
-                self.assertGreater(stats[key], 0, (key, stats))
 
 
 if __name__ == "__main__":

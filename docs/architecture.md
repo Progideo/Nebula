@@ -41,8 +41,8 @@ Dans les écrans, `_…_web.py` lit la demande et choisit la réponse ; `_…_ht
 - `Order` : un ordre structuré, avec une action nommée. Le catalogue `CATALOGUE` de `coloniser.py` donne sa phase et son code historique.
 - `Resolution` : le résultat réel, avec l’état après chaque phase, les événements, les tirages et les points.
 - `Knowledge` et `PublishedReport` : ce qu’un joueur sait.
-- `Profile` : la variante de règles. Le site lance `complet/1` (partie standard) et `cruel/1`. Les autres variantes viennent des étapes de
-  construction du moteur et ne servent qu’à d’anciens tests.
+- `Profile` : la variante de règles. Il n’en reste que deux, celles que le site lance : `complet/1` (partie standard) et `cruel/1`
+  (NBL-D503). Dans les décisions anciennes, les autres noms de profils désignent des étapes de construction retirées du code.
 
 ## Quatre règles à ne pas casser
 

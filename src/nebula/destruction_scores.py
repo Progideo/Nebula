@@ -97,26 +97,6 @@ def trace_kind(entry: Destruction) -> str:
     return ":".join((TRACE, entry.means, entry.nature) + ((JIHAD_SUFFIX,) if entry.holy else ()))
 
 
-def parse_trace(kind: str) -> Optional[tuple]:
-    """(moyen, nature, en Jihad) d'une trace `bareme:…`, ou `None` pour un autre évènement ; `ValueError` si la
-    trace est mal formée."""
-    if not isinstance(kind, str) or not kind.startswith(TRACE + ":"):
-        return None
-    parts = kind.split(":")
-    if len(parts) not in (3, 4) or parts[1] not in MEANS or parts[2] not in NATURES or (
-            len(parts) == 4 and parts[3] != JIHAD_SUFFIX):
-        raise ValueError("trace_de_bareme_invalide")
-    return parts[1], parts[2], len(parts) == 4
-
-
-def tally(entries: Iterable[Destruction]) -> Counter:
-    """Comptes par (auteur, moyen, nature, en Jihad) : le détail par auteur et par moyen du barème."""
-    out = Counter()
-    for e in entries:
-        out[(e.author, e.means, e.nature, e.holy)] += e.count
-    return out
-
-
 def destruction_motives(entries: Iterable[Destruction], drops: Iterable[Drop], roles: Mapping[str, str],
                         aims: Mapping[str, str]) -> dict:
     """Motifs du barème par joueur, `{joueur: {motif: points}}`, dans l'ordre de `MOTIVES` ; seuls figurent les motifs

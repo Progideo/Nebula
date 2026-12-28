@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
 
-from nebula.coloniser import Action, Order
+from nebula.coloniser import Action, Order, RouteOrder
 from nebula.drafts import DraftRevisionConflict, DraftStorageError, DraftUnavailable
 from nebula.durable_drafts import DurableDraftStore
 from test_coloniser_n import VIEW_A, VIEW_B
@@ -50,6 +50,11 @@ class DurableDraftTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             encoded = db.execute("SELECT orders FROM nebula_drafts").fetchone()[0]
         self.assertEqual(json.loads(encoded), [["o002", Action.MOVE.value, "FA", "N", None]])
+
+    def test_a_route_is_read_back_with_its_path(self):
+        route = RouteOrder("o", "A", Action.ROUTE, "FA", path=("N", "X"))
+        change(self.store, self.store.read(ACCOUNT_A, VIEW_A), "ajouter", order=route)
+        self.assertEqual(DurableDraftStore.reopen(self.path).read(ACCOUNT_A, VIEW_A).orders, (replace(route, id="o001"),))
 
     def test_keys_isolate_account_game_and_report_and_never_transfer_tokens(self):
         view_a = self.store.read(ACCOUNT_A, VIEW_A)

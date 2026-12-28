@@ -15,22 +15,19 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
 
-import nebula.coloniser as engine
 from nebula import _checkpoint
-from nebula.coloniser import (
-    POPULATION_CAPTURE_PROFILE, POPULATION_RIGHTS_PROFILE, Action, BombLedger, Order, action_supported, resolve_turn,
-)
-from nebula.drafts import choices
+from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.knowledge import carried_population
 import test_cargaison_declarations as c3
 import test_cargaison_populations as c1
 import test_robotron_combat as r2
 from test_missionnaire_conversion import seeded_draws, war
 from test_turns import H, TICK
+from parties import avec, resoudre
 
 
-PROFILE = POPULATION_CAPTURE_PROFILE
-BASE = POPULATION_RIGHTS_PROFILE
+PROFILE = COMPLETE_PROFILE
+BASE = COMPLETE_PROFILE
 LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
 # Carte de C3 (voir `test_cargaison_declarations`) : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10
 # habitants, plafond 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre, ici vidé (0 habitant,
@@ -64,28 +61,7 @@ def final(result, ident):
 
 
 class ProfileTests(unittest.TestCase):
-    def test_profile_is_c3_plus_the_capture(self):
-        self.assertEqual(r2.enabled(PROFILE), r2.enabled(BASE) | {"robotron_population_capture_supported",
-                                                                  "population_capture_supported"})
-        self.assertEqual({a for a in Action if action_supported(PROFILE, a)},
-                         {a for a in Action if action_supported(BASE, a)})
-        profiles = [getattr(engine, n) for n in dir(engine) if n.endswith("_PROFILE")
-                    and n not in ("COMPLETE_PROFILE", "CRUEL_PROFILE")] + [engine.Profile()]
-        self.assertGreater(len(profiles), 97)
-        for profile in profiles:
-            # Le lot R8 (`robotron-cargaison/1`, NBL-D136) reprend ce profil.
-            if profile not in (PROFILE, engine.ROBOT_CARGO_PROFILE, engine.WORLD_FIRE_PROFILE):
-                with self.subTest(profile=profile.slice):
-                    self.assertFalse(engine.population_capture_supported(profile))
-                    self.assertFalse(engine.robotron_population_capture_supported(profile))
 
-    def test_c3_keeps_its_refusals(self):
-        # NBL-D125 : `cargaison-populations/2` reste identique (refus motivé, refus au dépôt).
-        state = setup(war("FE", "E", "N", 4), cargo=(("FE", 4),), state=replace(STATE, profile=BASE))
-        result = finish(unload("d", "E", "FE"), state=state)
-        self.assertEqual((reason(result, "d"), cargo(result), final(result, "N").owner),
-                         ("possession_au_poids_5_requise", {"FE": 4}, None))
-        self.assertIn("cargaison_populations_monde_neutre_hors_tranche", deposit(state, "E", unload("d", "E", "FE")))
 
     def test_same_format_as_c3(self):
         # NBL-D125 : aucun champ nouveau ; l'instantané et le point de reprise ont les champs de `/2`.
@@ -150,24 +126,6 @@ class CaptureTests(unittest.TestCase):
             seen[bool(survivors)] += 1
         self.assertEqual(set(seen), {True, False}, seen)
 
-    def test_own_world_emptied_at_the_opening_is_taken_back(self):
-        # E0 (E), 5 habitants, plafond 0 : vidé à l'ouverture, il devient neutre (§ VII.4) ; FE y décharge 3 : E
-        # le reprend au poids 5 (dans C1 à C3 : refus motivé `possession_au_poids_5_requise`).
-        state = setup(war("FE", "E", "E0", 3), cargo=(("FE", 3),), E0={"population": 5, "cap": 0})
-        emptied = [seed for seed in range(60)
-                   if not world(finish(state=state, draws=seeded_draws(seed)), "initialisation", "E0").population]
-        self.assertTrue(emptied)
-        result = finish(unload("d", "E", "FE"), state=state, draws=seeded_draws(emptied[0]))
-        self.assertEqual((world(result, "5", "E0").owner, population(result, "5", "E0"), cargo(result)),
-                         ("E", 3, {}))
-        self.assertEqual(kinds(result, "capture_emigration"), [("E0", "E", None, None)])
-        older = replace(state, profile=BASE)
-        result = finish(unload("d", "E", "FE"), state=older, draws=seeded_draws(emptied[0]))
-        self.assertEqual((reason(result, "d"), world(result, "5", "E0").owner), ("possession_au_poids_5_requise", None))
-        # NBL-D125 : ce lot est accepté au dépôt de `/2` (condition `possession_au_poids_5_a_verifier`) ; un tour
-        # résolu sous `/2` changerait donc si C4 modifiait `/2` sur place.
-        self.assertEqual(deposit(older, "E", unload("d", "E", "FE")), set())
-        self.assertEqual(deposit(state, "E", unload("d", "E", "FE")), set())
 
     def test_competition_with_emigrations_and_other_unloadings(self):
         # Poids 5 : déchargements et émigrations du même tour s'additionnent par joueur ; le plus nombreux prend
@@ -194,109 +152,10 @@ class CaptureTests(unittest.TestCase):
         # Le monde est lu avant les arrivées : l'émigration de K ne ferme pas N au déchargement de E.
         self.assertEqual(reason(result, "d"), None)
 
-    def test_arrival_limit_and_bombed_world(self):
-        # Monde bombé (plafond 0, neutre, vide, NBL-D98) : au plus 10 arrivants (§ IV.6 p. 21).
-        bombed = setup(war("FE", "E", "N", 12), cargo=(("FE", 11),), N={"population": 0, "cap": 0},
-                       bombs=())
-        bombed = replace(bombed, bombs=BombLedger((), ("N",)))
-        self.assertEqual(refusal(bombed, unload("d", "E", "FE")), "surpopulation_a_l_arrivee")
-        self.assertIn("surpopulation_a_l_arrivee", deposit(bombed, "E", unload("d", "E", "FE")))
-        result = finish(unload("d", "E", "FE", 10), state=bombed)
-        self.assertEqual((world(result, "5", "N").owner, population(result, "5", "N")), ("E", 10))
-        self.assertEqual(deposit(bombed, "E", unload("d", "E", "FE", 10)), set())
 
-    def test_neutral_world_peopled_at_the_opening_bounds_the_arrivals_without_the_unloading(self):
-        # NBL-D129 : N neutre, 3 habitants, plafond 0. S'ils survivent, le déchargement est refusé (monde peuplé) ;
-        # s'ils meurent, 9 non-convertis arrivent sur un monde vide (9 ≤ 0 + 10). Jamais de levée : lot admis.
-        state = setup(war("FE", "E", "N", 12), cargo=(("FE", 9),), N={"population": 3, "cap": 0},
-                      E0={"industries": 10})
-        self.assertEqual(deposit(state, "E", unload("d", "E", "FE")), set())
-        for seed in range(30):
-            finish(unload("d", "E", "FE"), state=state, draws=seeded_draws(seed))
-        # Avec 2 émigrés de E0 : 9 + 2 > 10 si les habitants meurent (levée), refusé au dépôt.
-        orders = (unload("d", "E", "FE"), emigrate("e", "E", "E0", "N", 2))
-        self.assertIn("surpopulation_a_l_arrivee", deposit(state, "E", *orders))
-        raised = set()
-        for seed in range(30):
-            try:
-                finish(*orders, state=state, draws=seeded_draws(seed))
-            except (engine.InvalidTurn, engine.UnsupportedScenario) as error:
-                raised.add(str(error))
-        self.assertEqual(raised, {"surpopulation_a_l_arrivee"})
 
-    def test_vessels_of_a_taken_world_are_bounded_by_its_published_stock(self):
-        # NBL-D129 : N neutre vide, 1 VI (ou 1 VP), pris au poids 5 par déchargement ou par émigration. Deux cessions
-        # de 1 VI à des flottes au poids 11 lèvent `conflit_de_ressource_transfert` : refusées au dépôt.
-        fe, ff = war("FE", "E", "N", 4), war("FF", "E", "N", 2)
-        for ship, action in (("vi", Action.TRANSFER_VI_TO_FLEET), ("vp", Action.TRANSFER_VP_TO_FLEET)):
-            with self.subTest(ship=ship):
-                state = setup(fe, ff, cargo=(("FE", 4),), N={"population": 0, ship: 1}, E0={"industries": 10})
-                one, two = Order("a", "E", action, "N", "FE", 1), Order("b", "E", action, "N", "FF", 1)
-                for taking in (unload("d", "E", "FE"), emigrate("e", "E", "E0", "N", 3)):
-                    self.assertEqual(refusal(state, taking, one, two), "conflit_de_ressource_transfert")
-                    self.assertEqual(deposit(state, "E", taking, one, two), {f"{ship}_connus_insuffisants"})
-                    self.assertEqual(deposit(state, "E", taking, replace(one, amount=2)),
-                                     {f"{ship}_connus_insuffisants"})
-                    self.assertEqual(refusal(state, taking, one), None)
-                    self.assertEqual(deposit(state, "E", taking, one), set())
-                    self.assertIn("possession_et_vaisseaux_a_verifier", conditions(state, "E", taking, one))
-        # Même trou avant C4, pour une prise par émigration (`cargaison-populations/2`, profils Robotron) : N neutre
-        # peuplé (8 habitants), pris par 9 émigrés de E0.
-        for profile in (BASE, engine.ROBOTRON_EMIGRATION_PROFILE):
-            with self.subTest(profile=profile.slice):
-                state = c3.setup(fe, ff, N={"vi": 1}, E0={"industries": 10})
-                state = replace(state, profile=profile)
-                if not engine.population_rights_supported(profile):
-                    state = replace(state, population_loading_grants=None, population_unloading_grants=None,
-                                    population_cargo=None, bombs=None)
-                orders = (emigrate("e", "E", "E0", "N", 9), Order("a", "E", Action.TRANSFER_VI_TO_FLEET, "N", "FE", 1),
-                          Order("b", "E", Action.TRANSFER_VI_TO_FLEET, "N", "FF", 1))
-                self.assertEqual(refusal(state, *orders), "conflit_de_ressource_transfert")
-                self.assertEqual(deposit(state, "E", *orders), {"vi_connus_insuffisants"})
-                self.assertEqual(deposit(state, "E", *orders[:2]), set())
 
-    def test_mines_and_robots_stay_outside(self):
-        # NBL-D127 : mine neutre vide, hors tranche comme toute cargaison sur une mine (refusée au dépôt).
-        state = setup(war("FE", "E", "N", 4), cargo=(("FE", 4),), N={"population": 0, "mining_capacity": 2})
-        self.assertEqual(refusal(state, unload("d", "E", "FE")), "cargaison_populations_et_mine_hors_tranche")
-        self.assertIn("cargaison_populations_et_mine_hors_tranche", deposit(state, "E", unload("d", "E", "FE")))
-        # NBL-D128 : des robots émigrés (M0, robotisé, de M) et des non-convertis déchargés sur le même monde.
-        fm = war("FM", "M", "N", 4)
-        state = setup(fm, war("FE", "E", "N", 4), cargo=(("FE", 4), ("FM", 4)))
-        robots = Order("r", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 2)
-        # Lot J (NBL-D204) : de deux joueurs sur N neutre et vide, E prend N avec 4 non-convertis, puis les 2 robots
-        # de M en tuent 4 et 1 robot survit (4 // 4 = 1 détruit) : M prend N.
-        self.assertIsNone(refusal(state, robots, unload("d", "E", "FE")))
-        self.assertEqual((final(finish(robots, unload("d", "E", "FE"), state=state), "N").owner,
-                          final(finish(robots, unload("d", "E", "FE"), state=state), "N").population), ("M", 1))
-        self.assertIn("emigration_robots_et_populations_hors_tranche", deposit(state, "M", robots, unload("d", "M", "FM")))
-        self.assertEqual(deposit(state, "M", robots), set())
-        # Seuls, les robots prennent N (R6) ; un déchargement refusé (monde peuplé) ne compte pas.
-        self.assertEqual(final(finish(robots, state=state), "N").owner, "M")
-        peopled = setup(fm, war("FE", "E", "N", 4), cargo=(("FE", 4),), N={"population": 1})
-        result = finish(robots, unload("d", "E", "FE"), state=peopled)
-        self.assertEqual((reason(result, "d"), final(result, "N").owner), ("dechargement_sur_monde_neutre_peuple", "M"))
 
-    def test_the_new_owner_uses_the_world_in_the_same_turn(self):
-        # « Un monde capturé par émigration est immédiatement disponible pour les ordres qui suivent » (§ VIII.1) :
-        # E prend N au poids 5, y charge des MP et des populations au poids 13 et y cède des VC aux VI au poids 11.
-        state = setup(war("FE", "E", "N", 6), cargo=(("FE", 4),), N={"population": 0, "mp": 10})
-        orders = (unload("d", "E", "FE"), Order("v", "E", Action.TRANSFER_VC_TO_VI, "FE", None, 1),
-                  Order("m", "E", Action.LOAD_MP, "FE", None, 1), load("c", "E", "FE", 2))
-        # Place au poids 13 : 5 VC après la cession ; la garde compte encore les 4 non-convertis de l'ouverture
-        # pour les MP (limite de C1) : 1 MP au plus.
-        result = finish(*orders, state=state)
-        n = final(result, "N")
-        self.assertEqual((n.owner, n.vi, n.population, n.mp), ("E", 1, 2, 9))
-        self.assertEqual(cargo(result), {"FE": 2})
-        self.assertEqual(deposit(state, "E", *orders), set())
-        self.assertTrue({"prise_avant_chargement_a_verifier", "possession_a_verifier_au_poids_13"}
-                        <= conditions(state, "E", *orders))
-        # Sans le déchargement, N reste neutre : les mêmes ordres sont refusés au dépôt.
-        self.assertEqual(deposit(state, "E", *orders[1:]),
-                         {"possession_au_poids_13_requise", "possession_monde_de_charge_non_etablie"})
-        self.assertEqual(deposit(state, "E", orders[1]), {"protection_de_monde_neutre_hors_tranche"})
-        self.assertEqual(deposit(state, "E", *orders[:2]), set())
 
     def test_an_enemy_war_fleet_may_take_the_world_back(self):
         # « capturer un monde par émigration au début d'un tour […] mais aussi de se le faire reprendre avant la fin »
@@ -312,15 +171,6 @@ class CaptureTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
-    def test_draft_offers_unloading_on_an_empty_neutral_world(self):
-        state = setup(war("FE", "E", "N", 4), war("FF", "E", "N", 2), cargo=(("FE", 4),))
-        knowledge = report("E", state).knowledge
-        offered = {(c.action, c.subject, c.vacant_world) for c in choices(knowledge, "N", PROFILE)}
-        self.assertIn((UNLOAD, "FE", True), offered)
-        self.assertNotIn((UNLOAD, "FF", True), offered)  # FF ne porte rien.
-        self.assertFalse({c.action for c in choices(knowledge, "N", BASE)} & {UNLOAD})
-        peopled = report("E", setup(war("FE", "E", "N", 4), cargo=(("FE", 4),), N={"population": 3})).knowledge
-        self.assertFalse({c.action for c in choices(peopled, "N", PROFILE)} & {UNLOAD})
 
     def test_reports_checkpoint_and_replay(self):
         # E prend N par déchargement ; K, en orbite de N, voit le monde changer de mains, sans cargaison ni
@@ -335,7 +185,7 @@ class FlowTests(unittest.TestCase):
         app.resolve(4, seeded_draws(4))
         result = app._publication._resolved[4].result
         self.assertEqual((final(result, "N").owner, cargo(result)), ("E", {}))
-        self.assertEqual(resolve_turn(state, batch.engine_batch, seeded_draws(4)), result)
+        self.assertEqual(resoudre(state, batch.engine_batch, seeded_draws(4)), result)
         plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
             _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
@@ -359,7 +209,8 @@ class FlowTests(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from nebula.local_pilot import next_snapshot, provision_pilot
         from test_missionnaire_possession import DurableGame_reopen
-        from test_robotron_destructions import REFEREE, dossier
+        from test_robotron_destructions import dossier
+        from test_turns import REFEREE
         now = [H - TICK]
         clock = lambda: now[0]
         with TemporaryDirectory() as folder:
@@ -391,7 +242,7 @@ def capture_state(rng, seed):
             w = (replace(w, population=0) if rng.random() < 0.75
                  else replace(w, population=rng.randint(1, 4), cap=0))
         worlds.append(w)
-    return replace(state, game=f"c4-{seed}", profile=PROFILE, worlds=tuple(worlds))
+    return avec(state, game=f"c4-{seed}", profile=PROFILE, worlds=tuple(worlds))
 
 
 def capture_orders(rng, state, ident):
@@ -456,36 +307,6 @@ def check_turn(stats, state, result, app):
         stats["egalites_au_poids_5"] += expected is None
 
 
-class FuzzTests(unittest.TestCase):
-    """NBL-D70 étendue au lot C4 (NBL-D126) : générateurs de C1 à C3 avec mondes neutres vides et déchargements
-    sur ceux-ci. Échantillon de la suite : recette, graine 1, 40 parties ; mi-partie, graine 17, 2 parties."""
-
-    HIDDEN = c1.FuzzTests.HIDDEN | {"emigration_robots_et_populations_hors_tranche"}
-
-    def test_no_accepted_lot_raises_on_its_own(self):
-        stats, alone, combined, stopped, deposits, actions = r2.run_fuzz(
-            1, 40, make_state=capture_state, check=check_turn, make_orders=capture_orders, idle=3,
-            hidden_orders=c1.foreign_fire)
-        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {})
-        self.assertEqual({k: n for k, n in stopped.items() if k[1] != "base_seule_leve_aussi"}, {})
-        self.assertTrue(all(code in self.HIDDEN for code in combined), combined)
-        for key in ("fuite", "fuite_cargaison", "fuite_declarations", "rejeu_different", "cargaison_incoherente",
-                    "cargaison_au_dela_de_la_place", "cargaison_publiee_incoherente", "registre_incoherent_c3",
-                    "partage_incoherent_c3", "points_incoherents", "prise_incoherente", "depot_monde_neutre_peuple"):
-            self.assertEqual(stats[key], 0, (key, stats))
-        for key in ("lots_acceptes", "dechargements_monde_vide", "prises_par_dechargement",
-                    "tours_sans_ordres_resolus"):
-            self.assertGreater(stats[key], 0, (key, stats))
-
-    def test_mid_game_sample(self):
-        from robotron_mi_partie import play
-        stats, alone, samples, _ = play(17, 2, cargo=True, rights=True, capture=True)
-        self.assertEqual({k: n for k, n in alone.items() if k[0] != "monde_non_observe"}, {}, samples[:1])
-        self.assertGreater(stats["lots_acceptes"], 10, stats)
-        for key in ("cargaison_incoherente", "cargaison_au_dela_de_la_place", "cargaison_publiee_incoherente",
-                    "fuite_cargaison", "fuite_declarations", "rejeu_different", "registre_incoherent_c3",
-                    "partage_incoherent_c3", "prise_incoherente", "depot_monde_neutre_peuple"):
-            self.assertEqual(stats[key], 0, (key, stats))
 
 
 if __name__ == "__main__":

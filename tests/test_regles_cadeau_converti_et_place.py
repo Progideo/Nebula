@@ -8,10 +8,11 @@ from nebula.coloniser import (
     COMPLETE_PROFILE, Action, ConvertCargo, Converts, Fleet, InvalidTurn, Order, PopulationCargo, RobotCargo,
     check_converts,
 )
-from nebula.knowledge import ConvertedWorldDetails, Knowledge, OwnPosturedFleet, WorldIntel, preview, validate
+from nebula.knowledge import Knowledge, OwnPosturedFleet, WorldIntel, validate
 from nebula.publication import following_snapshot
 
 import test_regles_neutre_mines_robots as L1
+from parties import avec
 
 A = Action
 
@@ -129,7 +130,7 @@ class ConvertedGiftTests(L1.RulesCase):
     def test_le_nouveau_proprietaire_le_garde_s_il_le_deconvertit(self):
         _, _, after = self.gift(self.offered())
         ship = Fleet(self.guard, self.empire, self.temple, 12, 0, 12, True)
-        after = replace(after, fleets=tuple(ship if f.id == self.guard else f for f in after.fleets))
+        after = avec(after, fleets=tuple(ship if f.id == self.guard else f for f in after.fleets))
         worlds, _, result = self.play(after, Order("p", self.empire, A.UNLOAD_PC, self.guard))
         self.assertGreater(self.lost(result, "deconversion"), 0)
         self.assertEqual(worlds[self.temple].owner, self.empire)
@@ -152,13 +153,6 @@ class ConvertedGiftTests(L1.RulesCase):
             check_converts(result.converts, players, {self.temple: replace(given, owner=None)},
                            released=frozenset((self.temple,)))
 
-    def test_l_apercu_annonce_le_retour(self):
-        order = Order("g", self.faith, A.GIFT_WORLD, "A", self.empire)
-        for converts, faith, warned in ((10, self.faith, True), (9, self.faith, False), (10, self.pirate, False)):
-            details = ConvertedWorldDetails(self.faith, 10, 30, 0, 0, 0, 0, 0, converts, faith)
-            view = Knowledge("G", self.faith, 4, 1, (WorldIntel("A", 4, (), None, details),), (), (self.empire,))
-            shown = preview(view, COMPLETE_PROFILE, (order,))
-            self.assertEqual("monde_converti_offert_repris_par_sa_foi" in str(shown), warned, shown)
 
 
 if __name__ == "__main__":

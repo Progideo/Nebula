@@ -142,16 +142,6 @@ class NoticeLedger:
             return updated.rowcount == 1
 
 
-def seed_publication_notices(game: DurableGame, ledger: NoticeLedger, turn: int) -> int:
-    """Seul un rapport commité déclenche la préparation de ses avis."""
-    app, _, _ = game._state()
-    entry = app._turn(turn)
-    if not app._publication._progress(turn)[1]:
-        return 0
-    return ledger.enqueue(tuple(NoticeKey(entry.initial.game, turn, player, "rapport_publie")
-                                for player in app._players))
-
-
 def reconcile_publication_notices(game: DurableGame, ledger: NoticeLedger) -> int:
     """Prépare les avis manquants à partir d'une lecture cohérente du service."""
     app, _, _ = game._state()

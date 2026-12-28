@@ -91,10 +91,9 @@ def standing_faiths(potential: Mapping[str, int]) -> dict[str, int]:
 
 
 def resolve_faith(potential: Mapping[str, int], population: int, key: DrawKey,
-                  draw: DrawSource, *, original: bool = False) -> FaithResult:
+                  draw: DrawSource) -> FaithResult:
     _count(population)
-    if original:
-        potential = standing_faiths(potential)
+    potential = standing_faiths(potential)
     probabilities = tuple((name, p) for name, p in faith_probabilities(potential) if p)
     if not population or not probabilities:
         return FaithResult(None, 0, ())

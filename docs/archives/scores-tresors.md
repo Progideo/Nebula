@@ -114,7 +114,7 @@ identifiant d'objet, inventaire, compte privé ou détail de score adverse.
 La recette provoque une panne d'écriture de publication, rouvre SQLite,
 publie sans recalcul ni doublon, puis rejoue le résultat hors base.
 Voir [les oracles de barème](../../tests/test_treasure_collection_motives.py)
-et [la recette de bout en bout](../../tests/test_terminal_treasures_pilot.py).
+et la recette de bout en bout.
 
 Le profil `tresors-statiques/1` reste non terminal et refuse toujours
 les inventaires qui déclencheraient un musée ou une famille. Le profil
@@ -211,7 +211,7 @@ et les objets restent immobiles dans ce profil. Le don d’une flotte
 porteuse, l’émigration et la neutralisation d’un monde porteur restent
 hors tranche. Le profil `tresors-capture-monde/1` conserve son refus
 d’un don qui changerait le détenteur d’un monde porteur après capture.
-Voir [la recette durable](../../tests/test_world_gift_treasures_pilot.py)
+Voir la recette durable
 et [les gardes du poids 17](../../tests/test_treasure_world_gift_guards.py).
 Aucun nouveau formulaire, déploiement ni ouverture de partie réelle.
 
@@ -252,7 +252,7 @@ Le chargement au poids 12, les transferts de trésors entre flottes,
 le transport en mouvement, les formulaires, la partie réelle et le
 déploiement ne sont pas dans cette tranche.
 
-Voir [la recette du dépôt, du score et de la reprise](../../tests/test_treasure_unload_pilot.py).
+Voir la recette du dépôt, du score et de la reprise.
 
 
 ## T09c.10 — Transferts sans restriction de classe
@@ -284,7 +284,7 @@ barèmes et le nombre d’objets du catalogue restent inchangés.
 Les gardes sur les mouvements et le don d’une flotte porteuse restent en
 place. Les pièces ne sont pas publiées dans le rapport. Aucun formulaire
 ni lancement réel n’est ajouté. Voir [les oracles moteur](../../tests/test_treasure_transfer_turn.py)
-et [la recette durable](../../tests/test_treasure_transfer_pilot.py).
+et la recette durable.
 
 
 ## T09c.11 — Saut direct d’une flotte porteuse
@@ -442,7 +442,7 @@ poids 10 et 12 sont inchangés. Le parcours suit la
   inventaire et musée contre sa source. Elle n’ajoute aucun champ
   aux anciens rapports.
 
-Les tests [de publication et de dépôt](../../tests/test_own_treasure_publication.py)
+Les tests de publication et de dépôt
 et du parcours web couvrent
 le transfert entre classes, les deux poids sur une même pièce,
 le refus d’un identifiant caché ou absent, le musée, la publication

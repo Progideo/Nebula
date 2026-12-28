@@ -1123,46 +1123,6 @@ class BoardTests(unittest.TestCase):
             advance(self.folder, clock=self.clock)
             self.assertEqual(self.home().knowledge.turn, turn)
 
-    def test_deplacer_les_mondes(self):
-        view = self.home().knowledge
-        here = view.own_fleets[0].world
-        self.assertNotIn('class="case"', self.call("/carte")["body"])
-        page = self.call("/carte?placer=oui")["body"]
-        self.assertIn('class="case"', page)
-        page = self.call(f"/carte?placer={here}")["body"]
-        first = unescape(re.search(r'<a class="case"[^>]* href="([^"]*)"', page)[1])
-        preview = self.call(first)["body"]
-        self.assertNotIn("Carte enregistrée", preview)
-        self.assertEqual(self.call(f"/carte?placer={here}")["body"].count('class="case"'), page.count('class="case"'))
-        form = self.form(preview, monde=here, x=re.search(r"x=(-?\d+)", first)[1])
-        self.assertIn("Carte enregistrée", self.call("/carte/placer", form)["body"])
-        places = lambda body: re.findall(r'data-monde="(\d+)".*?<rect x="(\d+)" y="(\d+)"', body)
-        kept = places(self.call("/carte")["body"])
-        self.assertNotEqual(kept, places(self.call("/carte", name="Bellatrix")["body"]))
-        note = self.form(self.call(f"/carte?monde={here}")["body"], monde=here) | {"texte": "base"}
-        self.assertEqual(places(self.call("/carte/note", note)["body"]), kept)  # Une note ne déplace rien.
-        self.assertEqual(self.call(f"/carte?placer={here}&x=50&y=a")["status"], 200)
-        spot = lambda body, ident: re.search(rf'data-monde="{ident}".*?class="place"[^>]*>(-?\d+) ; (-?\d+)<', body).groups()
-        page = self.call(f"/carte?placer={here}")["body"]
-        other = next(w.id for w in view.worlds if w.id != here)
-        taken = dict(zip("xy", spot(page, other)))
-        for bad, said in ((taken, "déjà occupée"), ({"x": "100"}, "nombres entiers"), ({"x": "a"}, "nombres entiers"), ({"x": ""}, "nombres entiers"),
-                          ({"monde": "999"}, "avis"), ({"jeton": "faux"}, "avis")):
-            answer = self.call("/carte/placer", form | bad)["body"]
-            self.assertNotIn("Carte enregistrée", answer)
-            self.assertIn(said, answer)
-            if "monde" not in bad and "jeton" not in bad:
-                self.assertIn(f"Monde {here} choisi", answer)  # Le mode reste ouvert pour corriger.
-        self.assertIn("déjà occupée", self.call(f"/carte?placer={here}&x={taken['x']}&y={taken['y']}")["body"])
-        self.assertEqual(places(self.call("/carte")["body"]), kept)
-        far = self.call("/carte/placer", form | {"x": "12", "y": "-7"})["body"]  # Coordonnées entrées, hors des cases montrées.
-        self.assertIn("Carte enregistrée", far)
-        self.assertEqual(spot(far, here), ("12", "-7"))
-        self.assertEqual(spot(far, other), (taken["x"], taken["y"]))
-        self.assertNotIn('class="place"', self.call("/carte")["body"])
-        self.call("/carte/placer", self.form(preview, automatique="oui"))
-        self.assertNotEqual(places(self.call("/carte")["body"]), kept)
-        self.assertIn("base", self.call(f"/carte?monde={here}")["body"])
 
     def test_placement_automatique(self):
         here = self.home().knowledge.own_fleets[0].world
@@ -1215,6 +1175,47 @@ class BoardTests(unittest.TestCase):
         self.call("/carte")
         self.raw("/deconnexion", b"", cookie=self.cookies["Ariane"])
         self.assertEqual(self.raw("/carte", cookie=self.cookies["Ariane"])["status"], 303)
+
+    def test_deplacer_les_mondes(self):
+        view = self.home().knowledge
+        here = view.own_fleets[0].world
+        self.assertNotIn('class="case"', self.call("/carte")["body"])
+        page = self.call("/carte?placer=oui")["body"]
+        self.assertIn('class="case"', page)
+        page = self.call(f"/carte?placer={here}")["body"]
+        first = unescape(re.search(r'<a class="case"[^>]* href="([^"]*)"', page)[1])
+        preview = self.call(first)["body"]
+        self.assertNotIn("Carte enregistrée", preview)
+        self.assertEqual(self.call(f"/carte?placer={here}")["body"].count('class="case"'), page.count('class="case"'))
+        form = self.form(preview, monde=here, x=re.search(r"x=(-?\d+)", first)[1])
+        self.assertIn("Carte enregistrée", self.call("/carte/placer", form)["body"])
+        places = lambda body: re.findall(r'data-monde="(\d+)".*?<rect x="(\d+)" y="(\d+)"', body)
+        kept = places(self.call("/carte")["body"])
+        self.assertNotEqual(kept, places(self.call("/carte", name="Bellatrix")["body"]))
+        note = self.form(self.call(f"/carte?monde={here}")["body"], monde=here) | {"texte": "base"}
+        self.assertEqual(places(self.call("/carte/note", note)["body"]), kept)  # Une note ne déplace rien.
+        self.assertEqual(self.call(f"/carte?placer={here}&x=50&y=a")["status"], 200)
+        spot = lambda body, ident: re.search(rf'data-monde="{ident}".*?class="place"[^>]*>(-?\d+) ; (-?\d+)<', body).groups()
+        page = self.call(f"/carte?placer={here}")["body"]
+        other = next(w.id for w in view.worlds if w.id != here)
+        taken = dict(zip("xy", spot(page, other)))
+        for bad, said in ((taken, "déjà occupée"), ({"x": "100"}, "nombres entiers"), ({"x": "a"}, "nombres entiers"), ({"x": ""}, "nombres entiers"),
+                          ({"monde": "999"}, "avis"), ({"jeton": "faux"}, "avis")):
+            answer = self.call("/carte/placer", form | bad)["body"]
+            self.assertNotIn("Carte enregistrée", answer)
+            self.assertIn(said, answer)
+            if "monde" not in bad and "jeton" not in bad:
+                self.assertIn(f"Monde {here} choisi", answer)  # Le mode reste ouvert pour corriger.
+        self.assertIn("déjà occupée", self.call(f"/carte?placer={here}&x={taken['x']}&y={taken['y']}")["body"])
+        self.assertEqual(places(self.call("/carte")["body"]), kept)
+        far = self.call("/carte/placer", form | {"x": "12", "y": "-7"})["body"]  # Coordonnées entrées, hors des cases montrées.
+        self.assertIn("Carte enregistrée", far)
+        self.assertEqual(spot(far, here), ("12", "-7"))
+        self.assertEqual(spot(far, other), (taken["x"], taken["y"]))
+        self.assertNotIn('class="place"', self.call("/carte")["body"])
+        self.call("/carte/placer", self.form(preview, automatique="oui"))
+        self.assertNotEqual(places(self.call("/carte")["body"]), kept)
+        self.assertIn("base", self.call(f"/carte?monde={here}")["body"])
 
 
 class DurableAmountTests(unittest.TestCase):

@@ -280,7 +280,7 @@ def with_access(app, store: AccessStore, base_url: str, *, secure: bool = True, 
             return reply("", "303 See Other", f"{prefix}/", setting(start_response, session, int(SESSION_LIFETIME.total_seconds())))
 
         def fields_of(*names):
-            fields = _body(environ, max_fields=len(names), allow_blank=True)
+            fields = _body(environ, max_fields=len(names))
             if fields.keys() != set(names):
                 raise PlayerAccessDenied()
             return fields

@@ -8,9 +8,8 @@ from nebula import courier
 from nebula.access import MAIL_LIFETIME, RETRY_DELAY, Mail
 from nebula.courier import MailRefused, MailServerDown, MailUndeliverable, SmtpSettings, compose, deliver_mail, queue_notices, smtp_sender
 from nebula.durable import DurableGame
-from nebula.notices import NoticeKey, NoticeLedger, NoticeState
-from nebula.publication import PublishedReport
-from nebula.runner import run_open_cycle
+from nebula.notices import NoticeKey, NoticeLedger, NoticeState, reconcile_order_reminders, reconcile_publication_notices
+from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 import unittest
 
@@ -18,9 +17,17 @@ from test_access import URL, AccessCase
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_publication import MEMBERS, STATE, VIEW_C
 from test_turns import A_ORDERS, H, TURN
+from parties import rapport
 
 MAIL = Mail(1, "alix@exemple.test", "Nebula : é", "Bonjour,\n\nà bientôt\n")
 SETTINGS = SmtpSettings("smtp.exemple.test", 465, "jeu@exemple.test", "jeu", "secret-smtp")
+
+
+def advance_turn(game, ledger):
+    """Ce que fait le service à chaque passage : rappels avant l'échéance, puis clôture, résolution et avis."""
+    if run_due(game, TURN, use_system_seed=True) is Progress.WAIT_DEADLINE:
+        reconcile_order_reminders(game, ledger, TURN)
+    reconcile_publication_notices(game, ledger)
 
 
 class DeliveryTests(AccessCase):
@@ -149,7 +156,7 @@ class NoticeMailTests(AccessCase):
         # Les trois joueurs, sous leurs comptes de connexion.
         self.accounts = {p: self.store.invite(f"{p.lower()}@exemple.test") for p in MEMBERS.values()}
         members = {account: player for player, account in self.accounts.items()}
-        reports = tuple(PublishedReport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
+        reports = tuple(rapport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
         folder = self.path.parent
         self.game = DurableGame.create(folder / "jeu.sqlite3", members, reports, clock=lambda: self.now,
                                        mode=Mode.AUTOMATED, first_turn=(STATE, H))
@@ -163,7 +170,7 @@ class NoticeMailTests(AccessCase):
         return found
 
     def advance(self):
-        run_open_cycle(self.game, self.ledger)
+        advance_turn(self.game, self.ledger)
         return queue_notices(self.game, self.ledger, self.store, URL)
 
     def test_rappel_puis_rapport_une_seule_fois(self):
@@ -180,7 +187,7 @@ class NoticeMailTests(AccessCase):
         self.assertTrue(all(f"rapport du tour {TURN}" in m.subject for m in mails))
 
     def test_rappel_inutile_ou_perime(self):
-        run_open_cycle(self.game, self.ledger)
+        advance_turn(self.game, self.ledger)
         self.game.submit(self.accounts["B"], TURN, ())
         self.assertEqual(queue_notices(self.game, self.ledger, self.store, URL), 2)  # B a déposé entre-temps.
         self.now = H

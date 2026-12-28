@@ -49,8 +49,8 @@ from dataclasses import asdict, replace
 from datetime import timedelta
 
 from nebula.coloniser import (
-    POPULATION_CAPTURE_PROFILE, POPULATION_CARGO_PROFILE, ROBOT_CARGO_PROFILE, WORLD_FIRE_PROFILE, POPULATION_RIGHTS_PROFILE, ROBOT_ACTIONS, ROBOTRON_ATTACK_PROFILE, ROBOTRON_BOMB_PROFILE, ROBOTRON_EMIGRATION_PROFILE, BombLedger, ROBOTRON_COMBAT_PROFILE as PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, MiningWorld, FrozenOrders, InvalidTurn, ObservationResearchPlayer as P,
-    Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
+    COMPLETE_PROFILE, ROBOT_ACTIONS, BombLedger, Action, MiningWorld, FrozenOrders, InvalidTurn,
+    ObservationResearchPlayer as P, Order, RouteOrder, UnsupportedScenario, World,
 )
 from nebula.population import plan_capacity
 from galaxie_simple import generate_galaxy
@@ -63,6 +63,7 @@ from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSetting
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_conversion import seeded_draws
 from test_turns import H, TICK
+from parties import avec, etat, resoudre
 
 ROLES = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
 RESEARCH = (Action.RESEARCH_ATT, Action.RESEARCH_DEF, Action.RESEARCH_CAR, Action.RESEARCH_DEP,
@@ -82,7 +83,7 @@ GUARD = frozenset((
 
 def nxt(state, result):
     # Lot R5 : les mondes robotisés suivent le résultat (inchangés dans R3 et R4).
-    return replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
+    return avec(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
                    fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
                    bombs=result.bombs, population_cargo=result.population_cargo,
                    population_loading_grants=result.population_loading_grants,
@@ -92,7 +93,7 @@ def nxt(state, result):
 
 def run(state, orders, seed):
     try:
-        return resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, tuple(orders)),
+        return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, tuple(orders)),
                             seeded_draws(seed)), None
     except (InvalidTurn, UnsupportedScenario) as e:
         return None, f"{type(e).__name__}:{e}"
@@ -143,7 +144,7 @@ def robotize(rng, worlds, reports):
                 w = index[wi.id]
                 wi = replace(wi, details=robot_details(replace(wi.details, owner=w.owner, population=w.population)))
             intel.append(wi)
-        patched.append(replace(report, knowledge=replace(report.knowledge, worlds=tuple(intel))))
+        patched.append(replace(report, knowledge=avec(report.knowledge, worlds=tuple(intel))))
     return tuple(out), tuple(patched), tuple(sorted(chosen))
 
 
@@ -186,14 +187,14 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
     for (ident, role), p in zip(ROLES, start.players):
         assert p.id == ident
         players.append(P(ident, role, p.ali, p.rad, p.dep, p.car, 0, rng.randint(1, 3), rng.randint(1, 3)))
-    state = Snapshot(settings.game, 1, "v1", PROFILE, 40, tuple(players), tuple(worlds), start.fleets)
+    state = etat(settings.game, 1, "v1", COMPLETE_PROFILE, 40, tuple(players), tuple(worlds), start.fleets)
     reports = tuple(next(r for r in start.reports if r.knowledge.player == ident) for ident, _ in ROLES)
     if robots:
         worlds, reports, chosen = robotize(rng, state.worlds, reports)
-        profile = (ROBOTRON_BOMB_PROFILE if bomb else ROBOTRON_EMIGRATION_PROFILE if emigration
-                   else ROBOTRON_ATTACK_PROFILE if attack
-                   else ROBOTRON_CONSTRUCTION_PROFILE if construction else ROBOTRON_ROBOTS_PROFILE)
-        state = replace(state, profile=profile, worlds=worlds, robots=chosen)
+        profile = (COMPLETE_PROFILE if bomb else COMPLETE_PROFILE if emigration
+                   else COMPLETE_PROFILE if attack
+                   else COMPLETE_PROFILE if construction else COMPLETE_PROFILE)
+        state = avec(state, profile=profile, worlds=worlds, robots=chosen)
     if bomb:
         # Lot R7 : une flotte de départ sur deux reçoit 25 à 35 VC (dans l'instantané et dans les rapports
         # du tour zéro), pour que des bombes se construisent pendant l'amorce.
@@ -206,20 +207,20 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
                 return replace(f, total=f.total + extra[f.id])
             return replace(f, vc=f.vc + extra[f.id])
 
-        state = replace(state, fleets=tuple(grown(f) for f in state.fleets), bombs=BombLedger())
+        state = avec(state, fleets=tuple(grown(f) for f in state.fleets), bombs=BombLedger())
         if cargo:
             # Lot C1 : `robotron-bombe/1` et la cargaison de non-convertis, vide au départ.
-            state = replace(state, profile=POPULATION_CARGO_PROFILE, population_cargo=())
+            state = replace(state, profile=COMPLETE_PROFILE, population_cargo=())
         if rights:
             # Lot C3 : `cargaison-populations/2`, sans droit déclaré au départ.
-            state = replace(state, profile=POPULATION_CAPTURE_PROFILE if capture else POPULATION_RIGHTS_PROFILE,
+            state = replace(state, profile=COMPLETE_PROFILE if capture else COMPLETE_PROFILE,
                             population_loading_grants=(), population_unloading_grants=())
         if robot_cargo:
             # Lot R8 : `robotron-cargaison/1`, sans robot à bord au départ.
-            state = replace(state, profile=ROBOT_CARGO_PROFILE, robot_cargo=())
+            state = replace(state, profile=COMPLETE_PROFILE, robot_cargo=())
         if world_fire:
             # Lot R9 : `robotron-tirs/1`, sur R8.
-            state = replace(state, profile=WORLD_FIRE_PROFILE)
+            state = replace(state, profile=COMPLETE_PROFILE)
         reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
             grown(f) for f in r.knowledge.own_fleets)), foreign_fleets=tuple(grown(f) for f in r.foreign_fleets))
             for r in reports)
@@ -298,7 +299,7 @@ class Game:
                 RESTORE["reprise_ok" if _checkpoint.capture(app2, plans2) == payload else "REPRISE_differente"] += 1
             except ValueError as error:
                 RESTORE["REPRISE_" + str(error)] += 1
-        replay = resolve_turn(self.state, batch.engine_batch, seeded_draws(seed))
+        replay = resoudre(self.state, batch.engine_batch, seeded_draws(seed))
         self.state = nxt(self.state, result)
         self.deadline += timedelta(days=7)
         self.app.open(self.state, self.deadline)
@@ -860,7 +861,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                 from test_robotron_construction import check_turn
             else:
                 from test_robotron_robots import check_turn
-            previous = replace(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds,
+            previous = avec(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds,
                                robots=opening_robots, bombs=opening_bombs, population_cargo=opening_cargo,
                                population_loading_grants=opening_grants[0],
                                population_unloading_grants=opening_grants[1], robot_cargo=opening_robot_cargo)

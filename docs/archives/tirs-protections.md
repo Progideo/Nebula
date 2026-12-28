@@ -27,7 +27,7 @@ tirage ni report de dégâts sur des populations ou des industries.
 
 Seul l'avertissement obsolète de destruction totale disparaît de l'aperçu
 de ce profil. L'aperçu ne révèle toujours ni défense adverse ni pertes.
-Le [test M11](../../tests/test_mixed_protections_turn.py) compare le calcul à
+Le test M11 compare le calcul à
 des retraits un par un, vérifie le cas historique, la confidentialité
 avant publication et le rejeu SQLite. Les anciens profils conservent
 exactement leur refus en cas de pertes mixtes partielles. Les tirs

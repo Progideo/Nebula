@@ -20,9 +20,9 @@ from nebula.knowledge import (
     BlackHoleIntel, DetailedFleet, TotalFleet, WorldIntel, project_own_treasures, published_links, treasure_piece,
 )
 from nebula.launch import treasure_catalogue
-from nebula.publication import PublishedReport
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.turns import own_fiche
+from parties import avec, rapport
 
 TURNS = 12
 
@@ -271,12 +271,12 @@ class TeamTests(PlayedGame):
                     self.assertIn(getattr(world.details, "own_role", ""), ("", None))
 
     def test_trou_noir_et_flotte_en_total(self):
-        mine, other = (PublishedReport(r.knowledge) for r in self.reports[:2])
+        mine, other = (rapport(r.knowledge) for r in self.reports[:2])
         name = mine.knowledge.worlds[0].id
         hole = BlackHoleIntel(name, 1)
-        plain = replace(mine, knowledge=replace(mine.knowledge, worlds=(WorldIntel(name), *mine.knowledge.worlds[1:])),
+        plain = replace(mine, knowledge=avec(mine.knowledge, worlds=(WorldIntel(name), *mine.knowledge.worlds[1:])),
                         foreign_fleets=(TotalFleet("999", None, name, 4),))
-        told = replace(other, knowledge=replace(other.knowledge, worlds=(hole,), own_fleets=()), foreign_fleets=(DetailedFleet("999", None, name, 1, 3),))
+        told = replace(other, knowledge=avec(other.knowledge, worlds=(hole,), own_fleets=()), foreign_fleets=(DetailedFleet("999", None, name, 1, 3),))
         team = merge(plain, (told,))
         self.assertIsInstance(next(w for w in team.view.worlds if w.id == name), BlackHoleIntel)
         self.assertEqual(team.foreign_fleets, (DetailedFleet("999", None, name, 1, 3),))

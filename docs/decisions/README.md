@@ -522,3 +522,4 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D500](site.md#nbl-d500--messages-de-larbitre-acceptée-le-27-décembre-2026) | Messages de l'arbitre |
 | [NBL-D501](site.md#nbl-d501--courriel-et-envoi-à-tous-de-larbitre-acceptée-le-27-décembre-2026) | Courriel et envoi à tous de l'arbitre |
 | [NBL-D502](ecrans.md#nbl-d502--écrans-au-plus-près-des-maquettes-acceptée-le-27-décembre-2026) | Écrans au plus près des maquettes |
+| [NBL-D503](deroulement-du-tour.md#nbl-d503--deux-variantes-de-règles-seulement-acceptée-le-28-décembre-2026) | Deux variantes de règles seulement |

@@ -17,7 +17,7 @@ from .annexes import PlayerNote
 from .coloniser import (
     diplomacy_supported,
     Action, BombLedger, ConvertCargo, Converts, Fleet, FrozenOrdersWithNames, ObservationResearchPlayer, Player, PopulationCargo,
-    RobotCargo, Snapshot, World, complete_supported, retyped_world,
+    RobotCargo, Snapshot, World, retyped_world,
 )
 from .drafts import TREASURE_ORDERS
 from .exploration import ExplorerLedgerEntry, MevaMinesLedger
@@ -61,7 +61,7 @@ class Forecast:
     dated: Mapping[str, int]  # Mondes dont le dernier état connu date d'un tour passé.
 
 
-def _people(report: PublishedReport, fiche: OwnFiche, orders) -> set[str]:
+def _people(report: PublishedReport, fiche: OwnFiche) -> set[str]:
     view = report.knowledge
     details = [w.details for w in view.worlds if w.details is not None]
     names = {d.owner for d in details} | {getattr(d, "faith", None) for d in details}
@@ -131,7 +131,7 @@ def suppose(report: PublishedReport, profile, fiche: OwnFiche, notes: Mapping[st
         if count:
             converts.append(Converts(ident, seen.faith, count))
     faiths = {entry.faith for entry in converts} | {getattr(d, "faith", None) for d in details.values()}
-    names = _people(report, fiche, extra) | {name for name in extra if name != me.id}
+    names = _people(report, fiche) | {name for name in extra if name != me.id}
     players = (me, *(_opponent(name, report, me, notes.get(name, PlayerNote()), faiths) for name in sorted(names)))
     friendly = {name for name in names if notes.get(name, PlayerNote()).trust in ("allie", "fiable")} | set(fiche.alliances)
     fleets = [Fleet(f.id, me.id, f.world, f.vc, f.vt, f.cargo_mp, getattr(f, "peaceful", True)) for f in view.own_fleets]
@@ -204,8 +204,6 @@ def forecast(report: PublishedReport, profile, fiche: OwnFiche, orders, notes: M
 
     `blocked` : identifiants des ordres que le dépôt refuserait. Personne d'autre ne donne d'ordre.
     """
-    if not complete_supported(profile):
-        raise ForecastUnavailable("profil_sans_simulation")
     view, me = report.knowledge, fiche.player
     prefix = f"{len(me.id)}:{me.id}"
     known = report.known_names.names if report.known_names is not None else ()

@@ -5,6 +5,7 @@ import unittest
 
 from galaxie_simple import generate_galaxy
 from nebula.galaxy import DraftGalaxy, GalaxyError, GalaxySpec, MapWorld, distances, validate_galaxy
+from parties import avec
 
 
 class GalaxyT01(unittest.TestCase):
@@ -43,7 +44,7 @@ class GalaxyT01(unittest.TestCase):
         for invalid_links, reason in ((("1", "1"), "liaisons_dupliquees"),
                                       (("inexistant",), "extremite_invalide")):
             with self.subTest(reason=reason), self.assertRaisesRegex(GalaxyError, reason):
-                validate_galaxy(replace(draft, worlds=(replace(hub, links=invalid_links), *leaves)))
+                validate_galaxy(avec(draft, worlds=(replace(hub, links=invalid_links), *leaves)))
 
     def test_trou_noir_ne_relierait_pas_les_composantes_jouables(self):
         spec = GalaxySpec(3, 1, 3, 1, 1)
@@ -72,18 +73,18 @@ class GalaxyT01(unittest.TestCase):
         with self.assertRaisesRegex(GalaxyError, "liaison_non_reciproque"):
             # Les deux mondes ont des liens mais une liaison de C à A n'est pas réciproque.
             extra = MapWorld("C", (1, 1), ("A",))
-            validate_galaxy(replace(draft, spec=replace(spec, worlds=3), worlds=(*draft.worlds, extra)))
+            validate_galaxy(avec(draft, spec=avec(spec, worlds=3), worlds=(*draft.worlds, extra)))
 
     def test_retouche_mal_formee_refusee_sans_fuite_exception(self):
         draft = generate_galaxy(GalaxySpec(5, 5, 8, 1), 3)
         world, *others = draft.worlds
         cases = (
-            replace(draft, worlds=list(draft.worlds)),
+            avec(draft, worlds=list(draft.worlds)),
             replace(draft, starts=list(draft.starts)),
-            replace(draft, worlds=(replace(world, position=(1,)), *others)),
-            replace(draft, worlds=(replace(world, position=([2], 3)), *others)),
-            replace(draft, worlds=(replace(world, black_hole=1), *others)),
-            replace(draft, worlds=(replace(world, links="123"), *others)),
+            avec(draft, worlds=(replace(world, position=(1,)), *others)),
+            avec(draft, worlds=(replace(world, position=([2], 3)), *others)),
+            avec(draft, worlds=(replace(world, black_hole=1), *others)),
+            avec(draft, worlds=(replace(world, links="123"), *others)),
         )
         for index, bad in enumerate(cases):
             with self.subTest(index=index), self.assertRaises(GalaxyError):

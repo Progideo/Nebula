@@ -14,6 +14,7 @@ from nebula.treasure_setup import (
     TREASURE_SETUP_VERSION, OrdinaryTreasureSpec, SpecialTreasureSpec, TreasureSetup, TreasureSetupError,
     place_treasures,
 )
+from parties import avec
 
 
 WORLD, FLEET = TreasureLocation.WORLD, TreasureLocation.FLEET
@@ -57,7 +58,7 @@ class TreasureSetupTests(TestCase):
         ))
         self.assertEqual(result[0], SpecialTreasurePiece(DIAMOND.id, FLEET, "F-vide", DIAMOND.kind))
         self.assertEqual(result[1], OrdinaryTreasure(ORDINARY[0].id, FLEET, "FN", "statue", "adjectif-0"))
-        self.assertTrue(valid_inventory(result, enabled=True))
+        self.assertTrue(valid_inventory(result))
         self.assertEqual(result, place_treasures(SETUP, START))
 
     def test_tirage_famille_sur_deux_puis_support_sur_le_seul_pool_choisi(self):
@@ -74,8 +75,8 @@ class TreasureSetupTests(TestCase):
 
     def test_canonicalise_les_entrees_et_lie_la_partie_pas_la_provenance_publique(self):
         baseline = place_treasures(SETUP, START)
-        reordered = replace(START, worlds=WORLDS[::-1], fleets=FLEETS[::-1],
-                            galaxy=replace(GALAXY, worlds=CELLS[::-1], seed=931))
+        reordered = avec(START, worlds=WORLDS[::-1], fleets=FLEETS[::-1],
+                            galaxy=avec(GALAXY, worlds=CELLS[::-1], seed=931))
         self.assertEqual(place_treasures(replace(SETUP, catalogue=SETUP.catalogue[::-1]), reordered), baseline)
         changed_catalogue = replace(SETUP, catalogue=SETUP.catalogue + (
             OrdinaryTreasureSpec("supplément", "couronne", "royal"),
@@ -84,7 +85,7 @@ class TreasureSetupTests(TestCase):
                          baseline)
         self.assertNotEqual(place_treasures(replace(SETUP, seed="ba" * 32), START), baseline)
         self.assertNotEqual(place_treasures(SETUP, replace(START, settings=replace(SETTINGS, game="autre"))), baseline)
-        moved = replace(START, fleets=(replace(FLEETS[0], world="Z"), *FLEETS[1:]))
+        moved = avec(START, fleets=(replace(FLEETS[0], world="Z"), *FLEETS[1:]))
         self.assertNotEqual(place_treasures(SETUP, moved), baseline)
 
     def test_catalogue_explicite_de_zero_a_200_avec_la_chose(self):
@@ -96,7 +97,7 @@ class TreasureSetupTests(TestCase):
         maximum = TreasureSetup((*ordinary, *specials), SEED)
         self.assertEqual(len(place_treasures(maximum, START)), 200)
         empty = replace(SETUP, catalogue=())
-        self.assertEqual(place_treasures(empty, replace(START, fleets=())), ())
+        self.assertEqual(place_treasures(empty, avec(START, fleets=())), ())
         self.assert_refused(replace(maximum, catalogue=maximum.catalogue + (
             OrdinaryTreasureSpec("trop", "nom-14", "adjectif-0"),
         )))
@@ -120,12 +121,12 @@ class TreasureSetupTests(TestCase):
         self.assert_refused(object())
 
     def test_refuse_un_dossier_ou_un_des_deux_pools_incoherent(self):
-        only_hole = replace(START, worlds=(WORLDS[2],), fleets=(FLEETS[2],))
+        only_hole = avec(START, worlds=(WORLDS[2],), fleets=(FLEETS[2],))
         for start in (
             object(), replace(START, settings=replace(SETTINGS, chose=True)), only_hole,
-            replace(START, fleets=()), replace(START, fleets=(FLEETS[2],)),
-            replace(START, fleets=(replace(FLEETS[0], world="introuvable"),)),
-            replace(START, worlds=(*WORLDS, WORLDS[0])), replace(START, fleets=(*FLEETS, FLEETS[0])),
+            avec(START, fleets=()), avec(START, fleets=(FLEETS[2],)),
+            avec(START, fleets=(replace(FLEETS[0], world="introuvable"),)),
+            avec(START, worlds=(*WORLDS, WORLDS[0])), avec(START, fleets=(*FLEETS, FLEETS[0])),
         ):
             self.assert_refused(SETUP, start)
 
@@ -135,7 +136,7 @@ class TreasureSetupTests(TestCase):
                        (d, replace(n, coordinates=(4, 5)), x, z),
                        (replace(d, coordinates=(False, 0)), n, x, z),
                        (replace(d, links=d.links[::-1]), n, x, z)):
-            self.assert_refused(SETUP, replace(START, worlds=worlds))
+            self.assert_refused(SETUP, avec(START, worlds=worlds))
         self.assert_refused(SETUP, replace(START, galaxy=replace(GALAXY, starts=("X",))))
         self.assert_refused(SETUP, replace(START, galaxy=None))
 

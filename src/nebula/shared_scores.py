@@ -62,8 +62,7 @@ def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str
 
 def settle_starting_world_potential(
     game: str, turn: int, starts: Mapping[str, StartingWorldPotential], explorers: frozenset[str],
-    *, worlds: Iterable[World], fleets: Iterable[Fleet], protections: bool = False,
-) -> tuple[tuple[str, ExplorationAward], ...]:
+    *, worlds: Iterable[World], fleets: Iterable[Fleet]) -> tuple[tuple[str, ExplorationAward], ...]:
     """Bilan privé du PE des départs, quel que soit leur propriétaire courant (D34).
 
     `protections` (`complet/1`, NBL-D454) : les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1)."""
@@ -84,7 +83,7 @@ def settle_starting_world_potential(
         if world.kind != "ordinaire" or world.id in checked:
             raise ValueError("monde_depart_pe_invalide")
         checked.add(world.id)
-        if (protections and world.owner in explorers and world.owner != starts[world.id].initial_owner
+        if (world.owner in explorers and world.owner != starts[world.id].initial_owner
                 and (world.vi or world.vp)):
             eligible[world.id].add(world.owner)
     if checked != starts.keys():

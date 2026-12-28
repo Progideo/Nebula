@@ -2,18 +2,16 @@
 
 from dataclasses import replace
 from unittest import TestCase
-from unittest.mock import patch
 
-from nebula.coloniser import (
-    Action, Event, Order, TREASURE_PIRACY_PROFILE, TREASURE_ROUTE_PROFILE, TREASURE_WEB_PROFILE,
-    UnsupportedScenario,
-)
-from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation, same_treasure_catalogue
+from nebula.coloniser import Action, Event, Order, COMPLETE_PROFILE
+from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
 from test_ali_intelligence_turn import resolve
 from test_piracy_turn import PLAYERS, VICTIM, situation
 from test_research_turn import record
 from test_treasure_route_turn import CARRIER, ON_BOARD, ROUTE, STATE as ROUTE_STATE
+from tresors_conserves import same_treasure_catalogue
+from parties import avec
 
 
 A, B, C = "compte-A", "compte-B", "compte-C"
@@ -27,7 +25,7 @@ GROUND = OrdinaryTreasure("arche-au-sol-privee", WORLD, "N", "arche", "perdu")
 STOCK = (GROUND, DIAMOND, SWORD)
 STATE = replace(
     situation(36, victim=CARRIER_N, protections=(2, 0), players=(replace(PLAYERS[0], car=1), *PLAYERS[1:])),
-    profile=TREASURE_PIRACY_PROFILE, treasures=STOCK, plunder_grants=(), mp_loading_grants=(),
+    profile=COMPLETE_PROFILE, treasures=STOCK, plunder_grants=(), mp_loading_grants=(),
 )
 CAPTURED_N = replace(CARRIER_N, owner="A", peaceful=False, cargo_mp=10)
 
@@ -55,24 +53,11 @@ class TreasurePiracyTurn(TestCase):
         )))
         self.assertEqual(result.score("B").motives, (("tresors_ordinaires", 15),))
 
-    def test_d18_keeps_both_treasures_and_mp_if_no_piracy_and_old_profiles_still_refuse(self):
-        pirate = STATE.fleets[0]
-        for weaker in (replace(pirate, vc=35), replace(pirate, peaceful=True)):
-            with self.subTest(pirate=weaker):
-                result = resolve(replace(STATE, fleets=(weaker, CARRIER_N)))
-                self.assertEqual(record(result.final.fleets, "N"), CARRIER_N)
-                self.assertEqual(result.treasures, STOCK)
-                self.assertFalse(any(event.phase == "piratage" for event in result.events))
-                self.assertEqual((result.score("A").total, result.score("B").total), (5, 60))
-        for profile in (TREASURE_WEB_PROFILE, TREASURE_ROUTE_PROFILE):
-            with self.subTest(profile=profile), self.assertRaisesRegex(
-                    UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-                resolve(replace(STATE, profile=profile))
 
     def test_piracy_preserves_an_in_capacity_cargo_and_puts_a_peaceful_victim_in_war(self):
         peaceful = replace(CARRIER_N, peaceful=True, cargo_mp=6)
         smaller_pirate = replace(STATE.fleets[0], vc=6)
-        result = resolve(replace(STATE, fleets=(smaller_pirate, peaceful)))
+        result = resolve(avec(STATE, fleets=(smaller_pirate, peaceful)))
         self.assertEqual(record(result.phase("16").fleets, "N"), peaceful)
         self.assertEqual(record(result.final.fleets, "N"), replace(peaceful, owner="A", peaceful=False))
         self.assertEqual(result.events, (Event("piratage", "piratage_flotte", "N", "A", "B"),))
@@ -100,17 +85,8 @@ class TreasurePiracyTurn(TestCase):
         self.assertEqual(record(result.final.fleets, "N"), CAPTURED_N)
         self.assertEqual(result.score("A").total, 20)
 
-        moved = resolve(replace(ROUTE_STATE, profile=TREASURE_PIRACY_PROFILE), (ROUTE,))
+        moved = resolve(replace(ROUTE_STATE, profile=COMPLETE_PROFILE), (ROUTE,))
         self.assertEqual(record(moved.final.fleets, CARRIER.id), replace(CARRIER, world="R"))
         self.assertEqual(moved.treasures, (ON_BOARD,))
 
-    def test_piracy_cannot_rebase_an_unattested_hull_or_cargo_delta(self):
-        for changes in ({"vc": 3}, {"world": "P"}, {"peaceful": True}, {"cargo_mp": 9}, {"owner": "C"}):
-            def wrong_capture(_worlds, fleets, _players, _events, *, lose_excess, on_capture):
-                self.assertTrue(lose_excess)
-                on_capture(fleets["N"], replace(CAPTURED_N, **changes))
-
-            with self.subTest(changes=changes), patch("nebula.coloniser._apply_piracy", wrong_capture):
-                with self.assertRaisesRegex(UnsupportedScenario, "^contenant_de_tresor_non_statique$"):
-                    resolve(STATE)
 

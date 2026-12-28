@@ -140,7 +140,7 @@ def _exact(at) -> str:
     return f"{at.astimezone(timezone.utc):%H:%M:%S} UTC"
 
 
-def _outcome(desk, count: int, errors, rejected) -> str:
+def _outcome(desk, count: int, rejected) -> str:
     """Le bandeau du haut : ce que la clôture retiendra si le joueur s'arrête là."""
     receipt = desk.context.receipt
     kept = "" if receipt is None else f"l’envoi de la version {receipt.revision} ({plural(receipt.order_count, 'ordre')})"
@@ -182,7 +182,7 @@ def send_page(desk, code: Optional[str], rejected=None) -> str:
                      'ordres de production peuvent être refusés.</li>' for i in desk.exposures)
     seen = sum(not r.empty for r in desk.reminders) + len(desk.exposures)
     checks = _fold(f"À vérifier et rappels{f' ({seen})' if seen else ''}", f'{f"<ul>{budget}</ul>" if budget else ""}{reminder_list(desk, "envoi")}', style="neutre", opened=bool(budget))
-    body = (f'{_outcome(desk, count, errors, rejected)}<div class="deux moitie"><section><div class="suite"><h2>Brouillon du tour {context.number:02d}</h2>{chip(plural(count, "ordre"), "actif")}</div>'
+    body = (f'{_outcome(desk, count, rejected)}<div class="deux moitie"><section><div class="suite"><h2>Brouillon du tour {context.number:02d}</h2>{chip(plural(count, "ordre"), "actif")}</div>'
             f'{order_list(desk, "envoi")}{checks}</section><section class="envoi">{state}<div class="gros-boutons">{send}</div></section></div>')
     return _screen(desk, "envoi", "Relire et envoyer mes ordres", body, code, actions=action_link(desk.link(voir="ordres"), "Retour à la carte", "retour"))
 
@@ -378,7 +378,7 @@ def simulate(values: dict[str, int], case: str):
     if case == "embuscade":
         after, _ = resolve_ambush_attack(a, b)
         return (a, a), (b, after)  # Celui qui passe ne riposte pas.
-    duel = resolve_exchange(a, b, a_fires=True, b_fires=case == "echange", b_flees=case == "fuite")
+    duel = resolve_exchange(a, b, b_fires=case == "echange", b_flees=case == "fuite")
     return (a, duel.a), (b, duel.b)
 
 
@@ -468,7 +468,7 @@ def imported_page(desk, stored, turn: ImportedTurn, selected: Optional[str]) -> 
                    f'{f"<details><summary>Détail du score</summary><ul>{motives}</ul></details>" if motives else ""}</li>')
     treasures = "".join(f"<li>{escape(name)} · {escape(owner or 'sans propriétaire')} · {escape(where)}</li>" for name, owner, where in turn.treasures)
     whole = "archive de la partie" if turn.whole else f"vu par {escape(view.player)}"
-    body = (f'<body class="jeu">{header(desk, "fichiers")}<main class="plateau">{map_section(scene, link, map_tools(view, past=bool(scene.past), rings=False))}{SHEET}'
+    body = (f'<body class="jeu">{header(desk, "fichiers")}<main class="plateau">{map_section(scene, link, map_tools(past=bool(scene.past), rings=False))}{SHEET}'
             f'<aside id="panneau" class="simple" aria-label="Détails"><p class="revenir">{action_link(f"{desk.base}/fichiers", "Tous mes fichiers", "retour")}</p>'
             f'{banner("archive", f"{escape(view.game)}, tour {view.turn:02d}", f"Fichier importé, {whole}. Lecture seule.")}{detail}<details class="bloc"><summary>{plural(len(turn.players), "joueur")}</summary><ul>{people}</ul></details>'
             f'{f"<details class=\"bloc\"><summary>{plural(len(turn.treasures), "trésor")}</summary><ul>{treasures}</ul></details>" if treasures else ""}'

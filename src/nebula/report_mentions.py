@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from ._thing_turn import SHOWN
-from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution, complete_supported, missionary_conversion_supported
+from .coloniser import PROBE_EVENTS, BlackHoleOutcome, Fleet, Resolution
 
 
 @dataclass(frozen=True)
@@ -68,23 +68,20 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     # Lot R6 (NBL-D94) : des robots émigrés renseignent leur propriétaire comme des populations (§ IV.2 p. 14).
     visible.update(e.target for e in result.events if e.kind == "emigration_robots" and e.player == player)
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
-    if complete_supported(result.profile):
-        # NBL-D484 : une flotte renseigne son propriétaire sur le monde où elle arrive, même si un Pirate la prend ensuite.
-        visible.update(e.target for e in result.events if e.kind == "deplacement" and e.player == player)
-    if missionary_conversion_supported(result.profile):
-        # NBL-D49 : l'ancien propriétaire apprend la perte d'un monde par conversion,
-        # et le Missionnaire est informé par ses convertis (R02 § VI.4.3 p. 31) des
-        # mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour.
-        visible.update(e.subject for e in result.events if e.kind == "capture_conversion" and e.target == player)
-        visible.update(c.world for c in result.converts if c.faith == player)
-        # Lot M5 : la Foi apprend aussi la perte de convertis déconvertis par des PC.
-        visible.update(e.subject for e in result.events
-                       if e.kind in ("convertis_perdus", "mortalite_convertis", "deconversion")
-                       and e.player == player)
+    # NBL-D484 : une flotte renseigne son propriétaire sur le monde où elle arrive, même si un Pirate la prend ensuite.
+    visible.update(e.target for e in result.events if e.kind == "deplacement" and e.player == player)
+    # NBL-D49 : l'ancien propriétaire apprend la perte d'un monde par conversion,
+    # et le Missionnaire est informé par ses convertis (R02 § VI.4.3 p. 31) des
+    # mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour.
+    visible.update(e.subject for e in result.events if e.kind == "capture_conversion" and e.target == player)
+    visible.update(c.world for c in result.converts if c.faith == player)
+    # Lot M5 : la Foi apprend aussi la perte de convertis déconvertis par des PC.
+    visible.update(e.subject for e in result.events
+                   if e.kind in ("convertis_perdus", "mortalite_convertis", "deconversion")
+                   and e.player == player)
     outcomes = tuple(o for o in result.outcomes if o.player == player)
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
-    if complete_supported(result.profile):
-        visible.update(p.exit for p in passages)  # NBL-D484 : même si aucun vaisseau n'a survécu au trou noir.
+    visible.update(p.exit for p in passages)  # NBL-D484 : même si aucun vaisseau n'a survécu au trou noir.
     probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
     probed_or_crossed.update(p.entrance for p in passages)
     probed_or_crossed.update(e.subject for e in result.events if e.kind == SHOWN and e.player == player)  # NBL-D467.

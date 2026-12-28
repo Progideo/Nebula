@@ -17,7 +17,7 @@ from unittest.mock import patch
 from nebula import _checkpoint, coloniser, fallback
 from nebula._report_html import _report
 from nebula.coloniser import (
-    Action, FrozenOrders, InvalidTurn, Order, UnsupportedScenario, resolve_turn as engine_turn,
+    Action, InvalidTurn, Order, UnsupportedScenario, resolve_turn as engine_turn,
 )
 from nebula.durable import DurableGame
 from nebula.fallback import UNFORESEEN, _smallest_blocking, resolve_turn, unforeseen_code
@@ -27,7 +27,6 @@ from nebula.replay_verification import TurnStatus, verify_game
 from nebula.turns import Mode
 
 import partie_complete_mesure as M
-from test_publication import STATE as OLD_STATE
 from test_turns import H, TICK
 
 CODE = "surpopulation_a_l_arrivee"
@@ -152,13 +151,6 @@ class FallbackTests(unittest.TestCase):
     def test_tour_impossible_sans_ordre_remonte_la_premiere_levee(self):
         with self.assertRaisesRegex(UnsupportedScenario, "avec_ordre"):
             self.blocked(lambda some: "avec_ordre" if some else "sans_ordre", self.move)
-
-    def test_autres_profils_inchanges(self):
-        batch = FrozenOrders(OLD_STATE.game, OLD_STATE.turn, OLD_STATE.revision, ())
-        with patch.object(fallback, "_engine_turn", side_effect=UnsupportedScenario("ancien")) as engine:
-            with self.assertRaisesRegex(UnsupportedScenario, "ancien"):
-                resolve_turn(OLD_STATE, batch, self.draw)
-        engine.assert_called_once()
 
 
 class GameTests(unittest.TestCase):

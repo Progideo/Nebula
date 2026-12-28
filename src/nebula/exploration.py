@@ -48,13 +48,6 @@ def _exploration_presences(players, worlds, fleets):
     return {player: frozenset(sites) for player, sites in present.items()}
 
 
-def exploration_presence(player: str, worlds, fleets) -> frozenset[str]:
-    """Présence finale dans un instantané, pas une vue du joueur."""
-    if type(player) is not str or not player.strip():
-        raise ValueError("joueur_exploration_invalide")
-    return _exploration_presences((player,), worlds, fleets)[player]
-
-
 def discover(memory: ExplorationMemory, mentioned: frozenset[str], present: frozenset[str]) -> Discovery:
     """Sépare les nouveaux mondes publiables des premières présences finales."""
     if type(memory) is not ExplorationMemory:
@@ -224,14 +217,13 @@ def _sorted_ids(values) -> bool:
             and list(values) == sorted(set(values)))
 
 
-def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, meva=False,
-                 mines=False, owners=None, neutral=False) -> None:
+def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, owners=None) -> None:
     """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané.
 
     `owners`, fourni avec `mines`, donne le propriétaire de chaque monde.
     `neutral` (NBL-D390) : un monde neutre peut garder une avance minière.
     """
-    expected = MevaMinesLedger if mines else MevaLedger if meva else ExplorationLedger
+    expected = MevaMinesLedger
     if type(ledger) is not expected:
         raise ValueError("registre_exploration_invalide")
     entries, counts, starts = ledger.explorers, ledger.counts, ledger.starts
@@ -251,29 +243,27 @@ def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, me
             or any(s.world not in ordinary_worlds or s.initial_owner not in players
                    or type(s.pe) is not int or s.pe < 0 for s in starts)):
         raise ValueError("departs_exploration_invalides")
-    if meva:
-        growth = ledger.growth
-        if (type(growth) is not tuple or any(type(item) is not tuple or len(item) != 2 for item in growth)
-                or [ident for ident, _ in growth] != sorted({ident for ident, _ in growth})
-                or any(ident not in ordinary_worlds or type(value) is not int or not 1 <= value <= 8
-                       for ident, value in growth)):
-            raise ValueError("croissance_meva_invalide")
-    if mines:
-        mining = ledger.mining
-        if (type(mining) is not tuple or any(type(item) is not tuple or len(item) != 3 for item in mining)
-                or [ident for ident, _, _ in mining] != sorted({ident for ident, _, _ in mining})
-                or any(ident not in ordinary_worlds or owner not in players and not (neutral and owner is None)
-                       or owners is None or owners.get(ident) != owner
-                       or type(advance) is not int or advance < 1
-                       for ident, owner, advance in mining)):
-            raise ValueError("avance_miniere_meva_invalide")
+    growth = ledger.growth
+    if (type(growth) is not tuple or any(type(item) is not tuple or len(item) != 2 for item in growth)
+            or [ident for ident, _ in growth] != sorted({ident for ident, _ in growth})
+            or any(ident not in ordinary_worlds or type(value) is not int or not 1 <= value <= 8
+                   for ident, value in growth)):
+        raise ValueError("croissance_meva_invalide")
+    mining = ledger.mining
+    if (type(mining) is not tuple or any(type(item) is not tuple or len(item) != 3 for item in mining)
+            or [ident for ident, _, _ in mining] != sorted({ident for ident, _, _ in mining})
+            or any(ident not in ordinary_worlds or owner not in players and not (owner is None)
+                   or owners is None or owners.get(ident) != owner
+                   or type(advance) is not int or advance < 1
+                   for ident, owner, advance in mining)):
+        raise ValueError("avance_miniere_meva_invalide")
 
 
 def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
     return ExplorationMemory(frozenset(entry.localized), frozenset(entry.observed))
 
 
-def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False, mines=False) -> ExplorationLedger:
+def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedger:
     """D33 : amorce du tour zéro, sans point ni compteur.
 
     Chaque Explorateur mémorise comme localisés les mondes de son rapport du
@@ -307,7 +297,7 @@ def seed_exploration_ledger(players, worlds, fleets, reports, *, meva=False, min
     ordinary = sorted(w.id for w in worlds if w.kind == "ordinaire")
     starts = sorted((w.id, w.owner) for w in worlds if w.kind == "ordinaire" and w.owner is not None)
     # T09z-e : aucune avance minière avant le premier poids 12.
-    return (MevaMinesLedger if mines else MevaLedger if meva else ExplorationLedger)(
+    return MevaMinesLedger(
         tuple(entries), tuple((ident, 0) for ident in ordinary),
         tuple(StartPotential(world, owner, 0) for world, owner in starts),
     )

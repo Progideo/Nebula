@@ -1,21 +1,13 @@
 """Oracles R02 III.6 pp. 11–13, VI.3.1 p. 29 et VIII.1 p. 48."""
 
-from dataclasses import asdict, replace
-from hashlib import sha256
-import json
+from dataclasses import replace
 import unittest
 
-from nebula import _checkpoint
-from nebula.coloniser import (
-    ALI_INTELLIGENCE_PROFILE, STATIC_TREASURES_PROFILE, Action, Fleet, InvalidTurn, Order, RouteOrder,
-    UnsupportedScenario, World,
-)
+from nebula.coloniser import COMPLETE_PROFILE, Fleet, World
 from nebula.treasure_inventory import OrdinaryTreasure, SpecialTreasurePiece, TreasureLocation
 from nebula.treasure_scores import SpecialTreasure
-from nebula.turns import GameTurns, Mode
-from test_ali_intelligence_turn import A_ALI, MEMBERS, STATE as ALI_STATE, resolve, seeds
-from test_turns import H, TICK
-from test_world_gift_turn import CAPTURE, BASE as GIFT_STATE, published as gift_seeds, run as resolve_gift
+from test_ali_intelligence_turn import STATE as ALI_STATE, resolve
+from parties import avec
 
 
 WORLD, FLEET = TreasureLocation.WORLD, TreasureLocation.FLEET
@@ -26,8 +18,8 @@ NEUTRAL = SpecialTreasurePiece("neutre", WORLD, "Z", SpecialTreasure.GIANT_DIAMO
 STATUE = OrdinaryTreasure("statue-ancienne", FLEET, "P", "statue", "ancien")
 TOME = SpecialTreasurePiece("tome-no1", WORLD, "N", SpecialTreasure.TOME)
 PIECES = (CURSED, ROYAL, DIAMOND, NEUTRAL, STATUE, TOME)
-STATE = replace(
-    ALI_STATE, profile=STATIC_TREASURES_PROFILE, treasures=PIECES,
+STATE = avec(
+    ALI_STATE, profile=COMPLETE_PROFILE, treasures=PIECES,
     worlds=(*ALI_STATE.worlds[:2], replace(ALI_STATE.worlds[2], links=("N", "Z")),
             World("Z", ("H",), (4, 5), None, 0, 0, 0, 0, 0, 0)),
     fleets=(ALI_STATE.fleets[0], replace(ALI_STATE.fleets[1], id="P"),
@@ -36,7 +28,7 @@ STATE = replace(
 
 
 def plain(state):
-    return replace(state, profile=ALI_INTELLIGENCE_PROFILE, treasures=None)
+    return replace(state, profile=COMPLETE_PROFILE, treasures=())
 
 
 class StaticTreasureTests(unittest.TestCase):
@@ -58,104 +50,8 @@ class StaticTreasureTests(unittest.TestCase):
         self.assertEqual(output.score("A").total, 53)
         self.assertEqual(output.score("A").motives[-2:], (("tresors_ordinaires", -5), ("tresors_speciaux", -15)))
 
-    def test_inventory_shape_identity_and_scope_are_checked(self):
-        self.assertEqual(resolve(replace(STATE, treasures=())).treasures, ())
-        for pieces in (None, [], (ROYAL, CURSED), (CURSED, CURSED),
-                       (CURSED, replace(CURSED, id="other")), (replace(CURSED, noun="Couronne"),),
-                       (replace(CURSED, id=" e"),), (replace(CURSED, location="monde"),),
-                       (replace(CURSED, noun="e\u0301pe\u0301e"),), (replace(DIAMOND, kind="la_chose"),),
-                       (DIAMOND, replace(DIAMOND, id="second")),
-                       tuple(replace(TOME, id=f"tome-{i}") for i in range(10))):
-            with self.subTest(pieces=pieces), self.assertRaisesRegex(InvalidTurn, "inventaire_de_tresors_invalide"):
-                resolve(replace(STATE, treasures=pieces))
-        with self.assertRaisesRegex(InvalidTurn, "inventaire_de_tresors_invalide"):
-            resolve(replace(STATE, profile=ALI_INTELLIGENCE_PROFILE))
-        with self.assertRaisesRegex(InvalidTurn, "contenant_de_tresor_inconnu"):
-            resolve(replace(STATE, treasures=(replace(CURSED, location=FLEET, holder="N"),)))
-        with self.assertRaisesRegex(UnsupportedScenario, "fin_de_partie"):
-            resolve(replace(STATE, final_turn=STATE.turn))
 
-    def test_empty_fleet_alone_is_not_a_loss_but_neutralisation_is_outside_slice(self):
-        empty = Fleet("vide", None, "Z", 0, 0, 0, peaceful=False)
-        treasures = (replace(TOME, location=FLEET, holder="vide"),)
-        state = replace(STATE, fleets=(*STATE.fleets, empty), treasures=treasures)
-        self.assertEqual(resolve(state).treasures, treasures)
-        with self.assertRaisesRegex(UnsupportedScenario, "contenant_de_tresor_non_statique"):
-            resolve(replace(state, fleets=(*STATE.fleets, replace(empty, owner="B", peaceful=True))))
 
-    def test_rejects_collections_only_where_they_would_score(self):
-        adjectives = ("ancien", "brillant", "doré", "perdu", "royal")
-        family = tuple(OrdinaryTreasure(f"f-{i}", WORLD, "N", "statue", adjective)
-                       for i, adjective in enumerate(adjectives))
-        family_by_adj = tuple(OrdinaryTreasure(f"a-{i}", WORLD, "N", noun, "royal")
-                              for i, noun in enumerate(("arche", "couronne", "croix", "machine", "statue")))
-        museum = tuple(OrdinaryTreasure(f"m-{i:02}", WORLD, "N", noun, adjective)
-                       for i, (noun, adjective) in enumerate(
-                           (n, a) for n in ("arche", "couronne", "croix", "machine") for a in adjectives[:3]
-                       ))
-        for pieces in (family, family_by_adj, museum):
-            with self.subTest(pieces=pieces), self.assertRaisesRegex(UnsupportedScenario, "collection_de_tresors_hors_tranche"):
-                resolve(replace(STATE, treasures=pieces))
-        # 11 objets d'un musée, ou 4 de même nom, ne déclenchent pas la garde.
-        resolve(replace(STATE, treasures=museum[:11]))
-        resolve(replace(STATE, treasures=family[:4]))
-        # R02 VI.3.1 : aucun bonus de famille ou musée à bord d'une flotte.
-        self.assertEqual(resolve(replace(STATE, treasures=tuple(
-            replace(item, location=FLEET, holder="P") for item in family
-        ))).score("B").total, 210)  # +90 et quatre fois +30
 
-    def test_at_rest_guard_catches_travel_that_returns_to_origin_and_vessel_transfers(self):
-        route = RouteOrder("aller-retour", "B", Action.ROUTE, "P", path=("P", "N"))
-        before = next(f for f in STATE.fleets if f.id == "P")
-        old = resolve(plain(STATE), (route,))
-        self.assertEqual(next(f for f in old.final.fleets if f.id == "P"), before)
-        self.assertEqual([event.target for event in old.events if event.kind == "saut_trajet"], ["P", "N"])
-        transfer = Order("coque", "B", Action.TRANSFER_VC, "reserve", "P", 1)
-        other_way = Order("autre-sens", "B", Action.TRANSFER_VC, "P", "reserve", 1)
-        for order in (route, transfer, other_way):
-            with self.subTest(order=order), self.assertRaisesRegex(UnsupportedScenario, "contenant_de_tresor_non_statique"):
-                resolve(STATE, (order,))
-        # Le monde P porteur ne protège pas la flotte P homonyme.
-        resolve(replace(STATE, treasures=(ROYAL,)), (route,))
 
-    def test_capture_then_gift_back_is_not_static_even_if_the_final_owner_matches(self):
-        state = replace(GIFT_STATE, profile=ALI_INTELLIGENCE_PROFILE, mp_loading_grants=())
-        reports = gift_seeds(state)
-        gift = Order("retour", "B", Action.GIFT_WORLD, "P", "A")
-        control = resolve_gift(gift, CAPTURE, state=state, reports=reports)
-        owners = [next(w.owner for w in control.phase(phase).worlds if w.id == "P")
-                  for phase in ("initialisation", "capture", "17")]
-        self.assertEqual(owners, ["A", "B", "A"])
-        with self.assertRaisesRegex(UnsupportedScenario, "contenant_de_tresor_non_statique"):
-            resolve_gift(gift, CAPTURE, state=replace(state, profile=STATIC_TREASURES_PROFILE, treasures=(ROYAL,)),
-                         reports=reports)
 
-    def test_frozen_digest_includes_inventory_and_old_ali_checkpoint_is_byte_identical(self):
-        now = H - TICK
-
-        def close(state):
-            nonlocal now
-            now = H - TICK
-            game = GameTurns(MEMBERS, seeds(state), clock=lambda: now, mode=Mode.AUTOMATED)
-            game.open(state, H)
-            self.assertIsNotNone(game.submit("compte-A", 4, (A_ALI,)).receipt)
-            now = H
-            lot = game.close(4)
-            return lot.reference.digest, _checkpoint.capture(game, {})
-
-        first, stored = close(STATE)
-        self.assertNotEqual(first, close(replace(STATE, treasures=PIECES[1:]))[0])
-        self.assertNotEqual(first, close(replace(STATE, treasures=(CURSED, ROYAL, DIAMOND, NEUTRAL,
-                                                                 replace(STATUE, holder="reserve"), TOME)))[0])
-        self.assertEqual(first, close(STATE)[0])
-        decoded = json.loads(stored)
-        self.assertEqual(decoded["turns"][0]["initial"]["treasures"][4]["location"], "flotte")
-        record = asdict(STATE)
-        record["treasures"] = [{**asdict(CURSED), "location": WORLD.value, "kind": "unexpected"}]
-        with self.assertRaises(ValueError):
-            _checkpoint._decode(type(STATE), json.loads(json.dumps(record)))
-
-        old, old_payload = close(ALI_STATE)
-        self.assertEqual(old, "3299312e063a8bcb67c1431ff824f79ddee74150e1ab3d351783787c88a83870")
-        self.assertEqual(sha256(old_payload.encode()).hexdigest(),
-                         "cef6383403315fe9565ce2202f3272eecad9c13969b17579296efd74b4af6590")

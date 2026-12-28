@@ -72,14 +72,9 @@ def _catalogue(setup: TreasureSetup) -> tuple[EngineTreasure, ...]:
             raise TreasureSetupError(_INVALID)
         catalogue.append(piece)
     ordered = tuple(sorted(catalogue, key=lambda piece: piece.id))
-    if not valid_inventory(ordered, enabled=True):
+    if not valid_inventory(ordered):
         raise TreasureSetupError(_INVALID)
     return ordered
-
-
-def validate_treasure_setup(setup: TreasureSetup) -> None:
-    """Vérifie le plan privé sans carte et sans exécuter de tirage."""
-    _catalogue(setup)
 
 
 def _supports(start: StartDossier) -> tuple[tuple[str, ...], tuple[tuple[str, str], ...]]:

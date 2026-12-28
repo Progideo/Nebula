@@ -96,7 +96,7 @@ class ArbiterPages:
         return digest(self._secret, dumps((account, game, "arbitre")).encode("ascii"), "sha256").hex()
 
     def _write(self, environ, base: str, account: str, game: str, latest: int):
-        form = _body(environ, max_fields=4, allow_blank=True, limit=32768)
+        form = _body(environ, max_fields=4, limit=32768)
         to, players = form.keys() - {"jeton", "message"}, self._players(latest)
         if (form.keys() - to != {"jeton", "message"} or to not in ({"joueur"}, {"tous"})
                 or "joueur" in form and form["joueur"] not in players or form.get("tous", "oui") != "oui"

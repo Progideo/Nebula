@@ -121,7 +121,7 @@ def population_shot_loss(shot: PopulationShot, present: int, owner, bonus: int =
     `bonus` (NBL-D485) : le +4 en ATT du Missionnaire qui tire sur les convertis de la Foi visée par son Jihad."""
     shooter = NavalForce(shot.power, 0, 0, _ATTACK[owner.att + bonus], _DEFENCE[owner.defence], 1)
     target = NavalForce(present, 0, 0, 0, 100, 1)
-    return resolve_exchange(shooter, target, a_fires=True, b_fires=False).at_b.vc_lost
+    return resolve_exchange(shooter, target, b_fires=False).at_b.vc_lost
 
 
 def population_shot_events(shot, lost, taken, emptied, jihads=MappingProxyType({})):

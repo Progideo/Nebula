@@ -10,12 +10,11 @@ import unittest
 from nebula import _checkpoint
 from nebula.arbitration_replay import FORMAT, NAMES_FORMAT, ReplayError, _digest, capture_replay, replay
 from nebula.coloniser import (
-    Action, FROZEN_NAMES_PROFILE, FrozenOrders, FrozenOrdersWithNames, InvalidTurn, Order, resolve_turn,
-    UnsupportedScenario,
+    COMPLETE_PROFILE,
 )
 from nebula.durable import DurableGame
 from nebula.local_pilot import open_next
-from nebula.publication import GamePublication, PlayerAccessDenied, PublicationError
+from nebula.publication import PlayerAccessDenied
 from nebula.published_names import NamesFreeze
 from nebula.turns import AuthorizationDenied, GameTurns, Mode
 from test_published_names_turn import MEMBERS, MOVE, STATE, known, seed
@@ -23,7 +22,7 @@ from test_route_turn import no_draw
 from test_turns import H, TICK
 
 
-BOUND = replace(STATE, profile=FROZEN_NAMES_PROFILE)
+BOUND = replace(STATE, profile=COMPLETE_PROFILE)
 PLAYERS = tuple("ABC")
 ACCOUNT = "compte-A"
 REFEREE = "compte-arbitre-prive"
@@ -63,36 +62,6 @@ class FrozenNamesTurnTests(unittest.TestCase):
         self.assertEqual(games[0].report(ACCOUNT).known_names, known("A", ("B",), turn=4))
         self.assertEqual(games[0].close(4), first)
 
-    def test_missing_forged_stale_or_mixed_sources_are_rejected_at_the_right_boundary(self):
-        reports = seed()
-        empty = tuple(replace(report, known_names=None) for report in reports)
-        game = GameTurns(MEMBERS, empty, clock=lambda: H, mode=Mode.AUTOMATED)
-        with self.assertRaisesRegex(PublicationError, "noms_publies_non_rattaches"):
-            game.open(BOUND, H)
-        app = GamePublication(MEMBERS, reports)
-        context = BOUND.game, 4, BOUND.revision
-        official = tuple(report.known_names for report in reports)
-        proof = NamesFreeze.bind("a" * 64, official, PLAYERS, game=BOUND.game, turn=4)
-        baseline = FrozenOrdersWithNames(*context, (MOVE,), proof)
-        with self.assertRaisesRegex(InvalidTurn, "noms_geles_requis"):
-            resolve_turn(BOUND, FrozenOrders(*context, (MOVE,)), no_draw)
-        with self.assertRaisesRegex(InvalidTurn, "noms_geles_hors_profil"):
-            resolve_turn(STATE, baseline, no_draw)
-        for rubrics in ((), official[:-1], (replace(official[0], game="autre"), *official[1:]),
-                        (known("A", turn=4), *official[1:]), (official[1], *official[1:]),
-                        (known("A", ("inconnu",)), *official[1:]), (known("A", ("B", "B")), *official[1:])):
-            with self.subTest(rubrics=rubrics), self.assertRaises(InvalidTurn):
-                resolve_turn(BOUND, replace(baseline, name_binding=replace(proof, reports=rubrics)), no_draw)
-        with self.assertRaisesRegex(InvalidTurn, "noms_geles_incoherents"):
-            resolve_turn(BOUND, replace(baseline, name_binding=replace(proof, names_sha256="1" * 64)), no_draw)
-        forged = NamesFreeze.bind(proof.base_sha256, (known("A", ("B",)), *official[1:]), PLAYERS,
-                                  game=BOUND.game, turn=4)
-        with self.assertRaisesRegex(PublicationError, "noms_geles_differents_de_la_publication"):
-            app._resolve(BOUND, replace(baseline, name_binding=forged), no_draw)
-        # Même un nom légitime est une entrée de confiance, pas une activation de l'ordre.
-        gift = Order("cadeau", "C", Action.GIFT_FLEET, "FC", "A")
-        with self.assertRaisesRegex(UnsupportedScenario, "ordre_hors_tranche"):
-            app._resolve(BOUND, replace(baseline, orders=(gift,)), no_draw)
 
     def test_checkpoint_rejects_substitution_and_restores_the_same_once_sealed_batch(self):
         now = H - TICK

@@ -3,9 +3,10 @@
 from dataclasses import replace
 from unittest import TestCase
 
-from nebula.coloniser import Action, Order, RouteOrder, UnsupportedScenario
+from nebula.coloniser import Action, Order, RouteOrder
 from nebula.knowledge import BlackHoleIntel, WorldIntel, project_report
 from test_radar_projection import A, B, STATE as RADAR_STATE, at_radar, change, finish, world
+from parties import avec
 
 
 SECOND_HOLE = "trou-apres-S"
@@ -20,7 +21,7 @@ def fixture(rad):
     state = change(change(RADAR_STATE, "H", links=("A0", "B0", "X")),
                    "B0", links=("N", "T", "H"))
     state = change(state, "S", links=("N", "X", SECOND_HOLE))
-    state = replace(state, worlds=(*state.worlds,
+    state = avec(state, worlds=(*state.worlds,
                                   world(SECOND_HOLE, ("S", THROUGH_SECOND_HOLE), SECOND_POSITION, hole=True),
                                   world(THROUGH_SECOND_HOLE, (SECOND_HOLE,), (90, 91))))
     return at_radar(rad, state=state)
@@ -34,7 +35,7 @@ def synthetic_explorer_result(result):
     # La tranche n'autorise pas encore la classe dans le moteur. On
     # résout un vrai tour sous classe autorisée, puis on varie seulement la
     # classe du DTO pour recetter la projection, jamais le score.
-    return replace(result, players=tuple(replace(player, role="explorateur") if player.id == "A" else player
+    return avec(result, players=tuple(replace(player, role="explorateur") if player.id == "A" else player
                                          for player in result.players))
 
 
@@ -98,15 +99,9 @@ class ExplorerDetection(TestCase):
                 remembered_site = WorldIntel("S", 3, ("N", "X", SECOND_HOLE), coordinates=(30, 31))
                 memory = tuple(w for w in A.worlds if w.id != remembered_site.id) + (remembered_site,)
                 for hole in (WorldIntel(SECOND_HOLE), BlackHoleIntel(SECOND_HOLE, 2, coordinates=(40, 41))):
-                    report = project_report(result, replace(A, worlds=(*memory, hole)))
+                    report = project_report(result, avec(A, worlds=(*memory, hole)))
                     detected = world_map(report)
                     self.assertEqual(detected["S"].seen_turn, 3)
                     self.assertEqual(detected[SECOND_HOLE], hole if rad else replace(hole, coordinates=None))
                     self.assertNotIn(THROUGH_SECOND_HOLE, detected)
 
-    def test_the_explorer_class_remains_outside_the_turn_engine_slice(self):
-        state = fixture(0)
-        state = replace(state, players=tuple(replace(player, role="explorateur") if player.id == "A" else player
-                                             for player in state.players))
-        with self.assertRaisesRegex(UnsupportedScenario, "^classe_hors_tranche$"):
-            finish(state=state)

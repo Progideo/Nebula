@@ -1,13 +1,12 @@
 """Tirs de flottes au poids 14, avec fuite limitée selon le profil."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, replace
-from fractions import Fraction
 from types import MappingProxyType
-from typing import AbstractSet, Mapping, Optional, TYPE_CHECKING
+from typing import Mapping, Optional, TYPE_CHECKING
 
 from .duel import (
-    Attempt, Damage, Fire, NavalForce, _damage_for_strength, resolve_concentrated, resolve_exchange,
+    Attempt, Damage, Fire, NavalForce, resolve_concentrated, resolve_exchange,
     shot_loss, triggered_counterfires,
 )
 
@@ -59,24 +58,6 @@ def attack_power(fleet: "Fleet", player: "CombatPlayer", bonus: int = 0) -> int:
     `bonus` est le +4 du Jihad (NBL-D63) ; il ne change pas le CAtt des VT.
     """
     return fleet.vc * _ATTACK[player.att + bonus] + fleet.vt * 30
-
-
-def fire_may_deplete(shooters, level: int, total: int, defence: Optional[int]) -> bool:
-    """Un tir peut-il, au pire cas pour la cible, vider une flotte de taille publiée `total` ?
-
-    `shooters` : (VC, VT) des flottes d'un même tireur sur la même cible, additionnées
-    selon D11 (un seul arrondi) ; `level` : niveau d'ATT du tireur (avec le +4 du
-    Jihad s'il y a lieu, NBL-D63) ; `defence` : DEF publié du propriétaire visé, `None`
-    s'il est inconnu (DEF 1). Pire cas : le plus fort des coefficients VC et VT (70),
-    cargaison pleine (coefficient doublé), pas de fuite (qui divise la défense par deux).
-    Même formule que la résolution (R02 § VII.1.2 p. 37). Partagé par la garde du
-    Jihad (NBL-D63) et celle du lot R2 (NBL-D70).
-    """
-    strength = Fraction(sum(vc * _ATTACK[level] + vt * 30 for vc, vt in shooters), 100)
-    coefficient = max(_DEFENCE[1 if defence is None else defence], 70)
-    worst = NavalForce(total, 0, total, 0, coefficient, 1)
-    damage = _damage_for_strength(strength, worst)
-    return damage.vc_lost + damage.vt_lost >= total
 
 
 def split_grouped_loss(count: int, powers: tuple[tuple[str, int], ...]) -> dict[str, int]:
@@ -135,15 +116,6 @@ def people_kept(before: int, after: int, people: int) -> int:
     return people - split_mixed_loss(before - after, (before - people, people))[1] if before > after else people
 
 
-class CombatOutsideSlice(ValueError):
-    """Un résultat dépendrait d'une règle que cette tranche n'active pas."""
-
-
-# Lot P8 (NBL-D164) : motifs d'un tir sans effet, la flotte tireuse ou la cible n'ayant aucun vaisseau au poids 14.
-IDLE_SHOOTER = "flotte_vide"
-IDLE_TARGET = "cible_vide"
-
-
 @dataclass(frozen=True)
 class Shot:
     order: "Order"
@@ -151,6 +123,11 @@ class Shot:
     grouped: bool = False
     # Lot P8 (NBL-D164) : motif d'un tir sans effet (`IDLE_SHOOTER`, `IDLE_TARGET`), sinon `None`.
     idle: Optional[str] = None
+
+
+# NBL-D164 : motifs d'un tir sans effet, la flotte tireuse ou la cible n'ayant aucun vaisseau au poids 14.
+IDLE_SHOOTER = "flotte_vide"
+IDLE_TARGET = "cible_vide"
 
 
 @dataclass(frozen=True)
@@ -172,7 +149,7 @@ class CombatResult:
 
 def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
                   aggressions: tuple[Attempt, ...] = (),
-                  allies: Mapping[str, tuple[str, ...]] = MappingProxyType({}), *, sited: bool = False) -> frozenset[str]:
+                  allies: Mapping[str, tuple[str, ...]] = MappingProxyType({})) -> frozenset[str]:
     """Ordres de tir qui partent au poids 14 : tirs directs et tirs conditionnels déclenchés.
 
     R02 § VII.1.3 p. 39 : un tir conditionnel ne part que si le propriétaire de sa cible commet une
@@ -184,76 +161,47 @@ def firing_orders(orders: tuple["Order", ...], fleets: Mapping[str, "Fleet"],
     `sited` (NBL-D439, `complet/1`) : l'agression ne compte que sur le monde du tir conditionnel.
     """
     attempts = tuple(Attempt(o.id, o.player, fleets[o.target].owner, Fire(o.action.value),
-                             fleets[o.subject].world if sited else None) for o in orders)
+                             fleets[o.subject].world) for o in orders)
     # NBL-D353 : l'appelant ne transmet un largage (`Fire.BOMB`) que dans le profil où il est une agression.
-    triggered = set(triggered_counterfires((*attempts, *aggressions), allies, bombs=True))
+    triggered = set(triggered_counterfires((*attempts, *aggressions), allies))
     return frozenset(o.id for o in orders if Fire(o.action.value) is Fire.DIRECT or o.id in triggered)
 
 
 def resolve_combat_shots(
     orders: tuple["Order", ...], fleets: dict[str, "Fleet"],
-    players: dict[str, "CombatPlayer"], movers: set[str], *, chains: bool = False,
-    direct_flees: AbstractSet[str] = frozenset(), aggressions: tuple[Attempt, ...] = (),
-    concentrated: bool = False, allow_fleet_depletion: bool = False,
+    players: dict[str, "CombatPlayer"], movers: set[str], *, aggressions: tuple[Attempt, ...] = (),
     jihads: Mapping[str, str] = MappingProxyType({}),
     carried: Mapping[str, int] = MappingProxyType({}),
-    fallback: bool = False,
-    allies: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
-) -> CombatResult:
+    allies: Mapping[str, tuple[str, ...]] = MappingProxyType({})) -> CombatResult:
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14.
 
     `carried` (lot C2) : populations transportées par flotte. Elles s'ajoutent aux MP dans la cargaison
     de la défense (R02 § VII.1.2 p. 37, « nombre de MP et de pop transportes ») ; la cargaison perdue est
     prise sur les MP d'abord, puis sur les populations (NBL-D115).
 
-    `fallback` (lot P8 de la parité) : chaque situation que le profil refuse suit la règle complète, au
-    lieu du refus. Quand le profil ne refuse rien, le résultat est le même, sans le paramètre comme avec :
-
-    - NBL-D163 : chaînes, cycles et tirs concentrés (`combat-chaines/1`, D11 de `tirs-concentres/1`),
-      flotte vidée par un tir ou en fuite (`flottes-videes/1`), fuite d'un saut direct (`fuite-directe/1`) ;
+    - NBL-D163 : chaînes, cycles et tirs concentrés se résolvent ensemble ; une flotte peut être vidée ;
     - NBL-D164 : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet sur sa
       cible, motivé (`IDLE_SHOOTER`, `IDLE_TARGET`) ; celui d'une flotte armée sur une cible vide reste une
       agression (tirs conditionnels), celui d'une flotte vide n'en est pas une ;
     - NBL-D165 : toute flotte qui quitte son monde fuit sous le tir qu'elle y reçoit, trajet compris
       (§ VII.1.6), aussi sous plusieurs tirs (D11, défense de fuite) ou quand son tireur est visé.
     """
-    if fallback:
-        chains = concentrated = allow_fleet_depletion = True
-        direct_flees = movers
     idle = {}
     for order in orders:
         left, right = fleets[order.subject], fleets[order.target]
         if not (left.vc + left.vt) or not (right.vc + right.vt):
-            if not fallback:
-                raise CombatOutsideSlice("combat_flotte_vide_hors_tranche")
             idle[order.id] = IDLE_SHOOTER if not (left.vc + left.vt) else IDLE_TARGET
     every = orders
     # NBL-D164 : le tir d'une flotte armée sur une enveloppe vide (`IDLE_TARGET`) est une agression (§ VII.1.3 p. 39,
     # « tout tir ») et déclenche les tirs conditionnels comme un autre ; celui d'une flotte vide (`IDLE_SHOOTER`) ne
     # tire pas (comme NBL-D148). Ni l'un ni l'autre ne touche sa cible.
-    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions, allies,
-                          sited=None in players)
+    fired = firing_orders(tuple(o for o in orders if idle.get(o.id) != IDLE_SHOOTER), fleets, aggressions, allies)
     orders = tuple(o for o in orders if o.id not in idle)
     active = {(o.subject, o.target) for o in orders if o.id in fired}
     incoming = defaultdict(list)
     for shooter, target in sorted(active):
         incoming[target].append(shooter)
-    if chains:
-        if not concentrated and any(len(firing) > 1 for firing in incoming.values()):
-            raise CombatOutsideSlice("tirs_concentres_hors_tranche")
-    else:
-        pairs = {tuple(sorted(direction)) for direction in active}
-        if len({ident for pair in pairs for ident in pair}) != 2 * len(pairs):
-            raise CombatOutsideSlice("combat_multilateral_hors_tranche")
     fleeing = {target for _, target in active} & movers
-    if fleeing - direct_flees:
-        raise CombatOutsideSlice("fuite_combat_hors_tranche")
-    if fleeing and not fallback:
-        involved = Counter(fleet for pair in active for fleet in pair)
-        if any(target in fleeing and (involved[shooter] != 1 or involved[target] != 1)
-               for shooter, target in active):
-            raise CombatOutsideSlice("fuite_combat_non_isole_hors_tranche")
-
     damage = {}
     grouped_losses = {}
     remaining = {}
@@ -269,33 +217,24 @@ def resolve_combat_shots(
         if len(firing) > 1:
             forces = tuple(_force(fleets[ident], players[fleets[ident].owner],
                                   jihad_bonus(jihads, fleets[ident].owner, second.owner)) for ident in firing)
-            # NBL-D383 : `None in players` (`with_neutral`) ne vaut que dans `complet/1`.
-            survivor, loss = resolve_concentrated(forces, target_force, fleeing=target in fleeing, each=None in players)
-            shares = ()
-            if None in players:
-                hits = sorted(((ident, shot_loss(force, target_force, fleeing=target in fleeing))
-                               for ident, force in zip(firing, forces)), key=lambda hit: shot_order(hit[0]))
-                shares = tuple(split_in_turn(loss.vc_lost + loss.vt_lost, tuple(hits)).items())
+            # NBL-D383 : chaque tir est arrondi à part.
+            survivor, loss = resolve_concentrated(forces, target_force, fleeing=target in fleeing)
+            hits = sorted(((ident, shot_loss(force, target_force, fleeing=target in fleeing))
+                           for ident, force in zip(firing, forces)), key=lambda hit: shot_order(hit[0]))
+            shares = tuple(split_in_turn(loss.vc_lost + loss.vt_lost, tuple(hits)).items())
             grouped_losses[target] = GroupedLoss(target, len(firing), loss, shares)
         else:
             first = fleets[shooter]
             shot = resolve_exchange(_force(first, players[first.owner], jihad_bonus(jihads, first.owner, second.owner)),
                                     target_force,
-                                    a_fires=True, b_fires=False, b_flees=target in fleeing)
+                                    b_fires=False, b_flees=target in fleeing)
             survivor = shot.b
             damage[shooter, target] = shot.at_b
-        # Dans la tranche ouverte, III.4 garde la flotte sans ses vaisseaux;
-        # le moteur règle ensuite le mouvement et l'enveloppe au poids de capture.
-        if not allow_fleet_depletion and not (survivor.vc + survivor.vt):
-            reason = ("fuite_flotte_detruite_hors_tranche" if target in fleeing
-                      else "combat_flotte_detruite_hors_tranche")
-            raise CombatOutsideSlice(reason)
         people = carried.get(target, 0)
         if people:
             # NBL-D115 : la place restante garde d'abord les populations ; les MP perdent le surplus.
             # NBL-D464 (`complet/1`) : les MP et le reste perdent chacun leur part, au prorata.
-            kept = (people_kept(target_force.cargo, survivor.cargo, people) if None in players
-                    else min(people, survivor.cargo))
+            kept = people_kept(target_force.cargo, survivor.cargo, people)
             if kept < people:
                 population_losses[target] = people - kept
             remaining[target] = replace(second, vc=survivor.vc, vt=survivor.vt, cargo_mp=survivor.cargo - kept)

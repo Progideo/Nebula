@@ -6,18 +6,19 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from nebula.durable import DurableGame
-from nebula.publication import PlayerAccessDenied, PublishedReport
+from nebula.publication import PlayerAccessDenied
 from nebula.turns import GameTurns, Mode
 from test_coloniser_n import VIEW_A, VIEW_B
 from test_publication import ACCOUNT_A, ACCOUNT_B, C_FLEET, C_HOME, MEMBERS, STATE, VIEW_C
 from test_turns import A_MOVE, H, TICK, TURN
+from parties import rapport
 
 
 class PlayerTurnContext(unittest.TestCase):
     def setUp(self):
         self.now = H - TICK
         self.clock = lambda: self.now
-        self.reports = tuple(PublishedReport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
+        self.reports = tuple(rapport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
 
     def assert_private(self, source):
         self.assertIsNone(source.player_turn(ACCOUNT_A))

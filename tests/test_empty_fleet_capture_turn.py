@@ -4,17 +4,16 @@ from dataclasses import replace
 from itertools import product
 import unittest
 
-from nebula.coloniser import (
-    EMPTY_FLEET_CAPTURE_PROFILE as PROFILE, Fleet, MERCHANT_CONVERSION_PROFILE, TRADE_PILOT_PROFILE, UnsupportedScenario,
-)
+from nebula.coloniser import COMPLETE_PROFILE, Fleet
 from nebula.knowledge import OwnFleet, WorldIntel, project_report
-from nebula.ordinary_capture import CaptureOutsideSlice, CaptureSite, OrbitFleet, classify_ordinary_capture
-from nebula.publication import PublishedReport
-from test_black_hole_traversal import A, B, JUMP, STATE as BASE, change, draws, record, run
-from parite_fuzz import before_p3
+from nebula.ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
+from test_black_hole_emigration import B, change
+from test_black_hole_traversal import A, JUMP, STATE as BASE, draws, run
+from test_research_turn import record
+from parties import avec, rapport
 
 
-STATE = replace(BASE, profile=PROFILE)
+STATE = replace(BASE, profile=COMPLETE_PROFILE)
 A_VT = Fleet("A-transport", "A", "T", 0, 1, 0, peaceful=False)
 A_OBSERVE = replace(A_VT, peaceful=True)
 B_EMPTY = Fleet("B-enveloppe", "B", "T", 0, 0, 0, peaceful=True)
@@ -23,7 +22,7 @@ NEUTRAL = Fleet("neutre", None, "T", 0, 0, 0, peaceful=False)
 
 
 def with_fleets(*fleets, state=STATE):
-    return replace(state, fleets=(*state.fleets, *fleets))
+    return avec(state, fleets=(*state.fleets, *fleets))
 
 
 def defended(owner="B"):
@@ -32,7 +31,7 @@ def defended(owner="B"):
 
 def report_with_fleets(prior, state):
     own = tuple(OwnFleet(f.id, f.world, f.vc, f.vt, f.cargo_mp) for f in state.fleets if f.owner == prior.player)
-    return PublishedReport(replace(prior, own_fleets=own))
+    return rapport(replace(prior, own_fleets=own))
 
 
 class EmptyFleetCaptureTests(unittest.TestCase):
@@ -45,11 +44,8 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, NEUTRAL.id), NEUTRAL)
         self.assertEqual([(e.kind, e.subject) for e in result.events if e.phase == "capture"],
                          [("neutralisation_flotte_vide", B_EMPTY.id)])
-        for profile in (TRADE_PILOT_PROFILE, MERCHANT_CONVERSION_PROFILE):
+        for profile in (COMPLETE_PROFILE, COMPLETE_PROFILE):
             with self.subTest(profile=profile.slice):
-                with before_p3(profile), self.assertRaisesRegex(UnsupportedScenario,
-                                                                "enveloppe_plusieurs_camps_hors_tranche"):
-                    run(state=replace(state, profile=profile))
                 # NBL-D105 (lot P3) : là où la base refusait, l'issue est celle de D15.
                 fallback = run(state=replace(state, profile=profile))
                 self.assertEqual((fallback.final.worlds, fallback.final.fleets),
@@ -68,7 +64,7 @@ class EmptyFleetCaptureTests(unittest.TestCase):
     def test_one_camp_takes_empty_envelopes_not_the_uninhabited_world(self):
         initial = with_fleets(A_VT, B_EMPTY, A_EMPTY, NEUTRAL)
         result = run(state=initial)
-        self.assertEqual(result, run(state=replace(initial, fleets=tuple(reversed(initial.fleets)))))
+        self.assertEqual(result, run(state=avec(initial, fleets=tuple(reversed(initial.fleets)))))
         site = record(result.final.worlds, "T")
         self.assertEqual((site.owner, site.population), (None, 0))
         for envelope in (B_EMPTY, NEUTRAL):
@@ -76,11 +72,8 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, A_EMPTY.id), A_EMPTY)
         self.assertEqual(tuple((e.subject, e.player) for e in result.events if e.kind == "capture_flotte_vide"),
                          ((B_EMPTY.id, "A"), (NEUTRAL.id, "A")))
-        with before_p3(TRADE_PILOT_PROFILE), self.assertRaisesRegex(UnsupportedScenario,
-                                                                    "enveloppe_monde_sans_population_hors_tranche"):
-            run(state=replace(initial, profile=TRADE_PILOT_PROFILE))
         # NBL-D105 (lot P3) : v6 prend les deux enveloppes pour A comme D15, le monde reste neutre.
-        fallback = run(state=replace(initial, profile=TRADE_PILOT_PROFILE))
+        fallback = run(state=replace(initial, profile=COMPLETE_PROFILE))
         self.assertEqual((fallback.final.worlds, fallback.final.fleets), (result.final.worlds, result.final.fleets))
 
     def test_no_camp_neutralizes_and_neutral_protection_and_alliances_are_bounded(self):
@@ -88,17 +81,9 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, B_EMPTY.id), replace(B_EMPTY, owner=None, peaceful=False))
         self.assertEqual(record(result.final.fleets, NEUTRAL.id), NEUTRAL)
         shielded = with_fleets(A_VT, B_EMPTY, state=change(STATE, "T", vi=1))
-        with before_p3(PROFILE), self.assertRaisesRegex(UnsupportedScenario, "enveloppe_protection_neutre_hors_tranche"):
-            run(state=shielded)
         # NBL-D105 (lot P3) : le VI du neutre et la VT d'A sont deux camps ; l'enveloppe de B devient neutre.
         self.assertEqual(record(run(state=shielded).final.fleets, B_EMPTY.id),
                          replace(B_EMPTY, owner=None, peaceful=False))
-        with self.assertRaisesRegex(CaptureOutsideSlice, "alliances_de_capture_hors_tranche"):
-            classify_ordinary_capture(CaptureSite(None, 0, 0, 0), tuple(),
-                                      local_alliances=(("A", "B"),), complete_envelopes=True)
-        with self.assertRaisesRegex(CaptureOutsideSlice, "flotte_neutre_armee_hors_tranche"):
-            classify_ordinary_capture(CaptureSite(None, 0, 0, 0), (OrbitFleet("N", None, 1, 0, False),),
-                                      complete_envelopes=True)
 
     def test_d15_never_changes_the_classification_of_the_world(self):
         envelope = OrbitFleet("E", "B", 0, 0, True)
@@ -106,12 +91,8 @@ class EmptyFleetCaptureTests(unittest.TestCase):
             site = CaptureSite(owner, population, vi, 0)
             fleets = (OrbitFleet("FA", "A", 0, 1, a_peace), OrbitFleet("FB", "B", 1, 0, b_peace))
             reference = classify_ordinary_capture(site, fleets)
-            if vi and (owner is None or population == 0):
-                with self.assertRaisesRegex(CaptureOutsideSlice, "enveloppe_protection_neutre_hors_tranche"):
-                    classify_ordinary_capture(site, (*fleets, envelope), complete_envelopes=True)
-            else:
-                updated = classify_ordinary_capture(site, (*fleets, envelope), complete_envelopes=True)
-                self.assertEqual(replace(updated, empty_fleets=()), reference)
+            updated = classify_ordinary_capture(site, (*fleets, envelope))
+            self.assertEqual(replace(updated, empty_fleets=()), reference)
 
     def test_full_black_hole_loss_is_captured_at_exit_but_does_not_create_contact(self):
         initial = with_fleets(A_OBSERVE, state=defended())

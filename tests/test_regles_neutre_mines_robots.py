@@ -9,12 +9,13 @@ from unittest.mock import patch
 from nebula import turns
 from nebula._jihad_turn import seed_jihad_ledger
 from nebula.coloniser import (
-    Action, Fleet, MiningWorld, Order, PopulationCargo, RouteOrder, resolve_turn, retyped_world,
+    Action, Fleet, MiningWorld, Order, PopulationCargo, RouteOrder, retyped_world,
 )
 from nebula.drafts import choices
 from nebula.knowledge import validate
 
 import partie_complete_mesure as M
+from parties import avec, resoudre
 
 A = Action
 
@@ -40,12 +41,12 @@ class RulesCase(unittest.TestCase):
     def build(self, worlds, *fleets, **registers):
         changed = tuple(retyped_world(w, **worlds[w.id]) if w.id in worlds else w for w in self.state.worlds)
         moved = {f.id: f for f in self.state.fleets} | {f.id: f for f in fleets}
-        return replace(self.state, worlds=changed, fleets=tuple(moved.values()), jihad=seed_jihad_ledger(changed),
+        return avec(self.state, worlds=changed, fleets=tuple(moved.values()), jihad=seed_jihad_ledger(changed),
                        **registers)
 
     def play(self, state, *orders):
         """Moteur seul, sans le repli de NBL-D339 : un cas non prévu ferait échouer le test."""
-        result = resolve_turn(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        result = resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
         self.assertEqual([o.id for o in result.outcomes if not o.applied], [])
         return ({w.id: w for w in result.final.worlds}, {f.id: f for f in result.final.fleets}, result)
 
@@ -173,7 +174,7 @@ class RulesTests(RulesCase):
         small = dict(population=10, cap=30, industries=10, mp=30)
         state = self.build({self.home: small, self.near: dict(self.neutral, vp=0)},
                            Fleet(self.guard, self.empire, self.home, 9, 0, 0, True))
-        result = resolve_turn(state, M.frozen(state, (
+        result = resoudre(state, M.frozen(state, (
             Order("a", self.empire, A.EMIGRATE, self.home, self.near, 10),
             Order("b", self.empire, A.TRANSFER_VC_TO_VI, self.guard, None, 2))), M.rm.seeded_draws(5))
         self.assertEqual({o.id: o.reason for o in result.outcomes}, {"a": None, "b": None})  # NBL-D392 : le monde reste neutre.

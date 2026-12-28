@@ -13,6 +13,7 @@ from nebula.drafts import DraftStore, DraftUnavailable, choices
 from nebula.knowledge import DetailedFleet, MevaWorldDetails, OwnPosturedFleet, OwnTreasure, WorldDetails, validate
 from nebula.treasure_inventory import TreasureLocation
 from test_lot_q_interface import VIEW
+from parties import avec
 
 ROLES = ("empereur", "marchand", "pirate", "antiquaire", "explorateur", "missionnaire", "robotron")
 RECIPIENTS = ("B", "C")
@@ -34,7 +35,7 @@ class Board:
             yield from choices(self.view, world, COMPLETE_PROFILE, foreign_fleets=FOREIGN, recipients=RECIPIENTS, own_role=self.role)
 
     def form(self, choice, edit=None):
-        return _form("/carte", self.view, COMPLETE_PROFILE, self.draft, choice, edit)
+        return _form("/carte", self.view, self.draft, choice, edit)
 
     def send(self, operation, **values):
         treasures = values.pop("treasure_report", None)
@@ -102,7 +103,7 @@ class OrderFormTests(unittest.TestCase):
 
     def test_meva_places_left_are_counted_over_all_fleets(self):
         details = MevaWorldDetails(*(getattr(VIEW.worlds[1].details, f.name) for f in fields(WorldDetails)), meva_count=5)
-        view = replace(VIEW, worlds=(VIEW.worlds[0], replace(VIEW.worlds[1], details=details), VIEW.worlds[2]))
+        view = avec(VIEW, worlds=(VIEW.worlds[0], replace(VIEW.worlds[1], details=details), VIEW.worlds[2]))
         orders = tuple(Order(str(i), "A", Action.MEVA, fleet, "CAP", amount) for i, (fleet, amount) in enumerate((("F1", 2), ("F2", 1))))
         view = replace(view, own_fleets=tuple(OwnPosturedFleet(f, "N", 5, 0, 0, False) for f in ("F1", "F2")))
         self.assertEqual(_meva_overflows(view, orders), {})

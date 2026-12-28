@@ -3,7 +3,7 @@
 from collections import Counter
 from dataclasses import replace
 
-from .research import ResearchCredit, ResearchOutsideSlice, Technology, allocate_research, standard_terms
+from .research import ResearchCredit, Technology, allocate_research, standard_terms
 
 
 _FIELDS = {
@@ -26,22 +26,19 @@ def _allocate(player, technology, amount):
     return allocate_research(terms, credit, amount)
 
 
-def validate_research(player, *, with_combat=False, with_observation=False):
-    technologies = _LEGACY + (_COMBAT if with_combat else ()) + (_OBSERVATION if with_observation else ())
+def validate_research(player):
+    technologies = _LEGACY + _COMBAT + _OBSERVATION
     for technology in technologies:
         _allocate(player, technology, 0)
 
 
-def advance_research(players, investments, *, with_ali_intelligence=False):
+def advance_research(players, investments):
     totals = Counter()
     for player, technology, amount in investments:
         totals[player, technology] += amount
     levels = {}
     for (ident, technology), amount in sorted(totals.items()):
         progress = _allocate(players[ident], technology, amount)
-        if technology is Technology.ALI and progress.level > 1 and not with_ali_intelligence:
-            # Les profils antérieurs ne publient pas les renseignements militaires.
-            raise ResearchOutsideSlice("niveau_ali_hors_tranche")
         level, retained = _FIELDS[technology]
         current = levels.setdefault(ident, {})
         current.update({level: progress.level, retained: progress.retained_up})
@@ -66,5 +63,5 @@ def potential_dep(dep, up, role=None):
     """Borne avec le plus haut crédit possible, jamais une prédiction."""
     if up <= 0:
         return dep
-    terms = standard_terms(role, Technology.DEP) if role is not None else _DEP_TERMS
+    terms = standard_terms(role, Technology.DEP)
     return min(terms.maximum, dep + (up + terms.cost - 1) // terms.cost)

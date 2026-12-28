@@ -1,6 +1,5 @@
 """Rappels d'interface sur connaissance publiée, indépendants de l'arbitrage."""
 
-from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
@@ -8,6 +7,7 @@ from nebula._send_checks import reminders_of
 from nebula.coloniser import Action, Order
 from nebula.knowledge import OwnFleet, WorldDetails, WorldIntel
 from test_coloniser_n import VIEW_A
+from parties import avec
 
 
 class SendChecksTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class SendChecksTests(unittest.TestCase):
     def test_ordres_reconnus_par_les_rappels(self):
         """Robots, mise en valeur et trésors sont aussi des ordres (NBL-D415)."""
         world = WorldIntel("FA", VIEW_A.turn, details=WorldDetails(VIEW_A.player, 10, 10, 3, 5, 0, 0, 0))
-        view = replace(VIEW_A, worlds=(world,), own_fleets=(OwnFleet("F1", "FA", 2, 0, 0), OwnFleet("F2", "FA", 0, 0, 0)))
+        view = avec(VIEW_A, worlds=(world,), own_fleets=(OwnFleet("F1", "FA", 2, 0, 0), OwnFleet("F2", "FA", 0, 0, 0)))
         kept = lambda action, subject, target=None, amount=None, pieces=(): [
             (r.kind, r.subject, r.empty) for r in reminders_of(view, (Order("o", VIEW_A.player, action, subject, target, amount),), pieces)]
         first, empty, production = ("flotte", "F1", False), ("flotte", "F2", True), ("monde", "FA", False)

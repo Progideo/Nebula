@@ -1,6 +1,5 @@
 """Lot « Reprise croisée » : contrefaçons du point de reprise refusées (NBL-D186 et suivantes)."""
 
-import json
 import unittest
 
 from nebula import _checkpoint
@@ -8,74 +7,11 @@ from test_robotron_cargaison import FlowTests, load_r, setup, war
 from test_turns import H
 
 
-def _cycle(case):
-    # Robotron M charge 3 robots depuis son monde robotisé M0 ; l'Empereur E y a une flotte (rencontre).
-    state = setup(war("FM", "M", "M0", 4), war("FE", "E", "M0", 1))
-    app, result, plan = FlowTests.cycle(case, state, "M", (load_r("c", "M", "FM", 3),))
-    return _checkpoint.capture(app, {state.turn: plan}), result
-
-
 def _resolved():
     case = unittest.TestCase()
     state = setup(war("FM", "M", "M0", 4), war("FE", "E", "M0", 1))
     app, result, _ = FlowTests.cycle(case, state, "M", (load_r("c", "M", "FM", 3),))
     return state, app._publication._resolved[state.turn].batch.orders, result
-
-
-class PublishedReportForgeryTests(unittest.TestCase):
-    def setUp(self):
-        self.payload, self.result = _cycle(self)
-
-    def restore(self, mutate):
-        data = json.loads(self.payload)
-        reports = {r["knowledge"]["player"]: r for r in data["turns"][-1]["reports"]}
-        mutate(reports)
-        return _checkpoint.restore(json.dumps(data, sort_keys=True, separators=(",", ":")), lambda: H)
-
-    def rejected(self, mutate):
-        with self.assertRaisesRegex(ValueError, "point_de_reprise_incoherent"):
-            self.restore(mutate)
-
-    def test_untouched_checkpoint_restores_identically(self):
-        self.assertEqual(_checkpoint.capture(*_checkpoint.restore(self.payload, lambda: H)), self.payload)
-        self.assertEqual(_checkpoint.capture(*self.restore(lambda reports: None)), self.payload)
-
-    def test_published_converts_are_bound_to_the_register(self):
-        # Convertis publiés d'un monde vu : ceux du registre final (nombre et Foi), lot M2.
-        import test_missionnaire_convertis as m2
-
-        app, now = _converts_game()
-        self.assertIsNotNone(app.submit("compte-e", 4, (m2.E_ALL_N,)).receipt)
-        now[0] = H
-        batch = app.close(4)
-        app.resolve(4, m2.fixed_draw)
-        result = app._publication._resolved[4].result
-        plan = _checkpoint.DrawPlan(batch.reference, _checkpoint.DRAW_VERSION, tuple(
-            _checkpoint.PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-        app.publish(4)
-        payload = _checkpoint.capture(app, {4: plan})
-        self.assertEqual(_checkpoint.capture(*_checkpoint.restore(payload, lambda: H)), payload)
-
-
-def _converts_game():
-    import test_missionnaire_convertis as m2
-
-    for name in dir(m2):
-        cls = getattr(m2, name)
-        if isinstance(cls, type) and issubclass(cls, unittest.TestCase) and hasattr(cls, "game") \
-                and hasattr(cls, "test_checkpoint_round_trip_and_next_turn_consistency"):
-            return cls("test_checkpoint_round_trip_and_next_turn_consistency").game()
-    raise AssertionError("fixture_absente")
-
-
-class CargoEventForgeryTests(unittest.TestCase):
-    """NBL-D187 : un chargement ou un déchargement publié est rattaché à un ordre du lot gelé."""
-
-    def setUp(self):
-        self.state, self.orders, self.result = _resolved()
-
-    def test_legitimate_events_pass(self):
-        self.assertIn("chargement_robots", {e.kind for e in self.result.events})
 
 
 class CargoLossPlayerForgeryTests(unittest.TestCase):

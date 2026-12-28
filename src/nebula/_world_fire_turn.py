@@ -19,9 +19,9 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from ._combat_turn import (
-    _DEFENCE, _force, attack_power, jihad_bonus, number_order, split_grouped_loss,
+    _DEFENCE, _force, jihad_bonus, number_order, split_grouped_loss,
 )
-from .duel import NavalForce, resolve_concentrated, resolve_exchange, shot_loss
+from .duel import NavalForce, shot_loss
 
 if TYPE_CHECKING:
     from .coloniser import Order
@@ -76,7 +76,7 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         world = worlds[fleet.world]
         if not (fleet.vc + fleet.vt):
             refused.append((o, EMPTY_FLEET))
-        elif world.owner == o.player and None not in players or world.owner not in players:
+        elif world.owner not in players:
             # NBL-D347 : le neutre se vise dans `complet/1` ; NBL-D440 : son propre monde aussi, comme dans l'original.
             refused.append((o, NOT_ADMISSIBLE))
         else:
@@ -88,43 +88,9 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         total = shield + main
         # III.5.1 et § VII.1.1 : VP, VI, populations et industries ont les caractéristiques d'un VC du propriétaire.
         target = NavalForce(total, 0, 0, 0, _DEFENCE[players[world.owner].defence], 1)
-        if None in players:
-            planned.append(_fire_in_turn(group, world, kind, shield, main, target, fleets, players, jihads,
-                                         converted.get(ident, 0) if converted and kind == POPULATIONS else 0))
-            continue
-        forces = tuple(_force(fleets[o.subject], players[o.player], jihad_bonus(jihads, o.player, world.owner))
-                       for o in group)
-        if len(forces) == 1:
-            loss = resolve_exchange(forces[0], target, a_fires=True, b_fires=False).at_b.vc_lost
-        else:
-            loss = resolve_concentrated(forces, target, each=None in players)[1].vc_lost  # NBL-D383
-        shield_lost = min(loss, shield)
-        main_lost = loss - shield_lost
-        held = converted.get(ident, 0) if converted is not None and kind == POPULATIONS else 0
-        if held:
-            from .coloniser import _split_cargo_loss  # Le moteur importe ce module.
-            lost_n, lost_c = _split_cargo_loss(main_lost, main - held, held)
-            if len(group) == 1:
-                shares = (WorldFireShare(group[0], shield_lost, main_lost, lost_c),)
-            else:
-                powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player],
-                                                        jihad_bonus(jihads, o.player, world.owner))) for o in group)
-                by_shield = split_grouped_loss(shield_lost, powers)
-                by_n, by_c = split_grouped_loss(lost_n, powers), split_grouped_loss(lost_c, powers)
-                shares = tuple(WorldFireShare(o, by_shield[o.subject], by_n[o.subject] + by_c[o.subject],
-                                              by_c[o.subject]) for o in group)
-            planned.append(WorldFire(ident, kind, world.owner, shield_lost, main_lost, shares, lost_c))
-            continue
-        if len(group) == 1:
-            shares = (WorldFireShare(group[0], shield_lost, main_lost),)
-        else:
-            # NBL-D60 et NBL-D68 : part de chaque tireur au prorata de sa puissance exacte (D11), VP (ou VI) et
-            # populations (ou industries) partagés séparément, comme les non-convertis et les convertis (NBL-D134).
-            powers = tuple((o.subject, attack_power(fleets[o.subject], players[o.player],
-                                                    jihad_bonus(jihads, o.player, world.owner))) for o in group)
-            by_shield, by_main = split_grouped_loss(shield_lost, powers), split_grouped_loss(main_lost, powers)
-            shares = tuple(WorldFireShare(o, by_shield[o.subject], by_main[o.subject]) for o in group)
-        planned.append(WorldFire(ident, kind, world.owner, shield_lost, main_lost, shares))
+        planned.append(_fire_in_turn(group, world, kind, shield, main, target, fleets, players, jihads,
+                                     converted.get(ident, 0) if converted and kind == POPULATIONS else 0))
+        continue
     return tuple(planned), tuple(refused)
 
 
@@ -160,7 +126,7 @@ def world_fire_events(planned, robotized, emptied, faiths=None, jihads=MappingPr
     for shot in planned:
         populations = shot.kind == POPULATIONS
         faith = None
-        if faiths is not None and populations and shot.world in faiths:
+        if populations and shot.world in faiths:
             faith, held = faiths[shot.world]
             found.append(("convertis_avant_tir", shot.world, faith, None, held))
         for share in shot.shares:

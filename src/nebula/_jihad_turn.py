@@ -11,11 +11,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Mapping, Optional
 
-from ._combat_turn import _ATTACK, fire_may_deplete
 
-# R02 § VI.4.1 p. 29.
-JIHAD_ATTACK_BONUS = 4  # « il dispose de +4 en ATT contre son ennemi, quel que soit son niveau d'ATT »
-JIHAD_POINTS = 2  # « 2 points par population ou vaisseau ennemi ou industrie détruit »
 JIHAD_CHANGE_DELAY = 5  # « Le missionnaire peut changer son Jihad 5 tours après l'avoir déclaré »
 CORRUPTION_TURNS = 5  # « L'ennemi a possédé 5 tours ou plus le monde (pas forcément consécutivement) »
 
@@ -107,7 +103,7 @@ def check_jihad_ledger(ledger, roles: Mapping[str, str], worlds: Mapping[str, ob
 
 
 def jihad_targets(ledger: Optional[JihadLedger]) -> dict[str, str]:
-    return {} if ledger is None else {j.missionary: j.target for j in ledger.jihads}
+    return {j.missionary: j.target for j in ledger.jihads}
 
 
 def declaration_refusal(ledger: JihadLedger, roles: Mapping[str, str], turn: int,
@@ -125,11 +121,6 @@ def declaration_refusal(ledger: JihadLedger, roles: Mapping[str, str], turn: int
     if turn < current.declared + JIHAD_CHANGE_DELAY:
         return "changement_de_jihad_trop_tot"
     return None
-
-
-def change_allowed_from(jihad: Jihad) -> int:
-    """Premier tour où une nouvelle déclaration est admise (NBL-D62)."""
-    return jihad.declared + JIHAD_CHANGE_DELAY
 
 
 def jihad_conflicts(orders, action) -> tuple[tuple[str, ...], ...]:
@@ -160,7 +151,7 @@ def is_corrupted(record: Optional[WorldRecord], owner: Optional[str], player: Op
 
 
 def corruption_index(ledger: Optional[JihadLedger]) -> dict[str, WorldRecord]:
-    return {} if ledger is None else {record.world: record for record in ledger.worlds}
+    return {record.world: record for record in ledger.worlds}
 
 
 def settle_counters(ledger: JihadLedger, worlds, events) -> JihadLedger:
@@ -186,54 +177,3 @@ def settle_counters(ledger: JihadLedger, worlds, events) -> JihadLedger:
         counts[world.owner] += 1
         records[world.id] = WorldRecord(world.id, first, tuple(sorted(counts.items())))
     return JihadLedger(ledger.jihads, tuple(records[k] for k in sorted(records)))
-
-
-def jihad_awards(destructions, roles: Mapping[str, str], targets: Mapping[str, str],
-                 corrupted_sites, uncorrupted=()) -> tuple[Counter, tuple, tuple]:
-    """NBL-D64 : +2 points par vaisseau détruit en Jihad ; sépare les destructions de D59.
-
-    `destructions` : sextuplets (auteur, unité, joueur visé, cible, nombre,
-    monde du tir) ; `corrupted_sites(auteur, monde)` dit si le monde du tir (le
-    monde visé, ou l'orbite de la flotte visée au poids 14) est corrompu par la
-    cible du Jihad de l'auteur. Le monde est porté par la destruction : il
-    n'est jamais déduit de l'identifiant de la cible, qu'une flotte peut
-    partager avec un monde. Une destruction
-    en Jihad ne coûte jamais le point de pénalité de D59. Rend les gains, les
-    destructions ordinaires (pour D59) et les destructions en Jihad.
-
-    `uncorrupted` : identités (`id`) des destructions que le monde corrompu ne
-    couvre pas (industries d'un monde par « F_f * I », R02 § VI.4.1 : le +2 du
-    monde corrompu ne vaut que pour « vaisseaux et populations », NBL-D181) ;
-    elles ne rapportent +2 que si le joueur visé est la cible du Jihad.
-    """
-    gains, rest, holy = Counter(), [], []
-    for entry in destructions:
-        author, _, victim, _, count, site = entry
-        aim = targets.get(author)
-        if (count and roles.get(author) == "missionnaire" and aim is not None
-                and (victim == aim or (id(entry) not in uncorrupted and corrupted_sites(author, site)))):
-            gains[author] += JIHAD_POINTS * count
-            holy.append(entry)
-        else:
-            rest.append(entry)
-    return gains, tuple(rest), tuple(holy)
-
-
-def jihad_fire_may_deplete(shooters, attack: int, total: int, defence: Optional[int]) -> bool:
-    """NBL-D63 : le tir en Jihad peut-il, au pire cas, vider la flotte visée ?
-
-    Garde du dépôt (code `tir_en_jihad_destruction_complete_hors_tranche`) : la
-    base refuse à la résolution une flotte vidée par un tir
-    (`combat_flotte_detruite_hors_tranche`, `fuite_flotte_detruite_hors_tranche`),
-    et le +4 peut vider une flotte que M6 laisserait en vie. `shooters` donne
-    les (VC, VT) des flottes du Missionnaire qui tirent sur la flotte, `attack`
-    son ATT au plus haut ce tour, `total` la taille publiée de la flotte visée
-    et `defence` le DEF publié de sa cible, `None` s'il ne le connaît pas.
-
-    Même formule que la résolution (R02 § VII.1.2 p. 37, NBL-D11 pour plusieurs
-    flottes du même tireur) : puissance exacte avec le +4, un seul arrondi.
-    Pire cas pour la cible : DEF 1 s'il est inconnu, le plus fort des
-    coefficients VC et VT (70), cargaison pleine (coefficient doublé) et pas de
-    fuite (qui divise la défense par deux).
-    """
-    return fire_may_deplete(shooters, min(attack + JIHAD_ATTACK_BONUS, len(_ATTACK) - 1), total, defence)

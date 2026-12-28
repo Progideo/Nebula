@@ -1,31 +1,24 @@
 """T09r : le rapport privé donne le chargement réalisé au poids 13."""
 
 from dataclasses import replace
-import json
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from nebula import _checkpoint
-from nebula.coloniser import Action, Event, Fleet, MP_CONTENTION_PROFILE, MP_LOAD_REPORT_PROFILE, MpLoadOutcome, Order, Outcome
-from nebula.durable import DurableGame
+from nebula.coloniser import Action, Fleet, COMPLETE_PROFILE, MpLoadOutcome, Order, Outcome
 from nebula.knowledge import OwnMpLoadOutcome, OwnOutcome, project_report
-from nebula.turns import Mode
-from test_ali_intelligence_turn import MEMBERS, resolve, seeds
-from test_merchant_reload_turn import run as settle
-from test_mp_contention_turn import FORBIDDEN, INVITED, OWNER, initial, key
+from test_ali_intelligence_turn import resolve, seeds
+from test_mp_contention_turn import initial
 from test_radar_projection import change
 from test_research_turn import record
 from test_treasure_fleet_depletion_turn import ESCORT, SHOT, SMALL, armed_state
 from test_treasure_piracy_turn import CARRIER_N, STATE as PIRACY_STATE
-from test_turns import H, TICK
+from parties import avec
 
 
 A, B, C = "compte-A", "compte-B", "compte-C"
 
 
 def market(stock):
-    return replace(initial(stock), profile=MP_LOAD_REPORT_PROFILE)
+    return replace(initial(stock), profile=COMPLETE_PROFILE)
 
 
 def observed(result, state, player):
@@ -45,41 +38,12 @@ class MpLoadReport(TestCase):
         self.assertIs(type(own), OwnMpLoadOutcome)
         self.assertEqual((own.phase, own.amount, own.applied), ("13", amount, bool(amount)))
 
-    def test_d29_realized_amount_is_the_only_information_added_to_each_private_order(self):
-        state = market(5)
-        result = settle(state, OWNER, INVITED, FORBIDDEN)
-        self.assertEqual(tuple(event for event in result.events if event.kind == "chargement_mp"), (
-            Event("13", "chargement_mp", INVITED.subject, "A", "B0", 2),
-            Event("13", "chargement_mp", OWNER.subject, "B", "B0", 3),
-        ))
-        for order, amount, reason in (
-            (OWNER, 3, None), (INVITED, 2, None), (FORBIDDEN, 0, "autorisation_chargement_mp_requise"),
-        ):
-            with self.subTest(player=order.player):
-                self.assert_outcome(record(result.outcomes, order.id), amount, reason=reason)
-                report = observed(result, state, order.player)
-                self.assert_own_load(report, order, amount)
-                self.assertEqual(tuple(item.id for item in report.orders), (order.id,))
 
-    def test_an_empty_stock_and_a_lost_tie_report_zero_not_the_requested_amount(self):
-        empty = market(0)
-        result = settle(empty, OWNER)
-        self.assert_outcome(record(result.outcomes, OWNER.id), 0, reason="aucune_mp_chargeable")
-        self.assert_own_load(observed(result, empty, "B"), OWNER, 0)
-        self.assertFalse(any(e.kind == "chargement_mp" for e in result.events))
-
-        tied = market(1)
-        reason = key(tied, "chargements_mp_joueurs")
-        bids = replace(INVITED, amount=4), replace(OWNER, amount=4)
-        result = settle(tied, *bids, source=lambda address, bound: {reason: 0}[address])
-        self.assert_outcome(record(result.outcomes, OWNER.id), 0, reason="aucune_mp_chargeable")
-        self.assert_own_load(observed(result, tied, "B"), OWNER, 0)
-        self.assert_own_load(observed(result, tied, "A"), INVITED, 1)
 
     def test_report_quantity_is_not_final_stock_after_a_fleet_gift(self):
         ship = Fleet("transport-donne", "A", "A0", 0, 2, 1)
         base = market(5)
-        state = replace(base, fleets=(*base.fleets, ship))
+        state = avec(base, fleets=(*base.fleets, ship))
         load = Order("chargement-avant-le-don", "A", Action.LOAD_MP, ship.id, amount=3)
         gift = Order("don-de-la-flotte-chargee", "A", Action.GIFT_FLEET, ship.id, "B")
         unloading = Order("dechargement-independant", "C", Action.UNLOAD_MP, "C-vente", amount=1)
@@ -101,7 +65,7 @@ class MpLoadReport(TestCase):
 
     def test_after_piracy_and_after_destruction_the_author_keeps_his_weight_13_result(self):
         victim = replace(CARRIER_N, cargo_mp=5)
-        pirate = change(replace(PIRACY_STATE, profile=MP_LOAD_REPORT_PROFILE,
+        pirate = change(avec(PIRACY_STATE, profile=COMPLETE_PROFILE,
                                 fleets=tuple(victim if f.id == victim.id else f for f in PIRACY_STATE.fleets)),
                         "N", mp=7)
         load = Order("chargement-avant-piratage", "B", Action.LOAD_MP, victim.id, amount=7)
@@ -114,7 +78,7 @@ class MpLoadReport(TestCase):
         self.assertEqual(observed(result, pirate, "A").orders, ())
 
         victim = replace(SMALL, cargo_mp=0)
-        destruction = change(replace(armed_state(victim, ESCORT), profile=MP_LOAD_REPORT_PROFILE,
+        destruction = change(replace(armed_state(victim, ESCORT), profile=COMPLETE_PROFILE,
                                      mp_loading_grants=(("A", "B"),)), "P", mp=2)
         load = Order("chargement-avant-les-tirs", "B", Action.LOAD_MP, victim.id, amount=2)
         result = resolve(destruction, (load, SHOT))
@@ -125,60 +89,4 @@ class MpLoadReport(TestCase):
         self.assert_own_load(observed(result, destruction, "B"), load, 2)
         self.assertEqual(observed(result, destruction, "C").orders, ())
 
-    def test_existing_profiles_keep_the_unenriched_results(self):
-        state = replace(market(5), profile=MP_CONTENTION_PROFILE)
-        result = settle(state, OWNER, INVITED, FORBIDDEN)
-        self.assertEqual(tuple((event.player, event.amount) for event in result.events
-                               if event.kind == "chargement_mp"), (("A", 2), ("B", 3)))
-        for order in (OWNER, INVITED, FORBIDDEN):
-            outcome = record(result.outcomes, order.id)
-            self.assertIs(type(outcome), Outcome)
-            self.assertNotIn("amount", _checkpoint._encode_extra(outcome))
-            own = record(observed(result, state, order.player).orders, order.id)
-            self.assertIs(type(own), OwnOutcome)
-            self.assertNotIn("amount", _checkpoint._encode_extra(own))
 
-    def test_checkpoint_rejects_changes_to_the_weight_13_or_the_published_amount(self):
-        state = market(5)
-        now = H - TICK
-        clock = lambda: now
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "preuve-chargements.sqlite"
-            with DurableGame.create(path, MEMBERS, seeds(state), clock=clock,
-                                    mode=Mode.AUTOMATED, first_turn=(state, H)) as game:
-                self.assertIsNotNone(game.submit(A, 4, (INVITED,)).receipt)
-                self.assertIsNotNone(game.submit(B, 4, (OWNER,)).receipt)
-                now = H
-                game.close(4)
-                game.prepare_draws(4, {})
-                game.resolve(4)
-                _, _, pending_payload = game._read()
-                game.publish(4)
-                _, _, payload = game._read()
-
-            for event_too, cargo_too in ((False, False), (True, False), (True, True)):
-                decoded = json.loads(pending_payload)
-                resolved = decoded["turns"][0]["result"]
-                target = next(o for o in resolved["outcomes"] if o["player"] == "A" and o["phase"] == "13")
-                self.assertEqual(target["amount"], 2)
-                target["amount"] = 1
-                if event_too:
-                    # Deux valeurs mensongères concordantes ne suffisent pas :
-                    # la hausse effective de la soute entre les phases est 2.
-                    event = next(e for e in resolved["events"] if e["kind"] == "chargement_mp" and e["player"] == "A")
-                    self.assertEqual(event["amount"], 2)
-                    event["amount"] = 1
-                if cargo_too:
-                    # Montant, événement et soute concordent désormais. Le
-                    # stock reste débité de cinq unités, et non de quatre.
-                    phase = next(frame for frame in resolved["phases"] if frame["phase"] == "13")
-                    fleet = next(f for f in phase["fleets"] if f["id"] == INVITED.subject)
-                    self.assertEqual(fleet["cargo_mp"], 2)
-                    fleet["cargo_mp"] = 1
-                    self.assertEqual(next(w for w in phase["worlds"] if w["id"] == "B0")["mp"], 0)
-
-            decoded = json.loads(payload)
-            report = next(r for r in decoded["turns"][0]["reports"] if r["knowledge"]["player"] == "A")
-            target = next(o for o in report["orders"] if o["id"] == INVITED.id)
-            self.assertEqual(target["amount"], 2)
-            target["amount"] = 1

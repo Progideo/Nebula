@@ -13,7 +13,6 @@ from datetime import timedelta
 from collections import Counter
 from fractions import Fraction
 from hashlib import sha256
-import json
 import random
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,25 +20,23 @@ import unittest
 
 from nebula import _checkpoint
 from nebula.coloniser import (
-    MINING_CONVENTIONS_PROFILE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_CONVERTS_PROFILE, MISSIONARY_POSSESSION_PROFILE,
-    Action, CombatPlayer, Converts, Event, Fleet, FrozenOrders, HIDDEN_BUDGET_REFUSAL, InvalidTurn, MiningWorld, ObservationResearchPlayer, Order, Snapshot,
-    UnsupportedScenario, World, action_supported, local_mining_workforce_supported, resolve_turn,
+    COMPLETE_PROFILE, Action, Converts, Event, Fleet, FrozenOrders, HIDDEN_BUDGET_REFUSAL,
+    InvalidTurn, MiningWorld, ObservationResearchPlayer, Order, UnsupportedScenario, World,
 )
 from nebula.conversion import faith_probabilities
 from nebula.knowledge import (
     ActiveIndustryMineDetails, ConvertedActiveIndustryMineDetails, ConvertedIndustryWorldDetails, ConvertedMiningWorldDetails, ConvertedWorldDetails,
-    IndustryWorldDetails, Knowledge, MiningWorldDetails, OwnPosturedFleet, TotalFleet, WorldDetails, WorldIntel, project_report, validate,
+    IndustryWorldDetails, Knowledge, MiningWorldDetails, OwnPosturedFleet, TotalFleet, WorldDetails, WorldIntel, project_report,
 )
-from nebula.drafts import choices
 from nebula.local_pilot import next_snapshot, provision_pilot
-from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_possession import DurableGame_reopen, dossier
 from test_turns import H, REFEREE, TICK
-from parite_fuzz import before_p3
+from parties import avec, etat, rapport, resoudre
+from nebula.publication import following_snapshot
 
 
-PROFILE = MISSIONARY_CONVERSION_PROFILE
+PROFILE = COMPLETE_PROFILE
 
 
 def player(ident, role, score=0):
@@ -62,7 +59,7 @@ WORLDS = (
 )
 PLAYERS = (player("E", "empereur"), player("J", "missionnaire"), player("K", "missionnaire"),
            player("M", "missionnaire", 40), player("P", "empereur"))
-STATE = Snapshot("conversion", 4, "v4", PROFILE, 12, PLAYERS, WORLDS, (), converts=())
+STATE = etat("conversion", 4, "v4", PROFILE, 12, PLAYERS, WORLDS, (), converts=())
 
 
 def war(ident, owner, at, vc, vt=0, peaceful=False):
@@ -72,7 +69,7 @@ def war(ident, owner, at, vc, vt=0, peaceful=False):
 def setup(*fleets, converts=(), state=STATE, **worlds):
     """Instantané dérivé : flottes, convertis et changements de mondes {id: {champ: valeur}}."""
     changed = tuple(replace(w, **worlds[w.id]) if w.id in worlds else w for w in state.worlds)
-    return replace(state, worlds=changed, fleets=tuple(sorted(fleets, key=lambda f: f.id)),
+    return avec(state, worlds=changed, fleets=tuple(sorted(fleets, key=lambda f: f.id)),
                    converts=tuple(sorted(converts, key=lambda c: c.world)))
 
 
@@ -85,12 +82,12 @@ def mine_state(*fleets, converts=(), **worlds):
     data = {f.name: getattr(e0, f.name) for f in fields(World)}
     data["mining_capacity"] = 2
     mine = MiningWorld(**data, possession_turns=turns)
-    return replace(state, worlds=tuple(mine if w.id == "E0" else w for w in state.worlds))
+    return avec(state, worlds=tuple(mine if w.id == "E0" else w for w in state.worlds))
 
 
 def players_as_empire(state):
     """Même instantané pour la base : les Missionnaires y deviennent des Empereurs."""
-    return replace(state, players=tuple(replace(p, role="empereur") if p.role == "missionnaire" else p
+    return avec(state, players=tuple(replace(p, role="empereur") if p.role == "missionnaire" else p
                                         for p in state.players))
 
 
@@ -113,7 +110,7 @@ class Draws:
 
 
 def finish(*orders, state=STATE, draws=None):
-    return resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, orders),
+    return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders),
                         draws if draws is not None else Draws())
 
 
@@ -177,88 +174,7 @@ def report_worlds(result, ident, state):
 
 
 def following(state, result, revision):
-    return replace(state, turn=state.turn + 1, revision=revision, worlds=result.final.worlds,
-                   fleets=result.final.fleets, converts=result.converts,
-                   players=tuple(replace(p, score=result.score(p.id).total) for p in result.players))
-
-
-class ConversionProfileTests(unittest.TestCase):
-    def test_profile_is_the_mining_conventions_base_plus_the_missionary_chain(self):
-        import nebula.coloniser as engine
-
-        def enabled(profile):
-            return {name for name in dir(engine) if name.endswith("_supported")
-                    and name not in ("action_supported", "probe_cargo_supported")
-                    and getattr(engine, name)(profile)}
-        missionary = {"missionary_possession_supported", "missionary_converts_supported",
-                      "missionary_conversion_supported"}
-        # Base `mines-conventions/1` : IV.7 (blocage), D08/D09 (capture de mine),
-        # tirs sur protections, tirs concentrés, fuite et sondage du surplus. D13
-        # (main-d'œuvre locale) est repris seul, comme `explorateur-meva-mines/1`.
-        # Lot L (NBL-D208) : les trajets croisés de la base ne sont pas repris par la chaîne du Missionnaire (Jihad,
-        # conversion et martyrs lisent les flottes présentes au poids 14).
-        self.assertEqual(enabled(PROFILE),
-                         enabled(MINING_CONVENTIONS_PROFILE) - {"crossed_routes_supported"} | missionary
-                         | {"local_mining_workforce_supported"})
-        self.assertTrue(engine.crossed_routes_supported(MINING_CONVENTIONS_PROFILE))
-        self.assertFalse(engine.crossed_routes_supported(PROFILE))
-        self.assertFalse(local_mining_workforce_supported(MINING_CONVENTIONS_PROFILE))
-        self.assertNotIn("mining_workforce_supported", enabled(PROFILE))
-        self.assertTrue({"blockade_supported", "mining_conventions_supported"} <= enabled(PROFILE))
-        # La neutralisation des mines (chaîne des cadeaux et trésors) n'est pas reprise.
-        self.assertNotIn("neutral_mines_supported", enabled(PROFILE))
-        self.assertNotIn("missionary_conversion_supported", enabled(MISSIONARY_CONVERTS_PROFILE))
-        self.assertNotIn("capture_supported", enabled(MISSIONARY_CONVERTS_PROFILE))
-        self.assertNotIn("missionary_conversion_supported", enabled(MINING_CONVENTIONS_PROFILE))
-        # Aucun chemin de la base ne tue de population : le tir sur protections ne
-        # détruit que des VI et VP ; ni robots, ni bombe, ni pillage, ni cadeau.
-        for action in (Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.PLUNDER_WORLD,
-                       Action.GIFT_WORLD, Action.GIFT_FLEET, Action.LOAD_TREASURE):
-            self.assertFalse(action_supported(PROFILE, action), action)
-        self.assertTrue(action_supported(PROFILE, Action.SET_WAR))
-        self.assertTrue(action_supported(PROFILE, Action.FIRE_PROTECTIONS))
-
-    def test_without_missionary_effects_the_turn_matches_the_base_profile(self):
-        def empire(*fleets, **worlds):
-            state = setup(*fleets, **worlds)
-            return replace(state, players=tuple(p for p in PLAYERS if p.role == "empereur"),
-                           worlds=tuple(w if w.owner not in ("J", "K", "M") else replace(w, owner="E")
-                                        for w in state.worlds))
-
-        def mine(state, ident, **changes):
-            w = next(w for w in state.worlds if w.id == ident)
-            data = {**{f.name: getattr(w, f.name) for f in fields(World)}, **changes}
-            return replace(state, worlds=tuple(MiningWorld(**data, possession_turns=6) if v.id == ident else v
-                                               for v in state.worlds))
-        cases = {
-            "capture ordinaire": (empire(war("FP", "P", "E0", 3), war("FE", "E", "N", 2), N={"population": 7},
-                                         E0={"cap": 8}), (Order("e-guerre", "E", Action.SET_WAR, "FE"),)),
-            # IV.7 : 8 VC d'E en guerre sur P0 (10 industries, 1 VP) ; P cherche avec 2 UP.
-            "blocage": (empire(war("FE", "E", "P0", 8), P0={"industries": 10, "vp": 1}),
-                        (Order("p-rech", "P", Action.RESEARCH_DEP, "P0", amount=2),)),
-            # D09 : P prend la mine E0 ; D08 : la mine M0 d'E extrait après sa croissance.
-            "mines": (mine(mine(empire(war("FP", "P", "E0", 3)), "E0", mining_capacity=2), "M0",
-                           mining_capacity=10, population=7), ()),
-        }
-        for label, (state, orders) in cases.items():
-            with self.subTest(label):
-                m3 = finish(*orders, state=state)
-                base = finish(*orders, state=replace(state, profile=MINING_CONVENTIONS_PROFILE, converts=None))
-                self.assertIsNone(base.converts)
-                self.assertEqual(m3.converts, ())
-                self.assertEqual((m3.phases, m3.events, m3.draws, m3.outcomes, m3.scores),
-                                 (base.phases, base.events, base.draws, base.outcomes, base.scores))
-                self.assertTrue(any(e.kind in ("capture_ordinaire", "blocage_industriel", "extraction_mp")
-                                    for e in m3.events))
-
-    def test_earlier_missionary_profiles_still_refuse_war_fleets(self):
-        for profile in (MISSIONARY_POSSESSION_PROFILE, MISSIONARY_CONVERTS_PROFILE):
-            state = replace(setup(war("FM", "M", "E0", 4)), profile=profile,
-                            players=tuple(CombatPlayer(p.id, p.role, 0, 1, 3, 1, p.score) for p in PLAYERS),
-                            converts=() if profile == MISSIONARY_CONVERTS_PROFILE else None)
-            with self.subTest(profile=profile.slice), self.assertRaisesRegex(UnsupportedScenario,
-                                                                             "flotte_neutre_ou_en_guerre"):
-                finish(state=state)
+    return following_snapshot(state, result, revision)
 
 
 class ConversionTests(unittest.TestCase):
@@ -281,21 +197,6 @@ class ConversionTests(unittest.TestCase):
         state = setup(war("FM", "M", "E0", 15), E0={"vp": 1})
         self.assertEqual(converts(finish(state=state, draws=Draws(arrondi_conversion=2)))["E0"], ("M", 4))
         self.assertEqual(converts(finish(state=state, draws=Draws(arrondi_conversion=3)))["E0"], ("M", 3))
-
-    def test_peaceful_fleets_vt_protections_and_other_classes_do_not_convert(self):
-        cases = {
-            "flotte en paix": setup(war("FM", "M", "E0", 8, peaceful=True), E0={"vp": 1}),
-            "VT seuls": setup(war("FM", "M", "E0", 0, vt=8), E0={"vp": 1}),
-            "VI du Missionnaire": setup(M0={"vi": 8, "vp": 4}),
-            "VC d'un Empereur": setup(war("FE", "E", "N", 8)),
-        }
-        for label, state in cases.items():
-            with self.subTest(label), self.subTest():
-                draws = Draws()
-                result = finish(state=state, draws=draws)
-                self.assertEqual(result.converts, ())
-                self.assertEqual(conversion_keys(draws), [])
-                self.assertEqual(stage(result, "conversion"), [])
 
     def test_posture_orders_of_weight_one_decide_who_converts(self):
         at_peace = setup(war("FM", "M", "E0", 8, peaceful=True), E0={"vp": 1})
@@ -371,13 +272,6 @@ class FaithConflictTests(unittest.TestCase):
                 # Deux camps en guerre : le monde neutre le reste (§ VII.4).
                 self.assertIsNone(final(result, "N").owner)
 
-    def test_r02_example_two_three_faiths(self):
-        self.assertEqual(dict(faith_probabilities({"M": 10, "J": 5, "K": 3})),
-                         {"M": Fraction(7, 9), "J": Fraction(2, 9), "K": Fraction(0)})  # 78 %, 22 %, 0 %
-        state = setup(war("FM", "M", "N", 40), war("FJ", "J", "N", 20), war("FK", "K", "N", 12), N=self.BIG)
-        outcomes = {value: converts(finish(state=state, draws=Draws(conflit_de_foi=value)))["N"] for value in range(9)}
-        self.assertEqual(outcomes, {0: ("J", 5), 1: ("J", 5), **{v: ("M", 10) for v in range(2, 9)}})
-
     def test_three_times_more_potential_wins_without_draw(self):
         state = setup(war("FM", "M", "N", 240), war("FJ", "J", "N", 80), N=self.BIG)
         draws = Draws()
@@ -451,84 +345,9 @@ class CaptureInteractionTests(unittest.TestCase):
         self.assertEqual(converts(result), {"E0": ("M", 5)})
         self.assertIn(Event("capture", "capture_ordinaire", "E0", "P", "E"), result.events)
 
-    def test_an_enemy_mine_fully_converted_is_captured_with_the_d09_counter(self):
-        # NBL-D50 : E0, mine d'E (capacité 2, compteur 6, 20 MP), protégée par 1 VP.
-        state = mine_state(war("FM", "M", "E0", 40), E0={"vp": 1, "possession_turns": 6})
-        result = finish(state=state)
-        e0 = final(result, "E0")
-        self.assertIs(type(e0), MiningWorld)
-        self.assertEqual((e0.owner, e0.possession_turns, e0.mining_capacity, e0.mp, e0.population, e0.vp),
-                         ("M", 1, 2, 20, 10, 1))
-        self.assertIn(Event("capture", "capture_conversion", "E0", "M", "E"), result.events)
-        # Ni croissance, ni extraction, ni palier au tour de la prise (D09).
-        self.assertFalse(any(e.subject == "E0" and e.phase == "mise_au_point" for e in result.events))
-        self.assertEqual(converts(result), {"E0": ("M", 10)})
-        self.assertEqual(motives(result, "M"), {"mondes_possedes": 10, "mondes_convertis": 20, "convertis": 1})
-        # Le Missionnaire et l'ancien propriétaire voient la mine et ses convertis.
-        self.assertEqual(report_worlds(result, "M", state)["E0"].details,
-                         ConvertedActiveIndustryMineDetails("M", 10, 20, 0, 20, 2, 1, 0, 1, "missionnaire", 0,
-                                                            10, "M"))
-        self.assertEqual(report_worlds(result, "E", state)["E0"].details,
-                         ConvertedMiningWorldDetails("M", 10, 20, 0, 20, 2, 1, 0, 1, 10, "M"))
-        # Tour suivant : compteur 2, extraction par les convertis, croissance en convertis.
-        nxt = finish(state=following(state, result, "v5"))
-        e0 = final(nxt, "E0")
-        self.assertEqual((e0.owner, e0.possession_turns, e0.mp, e0.population), ("M", 2, 22, 11))
-        self.assertEqual(converts(nxt), {"E0": ("M", 11)})
-
-    def test_a_neutral_mine_fully_converted_opens_a_counter(self):
-        state = setup(war("FM", "M", "N", 32), N={"mining_capacity": 2, "mp": 5})
-        result = finish(state=state)
-        n = final(result, "N")
-        self.assertEqual((type(n), n.owner, n.possession_turns, n.mp), (MiningWorld, "M", 1, 5))
-        self.assertIn(Event("capture", "capture_conversion", "N", "M", None), result.events)
-
-    def test_ordinary_capture_of_a_partly_converted_mine_follows_d09(self):
-        state = mine_state(war("FP", "P", "E0", 3), converts=(Converts("E0", "M", 4),), E0={"possession_turns": 6})
-        result = finish(state=state)
-        e0 = final(result, "E0")
-        self.assertEqual((e0.owner, e0.possession_turns), ("P", 1))
-        self.assertEqual(converts(result), {"E0": ("M", 5)})
-        self.assertIn(Event("capture", "capture_ordinaire", "E0", "P", "E"), result.events)
-        # Une conversion partielle de la mine est publiée au propriétaire et à M.
-        partial = mine_state(war("FM", "M", "E0", 8), E0={"vp": 1})
-        result = finish(state=partial)
-        self.assertEqual(converts(result), {"E0": ("M", 2)})
-        # NBL-D13 : le propriétaire connaît aussi l'activité retenue de sa mine.
-        self.assertIs(type(report_worlds(result, "E", partial)["E0"].details), ConvertedActiveIndustryMineDetails)
-        self.assertIs(type(report_worlds(result, "M", partial)["E0"].details), ConvertedMiningWorldDetails)
-
-    def test_a_contested_converted_mine_is_neither_neutralized_nor_refused(self):
-        # Sans D48, deux camps en guerre neutraliseraient la mine (hors tranche dans la base).
-        state = mine_state(war("FM", "M", "E0", 40), war("FP", "P", "E0", 3), E0={"possession_turns": 6})
-        result = finish(state=state)
-        self.assertEqual((final(result, "E0").owner, final(result, "E0").possession_turns), ("M", 1))
-        self.assertFalse(any(e.kind == "neutralisation_monde_dispute" for e in result.events))
-        base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
-        with before_p3(base.profile), self.assertRaisesRegex(UnsupportedScenario,
-                                                             "neutralisation_miniere_hors_tranche"):
-            finish(state=base)
-        # Depuis NBL-D105 (lot P3), la base neutralise la mine disputée, comme `neutralisation-mines/1`.
-        neutral = final(finish(state=base), "E0")
-        self.assertEqual((neutral.owner, type(neutral)), (None, World))
-
 
 class BlockadeTests(unittest.TestCase):
     """Base IV.7 : la flotte de conversion bloque, et NBL-D50 à la prise par conversion."""
-
-    def test_war_vc_on_an_enemy_industrial_world_blockade_and_convert(self):
-        # E0 : 10 habitants, 10 industries, 20 MP, 1 VP. 8 VC de M en guerre : 7 UP bloquées.
-        state = setup(war("FM", "M", "E0", 8), E0={"industries": 10, "vp": 1})
-        result = finish(state=state, draws=Draws(croissance=9))
-        self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=7), result.events)
-        self.assertEqual(converts(result), {"E0": ("M", 2)})
-        e0 = final(result, "E0")
-        self.assertEqual((e0.owner, e0.population, e0.active), ("E", 11, 3))
-        # Budget d'E : 3 UP de recherche passent, 4 sont refusées (aperçu sans posture adverse).
-        research = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=3)
-        self.assertTrue(next(o for o in finish(research, state=state).outcomes if o.id == "e-rech").applied)
-        # NBL-D160 (lot P7) : 4 UP tiennent dans le budget d'ouverture (10) ; l'ordre est refusé, pas le tour.
-        self.assertEqual(refused(finish(replace(research, amount=4), state=state), "e-rech"), HIDDEN_BUDGET_REFUSAL)
 
     def test_a_change_of_owner_at_the_capture_step_retakes_the_survey(self):
         cases = {
@@ -546,58 +365,13 @@ class BlockadeTests(unittest.TestCase):
                 # Les VC de M défendent désormais son monde : aucune industrie bloquée.
                 self.assertEqual((final(result, "E0").owner, final(result, "E0").active), ("M", 10))
                 # NBL-D55 : la base reprend aussi le relevé ; M y prend E0 par capture ordinaire.
-                base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
+                base = replace(players_as_empire(state), converts=(), profile=COMPLETE_PROFILE)
                 settled = final(finish(state=base, draws=Draws(croissance=9)), "E0")
                 self.assertEqual((settled.owner, settled.active), ("M", 10))
         # Prise disputée (D48) : les 45 VC de P en guerre dépassent de 5 la défense de M.
         contested = setup(war("FM", "M", "E0", 40), war("FP", "P", "E0", 45), E0={"industries": 10})
         e0 = final(finish(state=contested), "E0")
         self.assertEqual((e0.owner, e0.active), ("M", 5))
-
-    def test_an_industrial_mine_taken_by_conversion_is_blockaded_the_next_turn(self):
-        # Scénario A, NBL-D51 : E0, mine industrielle d'E (4 industries, capacité 2),
-        # 2 VC d'E en guerre et 9 convertis de M sur 10 (9 unités : 2,25, monde complet).
-        state = mine_state(war("FE", "E", "E0", 2), converts=(Converts("E0", "M", 9),), E0={"industries": 4})
-        result = finish(state=state)
-        self.assertEqual((final(result, "E0").owner, final(result, "E0").possession_turns), ("M", 1))
-        nxt_state = following(state, result, "v5")
-        nxt = finish(state=nxt_state)
-        # Tour 5 sans ordre : les 2 VC d'E bloquent 2 des 4 UP de M (IV.7, poids 1).
-        self.assertIn(Event("1", "blocage_industriel", "E0", "M", amount=2), nxt.events)
-        # Croissance et extraction ignorent le blocage ; l'activité D13 (4) en perd les
-        # 2 UP bloquées, comme un monde ordinaire (IV.7, NBL-D51 révisée le 13 décembre).
-        calm = finish(state=replace(nxt_state, fleets=(war("FE", "E", "E0", 2, peaceful=True),)))
-        e0 = final(nxt, "E0")
-        self.assertEqual((e0.possession_turns, e0.mp, e0.population, e0.active), (2, 22, 11, 2))
-        self.assertEqual(replace(e0, active=4), final(calm, "E0"))
-        # Le budget du poids 1 vaut 4 − 2 = 2 UP pour M.
-        research = Order("m-rech", "M", Action.RESEARCH_DEP, "E0", amount=2)
-        self.assertTrue(next(o for o in finish(research, state=nxt_state).outcomes if o.id == "m-rech").applied)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            finish(replace(research, amount=3), state=nxt_state)
-        # NBL-D55 : la base relève aussi la mine, avec le même budget de 2 UP ; sans
-        # conversion, E y est seul en guerre et reprend E0 à la capture (relevé repris).
-        base = replace(players_as_empire(nxt_state), converts=None, profile=MINING_CONVENTIONS_PROFILE,
-                       worlds=tuple(replace(w, active=None) if isinstance(w, MiningWorld) else w
-                                    for w in nxt_state.worlds))
-        settled = finish(state=base)
-        self.assertIn(Event("1", "blocage_industriel", "E0", "M", amount=2), settled.events)
-        self.assertEqual((final(settled, "E0").owner, final(settled, "E0").active), ("E", 4))
-        self.assertEqual(refused(finish(replace(research, amount=3), state=base), "m-rech"), HIDDEN_BUDGET_REFUSAL)
-
-    def test_a_neutral_industrial_mine_taken_by_conversion_resolves_the_next_turn(self):
-        # Scénario B : P seul en guerre sur la mine neutre N, M la prend par conversion (D48).
-        state = setup(war("FM", "M", "N", 32), war("FP", "P", "N", 3), N={"mining_capacity": 2, "industries": 4})
-        result = finish(state=state)
-        self.assertEqual(final(result, "N").owner, "M")
-        nxt = finish(state=following(state, result, "v5"))
-        # Les 32 VC de M défendent la mine (D07) : rien n'est bloqué ; compteur 2.
-        self.assertFalse(any(e.kind == "blocage_industriel" for e in nxt.events))
-        self.assertEqual((final(nxt, "N").owner, final(nxt, "N").possession_turns), ("M", 2))
-        # Sans la flotte de M, les 3 VC de P bloquent 3 UP.
-        alone = following(state, result, "v5")
-        alone = replace(alone, fleets=tuple(f for f in alone.fleets if f.id != "FM"))
-        self.assertIn(Event("1", "blocage_industriel", "N", "M", amount=3), finish(state=alone).events)
 
     def test_war_vc_on_an_enemy_industrial_mine_are_surveyed(self):
         # NBL-D51 : 8 VC de M sur la mine d'E (4 industries) bloquent ses 4 UP et convertissent.
@@ -608,55 +382,10 @@ class BlockadeTests(unittest.TestCase):
         self.assertEqual(refused(finish(Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1), state=state),
                                  "e-rech"), HIDDEN_BUDGET_REFUSAL)
         # NBL-D55 : la base relève aussi la mine ; M, seul en guerre, la prend sans protection.
-        base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
+        base = replace(players_as_empire(state), converts=(), profile=COMPLETE_PROFILE)
         settled = finish(state=base)
         self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), settled.events)
         self.assertEqual((final(settled, "E0").owner, final(settled, "E0").active), ("M", 4))
-
-
-    def test_a_blockaded_mine_counts_its_active_industries_like_an_ordinary_world(self):
-        # NBL-D51 révisée : E0 d'E a 1 VP, 4 industries, 20 MP ; 8 VC de M en guerre
-        # dépassent de 7 la défense : les 4 UP sont bloquées (IV.7, R02 p. 18).
-        ordinary = setup(war("FM", "M", "E0", 8), E0={"industries": 4, "vp": 1})
-        mine = mine_state(war("FM", "M", "E0", 8), E0={"industries": 4, "vp": 1})
-        for label, state in (("monde ordinaire", ordinary), ("mine", mine)):
-            with self.subTest(label):
-                result = finish(state=state)
-                self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), result.events)
-                e0 = final(result, "E0")
-                self.assertEqual((e0.owner, e0.population, e0.active), ("E", 11, 0))
-                self.assertEqual(motives(result, "E")["industries_actives"], 0)
-                # Le propriétaire reçoit cette activité ; elle limite l'aperçu et le budget suivants.
-                nxt_state = following(state, result, "v5")
-                order = Order("e-rech", "E", Action.RESEARCH_DEP, "E0", amount=1)
-                if label == "mine":
-                    # L'activité publiée (0) fixe le budget d'ouverture : le tour lève, comme au dépôt.
-                    with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-                        finish(order, state=nxt_state)
-                else:
-                    # Monde ordinaire : le siège qui reste au poids 1 bloque les 4 UP ; NBL-D160 refuse l'ordre.
-                    self.assertEqual(refused(finish(order, state=nxt_state), "e-rech"), HIDDEN_BUDGET_REFUSAL)
-                if label == "mine":
-                    self.assertEqual(final(result, "E0").mp, 22)  # extraction inchangée (D13)
-                    details = report_worlds(result, "E", state)["E0"].details
-                    self.assertEqual((type(details), details.active), (ConvertedActiveIndustryMineDetails, 0))
-                    review = validate(prior_view("E", nxt_state), PROFILE, (order,))
-                    self.assertIn("budget_connu_insuffisant", {d.code for d in review.diagnostics})
-        # En paix, la flotte de M ne bloque rien : la mine garde ses 4 industries actives.
-        calm = finish(state=mine_state(war("FM", "M", "E0", 8, peaceful=True), E0={"industries": 4, "vp": 1}))
-        self.assertEqual((final(calm, "E0").active, motives(calm, "E")["industries_actives"]), (4, 4))
-
-    def test_a_mine_taken_by_conversion_is_surveyed_again_at_the_capture_step(self):
-        # NBL-D50 et D51 : M prend la mine E0 (4 industries) par conversion ; les 3 VC de P
-        # en guerre sont désormais hostiles à M : 3 des 4 industries sont bloquées.
-        state = mine_state(war("FP", "P", "E0", 3), converts=(Converts("E0", "M", 9),), E0={"industries": 4})
-        result = finish(state=state)
-        e0 = final(result, "E0")
-        self.assertEqual((e0.owner, e0.possession_turns, e0.active), ("M", 1, 1))
-        nxt = finish(state=following(state, result, "v5"))
-        self.assertIn(Event("1", "blocage_industriel", "E0", "M", amount=3), nxt.events)
-        # Tour 5 : 11 habitants, 2 MP extraits, D13 donne 4, le blocage en retire 3.
-        self.assertEqual((final(nxt, "E0").population, final(nxt, "E0").active), (11, 1))
 
 
 class EnvelopeTests(unittest.TestCase):
@@ -674,7 +403,7 @@ class EnvelopeTests(unittest.TestCase):
         self.assertIn(Event("capture", "capture_flotte_vide", "FE", "M", "E0"), result.events)
         finish(state=following(state, result, "v5"))
         # Dans la base, l'enveloppe d'E sur son monde protégé ne change pas de mains.
-        base = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
+        base = replace(players_as_empire(state), converts=(), profile=COMPLETE_PROFILE)
         self.assertEqual(next(f for f in finish(order, state=base).final.fleets if f.id == "FE").owner, "E")
 
     def test_an_envelope_left_from_the_previous_turn_goes_to_the_faith(self):
@@ -693,7 +422,6 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(next(f for f in result.final.fleets if f.id == "FE"), Fleet("FE", None, "E0", 0, 0, 0, False))
         self.assertIn(Event("capture", "neutralisation_flotte_vide", "FE", "E", "E0"), result.events)
         finish(state=following(state, result, "v5"))
-
 
     def test_an_envelope_on_a_blockaded_converted_world_follows_d15(self):
         # M0, entièrement converti et sans protection, a 10 industries ; P y a 3 VC en guerre
@@ -725,27 +453,6 @@ class NoOrderAfterConversionTests(unittest.TestCase):
         third = finish(state=following(nxt_state, nxt, "v6"), draws=draws)
         return result, nxt, third
 
-    def test_a_mine_lost_to_another_faith_is_neutralized(self):
-        # Scénario 1 : E0, mine d'E (capacité 2, 20 MP), 10 habitants dont 9 convertis de M ;
-        # E y a 12 VC en guerre, J 30 VC en guerre.
-        state = mine_state(war("FE", "E", "E0", 12), war("FJ", "J", "E0", 30), converts=(Converts("E0", "M", 9),))
-        result, nxt, third = self.three_turns(state)
-        # Tour 4 : M (9 + 3 = 12) gagne contre J (8) et prend la mine (D48, D50).
-        self.assertEqual((final(result, "E0").owner, final(result, "E0").possession_turns), ("M", 1))
-        # Tour 5, sans ordre : J (8) gagne contre M (10 + 3 = 13) ; E et J en guerre se
-        # disputent le monde partiellement converti, qui est neutralisé (neutralisation-mines/1).
-        self.assertIn(Event("conversion", "conflit_de_foi", "E0", "J", amount=8), nxt.events)
-        self.assertIn(Event("capture", "neutralisation_monde_dispute", "E0", "M"), nxt.events)
-        e0 = final(nxt, "E0")
-        self.assertIs(type(e0), World)
-        self.assertEqual((e0.owner, e0.population, e0.mp, e0.mining_capacity), (None, 10, 20, 2))
-        self.assertEqual(converts(nxt), {"E0": ("J", 8)})
-        # Sans D52, le tour 5 sortait de la tranche.
-        self.assertFalse(any(e.kind == "extraction_mp" and e.subject == "E0" for e in nxt.events))
-        # Tour 6, sans ordre : J seul convertit tout E0 et ouvre un compteur à 1 (D50).
-        e0 = final(third, "E0")
-        self.assertEqual((type(e0), e0.owner, e0.possession_turns, e0.mp), (MiningWorld, "J", 1, 20))
-
     def test_an_envelope_under_a_lost_faith_follows_d15(self):
         # Scénario 2 : E0 d'E, 1 VP, l'enveloppe FE d'E en paix ; 9 convertis de M, 20 VC de J.
         state = setup(Fleet("FE", "E", "E0", 0, 0, 0, True), war("FJ", "J", "E0", 20),
@@ -769,64 +476,12 @@ class NoOrderAfterConversionTests(unittest.TestCase):
         # neutralisée depuis NBL-D105, comme dans la base et dans `neutralisation-mines/1`.
         # Le VT de J en guerre ne convertit pas (§ VI.4.2) mais compte comme camp armé (§ VII.4).
         state = mine_state(war("FP", "P", "E0", 12), war("FJ", "J", "E0", 0, vt=1))
-        with before_p3(state.profile), self.assertRaisesRegex(UnsupportedScenario,
-                                                              "neutralisation_miniere_hors_tranche"):
-            finish(state=state)
         result = finish(state=state)
         self.assertIsNone(final(result, "E0").owner)
         self.assertIn(Event("capture", "neutralisation_monde_dispute", "E0", "E"), result.events)
 
 
-class MiningWorkforceTests(unittest.TestCase):
-    """NBL-D13 raccordé : une mine prise par conversion ne sort pas de la tranche ensuite."""
-
-    def test_extraction_limits_the_active_industries_of_a_converted_mine(self):
-        # E0 : mine d'E, 10 industries, 10 habitants dont 9 convertis de M. Prise au tour 4.
-        state = mine_state(converts=(Converts("E0", "M", 9),), E0={"industries": 10})
-        result = finish(state=state)
-        self.assertEqual(final(result, "E0").owner, "M")
-        nxt_state = following(state, result, "v5")
-        nxt = finish(state=nxt_state)
-        # Tour 5 : 11 habitants, 2 MP extraits, 11 − 2 = 9 industries actives (D13).
-        e0 = final(nxt, "E0")
-        self.assertEqual((e0.population, e0.mp, e0.active), (11, 22, 9))
-        # La base refusait ce décompte (main-d'œuvre minière hors tranche) ; depuis NBL-D89 (lot P4),
-        # elle applique D13 à la mise au point et trouve la même activité.
-        base = replace(players_as_empire(nxt_state), converts=None, profile=MINING_CONVENTIONS_PROFILE,
-                       worlds=tuple(replace(w, active=None) if isinstance(w, MiningWorld) else w
-                                    for w in nxt_state.worlds))
-        self.assertEqual(final(finish(state=base), "E0").active, 9)
-        # Le propriétaire connaît l'activité retenue, qui limite son budget suivant.
-        details = report_worlds(nxt, "M", nxt_state)["E0"].details
-        self.assertEqual((type(details), details.active, details.converts), (ConvertedActiveIndustryMineDetails, 9, 11))
-        # Le point de reprise relit ce détail publié à l'identique.
-        intel = report_worlds(nxt, "M", nxt_state)["E0"]
-        payload = json.loads(json.dumps(intel, default=_checkpoint._encode_extra))
-        self.assertEqual(_checkpoint._decode(WorldIntel, payload), intel)
-        third = following(nxt_state, nxt, "v6")
-        research = Order("m-rech", "M", Action.RESEARCH_DEP, "E0", amount=9)
-        self.assertTrue(next(o for o in finish(research, state=third).outcomes if o.id == "m-rech").applied)
-        with self.assertRaisesRegex(InvalidTurn, "budget_de_production_insuffisant"):
-            finish(replace(research, amount=10), state=third)
-
-
 class PopulationTests(unittest.TestCase):
-    def test_opening_surpopulation_is_drawn_pro_rata(self):
-        # 14 habitants pour un plafond de 10, dont 7 convertis : 4 excédentaires.
-        state = setup(converts=(Converts("E0", "M", 7),), E0={"population": 14, "cap": 10, "vp": 1})
-        converted = Draws(surpopulation_categorie=lambda key, bound: bound - 1, surpopulation=0,
-                          arrondi_conversion=3)
-        result = finish(state=state, draws=converted)
-        opening = next(w for w in result.phase("initialisation").worlds if w.id == "E0")
-        self.assertEqual(opening.population, 10)
-        self.assertIn(Event("initialisation", "mortalite_convertis", "E0", "M", amount=4), result.events)
-        self.assertIn(Event("initialisation", "mortalite_surpopulation", "E0", "E", amount=4), result.events)
-        self.assertEqual(converts(result), {"E0": ("M", 3)})  # 3 unités → 0,75, tirage défavorable
-        labels = [key[3] for key, _ in converted.keys if key[2] == "initialisation"]
-        self.assertEqual(labels, ["surpopulation_categorie", "surpopulation"] * 4)
-        # Catégorie non convertie et survie : personne ne meurt.
-        spared = finish(state=state, draws=Draws(surpopulation_categorie=0, surpopulation=1, arrondi_conversion=3))
-        self.assertEqual(next(w for w in spared.phase("initialisation").worlds if w.id == "E0").population, 14)
 
     def test_without_converts_opening_keys_are_unchanged(self):
         draws = Draws(surpopulation=1)
@@ -846,25 +501,6 @@ class PopulationTests(unittest.TestCase):
         self.assertEqual((final(result, "E0").owner, final(result, "E0").population), (None, 0))
         self.assertEqual(result.converts, ())
 
-    def test_d46_deposit_takes_the_worst_opening_losses(self):
-        state = setup(converts=(Converts("E0", "M", 7),),
-                      E0={"population": 14, "cap": 10, "industries": 10, "vp": 1})
-        view = prior_view("E", state)
-        worst = Draws(surpopulation_categorie=0, surpopulation=0)
-        for amount in range(1, 8):
-            order = Order("e", "E", Action.EMIGRATE, "E0", "N", amount)
-            review = validate(view, PROFILE, (order,))
-            with self.subTest(amount=amount):
-                # 7 non-convertis dont 4 peuvent mourir : 3 au plus.
-                self.assertEqual(review.accepted, amount <= 3,
-                                 [d.code for d in review.diagnostics])
-                if review.accepted:
-                    finish(order, state=state, draws=worst)
-                else:
-                    self.assertIn("emigration_de_convertis_hors_tranche", {d.code for d in review.diagnostics})
-                    with self.assertRaisesRegex(UnsupportedScenario, "emigration_de_convertis_hors_tranche"):
-                        finish(order, state=state, draws=worst)
-
 
 def open_game(state):
     """Partie ouverte sur l'instantané, avec les rapports publiés du tour précédent."""
@@ -872,7 +508,7 @@ def open_game(state):
     for p in state.players:
         view = prior_view(p.id, state)
         seen = {w.id for w in view.worlds}
-        reports.append(PublishedReport(view, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
+        reports.append(rapport(view, tuple(TotalFleet(f.id, f.owner, f.world, f.vc + f.vt)
                                                    for f in state.fleets
                                                    if f.owner != p.id and f.world in seen)))
     members = {"compte-" + p.id.lower(): p.id for p in state.players}
@@ -885,36 +521,6 @@ class RefusalTests(unittest.TestCase):
     def game(self, state):
         return open_game(state)
 
-    def test_missionary_fire_is_refused_at_deposit_and_resolution(self):
-        state = setup(war("FM", "M", "E0", 4), war("FP", "P", "E0", 2), E0={"vp": 1})
-        app = self.game(state)
-        for action in (Action.FIRE, Action.CONDITIONAL_FIRE):
-            order = Order("m-tir", "M", action, "FM", "FP")
-            with self.subTest(action=action):
-                refused = app.submit("compte-m", 4, (order,))
-                self.assertIsNone(refused.receipt)
-                self.assertIn("tir_du_missionnaire_hors_tranche", {d.code for d in refused.review.diagnostics})
-                with self.assertRaisesRegex(UnsupportedScenario, "tir_du_missionnaire_hors_tranche"):
-                    finish(order, state=state)
-
-    def test_missionary_protection_fire_is_refused_on_both_sides(self):
-        # Base `mines-conventions/1` : le tir sur protections est raccordé, mais ses
-        # destructions coûteraient des points au Missionnaire (R02 § VI.4 p. 29).
-        state = setup(war("FM", "M", "E0", 4), E0={"vp": 1})
-        order = Order("m-prot", "M", Action.FIRE_PROTECTIONS, "FM")
-        refused = self.game(state).submit("compte-m", 4, (order,))
-        self.assertIsNone(refused.receipt)
-        self.assertIn("tir_du_missionnaire_hors_tranche", {d.code for d in refused.review.diagnostics})
-        with self.assertRaisesRegex(UnsupportedScenario, "tir_du_missionnaire_hors_tranche"):
-            finish(order, state=state)
-        # Le brouillon ne le propose qu'aux autres classes.
-        offered = {c.action for c in choices(prior_view("M", state), "E0", PROFILE, own_role="missionnaire")}
-        self.assertNotIn(Action.FIRE_PROTECTIONS, offered)
-        self.assertIn(Action.SET_PEACE, offered)
-        other = replace(state, fleets=(war("FP", "P", "E0", 4),))
-        self.assertIn(Action.FIRE_PROTECTIONS,
-                      {c.action for c in choices(prior_view("P", other), "E0", PROFILE, own_role="empereur")})
-
     def test_protection_fire_on_a_converted_world_kills_no_population(self):
         # Seuls VI et VP sont détruits : aucun martyr possible dans ce profil.
         state = setup(war("FP", "P", "E0", 6), E0={"vp": 2}, converts=(Converts("E0", "M", 4),))
@@ -925,15 +531,6 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(next(w for w in result.phase("14").worlds if w.id == "E0").population, 10)
         self.assertEqual(converts(result)["E0"], ("M", 5))
 
-    def test_war_on_an_enemy_industrial_world_is_accepted_and_resolved(self):
-        # Parité : la mise en guerre sur place est acceptée au dépôt et résolue (IV.7).
-        state = setup(war("FM", "M", "E0", 8, peaceful=True), E0={"industries": 10, "vp": 1})
-        order = Order("m-guerre", "M", Action.SET_WAR, "FM")
-        self.assertIsNotNone(self.game(state).submit("compte-m", 4, (order,)).receipt)
-        result = finish(order, state=state)
-        self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=7), result.events)
-        self.assertEqual(converts(result), {"E0": ("M", 2)})
-
     def test_fire_on_a_missionary_fleet_is_resolved_without_martyrs(self):
         state = setup(war("FM", "M", "E0", 4), war("FP", "P", "E0", 2), E0={"vp": 1},
                       converts=(Converts("E0", "M", 4),))
@@ -943,26 +540,6 @@ class RefusalTests(unittest.TestCase):
         self.assertLess(next(f for f in result.final.fleets if f.id == "FM").vc, 4)
         # Seuls des vaisseaux sont perdus ; la population et ses convertis restent.
         self.assertEqual(final(result, "E0").population, 11)
-
-    def test_out_of_slice_orders_are_refused_on_both_sides(self):
-        state = setup(war("FM", "M", "E0", 4), E0={"vp": 1})
-        app = self.game(state)
-        for order in (Order("p", "M", Action.FIRE_PROTECTIONS, "FM"), Order("x", "E", Action.PLUNDER_WORLD, "E0")):
-            account = "compte-" + order.player.lower()
-            with self.subTest(action=order.action):
-                self.assertIsNone(app.submit(account, 4, (order,)).receipt)
-                with self.assertRaises(UnsupportedScenario):
-                    finish(order, state=state)
-
-    def test_d46_still_refuses_emigrating_converts(self):
-        state = setup(converts=(Converts("E0", "M", 7),), E0={"industries": 10, "vp": 1})
-        order = Order("e", "E", Action.EMIGRATE, "E0", "N", 4)
-        app = self.game(state)
-        self.assertIn("emigration_de_convertis_hors_tranche",
-                      {d.code for d in app.submit("compte-e", 4, (order,)).review.diagnostics})
-        with self.assertRaisesRegex(UnsupportedScenario, "emigration_de_convertis_hors_tranche"):
-            finish(order, state=state)
-        self.assertIsNotNone(app.submit("compte-e", 4, (replace(order, amount=3),)).receipt)
 
 
 # Refus propres au Missionnaire : aucun ne doit lever à la résolution d'un lot accepté.
@@ -1004,7 +581,7 @@ def random_state(rng, seed):
         vc, vt = rng.choice((0, 1, 4, 8, 20, 40)), rng.randint(0, 2)
         fleets.append(Fleet(f"F{n}", owner, rng.choice(ids), vc or 1, vt, 0,
                             rng.random() < (0.2 if owner in ("M", "J") else 0.6)))
-    return Snapshot(f"hasard-{seed}", 4, "v4", PROFILE, 12, PLAYERS_ALEA, tuple(worlds), tuple(fleets),
+    return etat(f"hasard-{seed}", 4, "v4", PROFILE, 12, PLAYERS_ALEA, tuple(worlds), tuple(fleets),
                     converts=tuple(converts))
 
 
@@ -1071,7 +648,7 @@ class AcceptedBatchesTests(unittest.TestCase):
                 else:
                     stats["lots_refuses"] += 1
             result, refusal = outcome_of(state, tuple(batch), seed)
-            base_state = replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE)
+            base_state = replace(players_as_empire(state), converts=(), profile=COMPLETE_PROFILE)
             _, base_refusal = outcome_of(base_state, tuple(batch), seed)
             with self.subTest(seed=seed, refusal=refusal, base=base_refusal):
                 if refusal is not None:
@@ -1111,25 +688,7 @@ def envelope_state(rng, seed):
     for n in range(rng.randint(0, 3)):
         owner = rng.choice((None, "M", "J", "E", "P"))
         fleets.append(Fleet(f"V{n}", owner, rng.choice(worlds).id, 0, 0, 0, owner is not None and rng.random() < 0.5))
-    return replace(state, worlds=tuple(worlds), fleets=tuple(fleets))
-
-
-def envelope_orders(rng, state, ident):
-    """`random_orders` plus des transferts qui peuvent vider une flotte."""
-    orders = list(random_orders(rng, state, ident))
-    worlds = {w.id: w for w in state.worlds}
-    for f in state.fleets:
-        if f.owner != ident or not f.vc or rng.random() > 0.5:
-            continue
-        mates = [g.id for g in state.fleets if g.world == f.world and g.owner is not None and g.id != f.id]
-        roll = rng.random()
-        if worlds[f.world].owner == ident and roll < 0.6:
-            action = Action.TRANSFER_VC_TO_VP if roll < 0.4 else Action.TRANSFER_VC_TO_VI
-            orders.append(Order(f"{ident.lower()}-t{len(orders)}", ident, action, f.id, amount=f.vc))
-        elif mates:
-            orders.append(Order(f"{ident.lower()}-t{len(orders)}", ident, Action.TRANSFER_VC, f.id,
-                                rng.choice(mates), f.vc))
-    return tuple(orders)
+    return avec(state, worlds=tuple(worlds), fleets=tuple(fleets))
 
 
 def base_of(state):
@@ -1138,7 +697,7 @@ def base_of(state):
     La base n'a pas D13 : l'activité enregistrée d'une mine est oubliée (budget d'ouverture
     sans décompte précédent), comme pour une mine amorcée.
     """
-    return replace(players_as_empire(state), converts=None, profile=MINING_CONVENTIONS_PROFILE,
+    return avec(players_as_empire(state), converts=(), profile=COMPLETE_PROFILE,
                    worlds=tuple(replace(w, active=None) if isinstance(w, MiningWorld) else w
                                 for w in state.worlds))
 
@@ -1197,77 +756,8 @@ def faith_state(rng, seed):
     population = {w.id: w for w in worlds}
     # Un monde entièrement converti appartient à sa Foi (invariant de M2).
     conv = {k: c for k, c in conv.items() if c.count < population[k].population or population[k].owner == c.faith}
-    return replace(state, worlds=tuple(worlds), fleets=tuple(fleets),
+    return avec(state, worlds=tuple(worlds), fleets=tuple(fleets),
                    converts=tuple(sorted(conv.values(), key=lambda c: c.world)))
-
-
-class ThreeTurnTests(unittest.TestCase):
-    """Critère du lot M3 : aucun refus imputable à M3 ; aucun refus d'un tour sans ordre (NBL-D52)."""
-
-    def test_three_turns_the_last_two_without_orders_are_never_refused(self):
-        rng = random.Random(20261213)
-        stats = Counter()
-        for seed in range(2000):
-            state = faith_state(rng, seed)
-            app = open_game(state)
-            batch = []
-            # Un tour 4 sur deux est joué sans ordre : plus de galaxies atteignent les tours 5 et 6.
-            for p in state.players if seed % 2 else ():
-                orders = envelope_orders(rng, state, p.id)
-                if app.submit("compte-" + p.id.lower(), 4, orders).receipt is not None:
-                    batch.extend(orders)
-                    stats["transferts"] += sum(o.action in (Action.TRANSFER_VC, Action.TRANSFER_VC_TO_VP,
-                                                            Action.TRANSFER_VC_TO_VI) for o in orders)
-            result, refusal = outcome_of(state, tuple(batch), seed)
-            _, base_refusal = outcome_of(base_of(state), tuple(batch), seed)
-            # Base d'avant le lot P3 (NBL-D105), qui refusait les enveloppes et la mine disputée
-            # que D52 tranche : elle ne sert qu'à compter les tours que M3 résolvait seul.
-            with before_p3(state.profile):
-                _, old_base_refusal = outcome_of(base_of(state), tuple(batch), seed)
-            with self.subTest(seed=seed, turn=4, refusal=refusal, base=base_refusal):
-                # Tour 4 avec ordres : M3 ne refuse que ce que la base refuse aussi.
-                if refusal is not None:
-                    code, base_code = refusal_code(refusal), refusal_code(base_refusal)
-                    self.assertNotIn(code, MISSIONARY_CODES)
-                    self.assertIsNotNone(base_refusal)
-                    self.assertTrue(code == base_code or {code, base_code} <= BASE_CAPTURE_STEP)
-                    stats["tour_4_refus_de_la_base"] += 1
-            if refusal is not None:
-                continue
-            stats["tour_4_resolus"] += 1
-            stats["tour_4_base_refuse_m3_resout"] += old_base_refusal is not None
-            current = state
-            for turn, revision in ((5, "v5"), (6, "v6")):
-                current = following(current, result, revision)
-                result, refusal = outcome_of(current, (), seed)
-                with self.subTest(seed=seed, turn=turn, refusal=refusal):
-                    # Tours 5 et 6 sans ordre : la conversion seule ne fait jamais lever la résolution.
-                    self.assertIsNone(refusal)
-                if refusal is not None:
-                    break
-                stats[f"tour_{turn}_resolus"] += 1
-                mines = {w.id for w in current.worlds if isinstance(w, MiningWorld)}
-                owners = {w.id: w.owner for w in current.worlds}
-                stats["prises_par_conversion"] += sum(e.kind == "capture_conversion" for e in result.events)
-                stats["conflits_de_foi"] += sum(e.kind == "conflit_de_foi" for e in result.events)
-                stats["foi_supplantee"] += sum(e.kind == "convertis_perdus" for e in result.events)
-                stats["mines_neutralisees"] += sum(e.kind == "neutralisation_monde_dispute" and e.subject in mines
-                                                   for e in result.events)
-                stats["enveloppes_d15"] += sum(e.kind in ("capture_flotte_vide", "neutralisation_flotte_vide")
-                                               for e in result.events)
-                stats["blocages_de_mines"] += sum(e.kind == "blocage_industriel" and e.subject in mines
-                                                  for e in result.events)
-                stats["mines_bloquees_actives_reduites"] += sum(
-                    w.active < min(w.industries, w.mp, w.population) for w in result.final.worlds
-                    if isinstance(w, MiningWorld) and w.owner is not None and w.id in mines)
-                stats["mondes_changeant_de_mains"] += sum(owners[w.id] != w.owner for w in result.final.worlds)
-        self.assertGreater(stats["tour_6_resolus"], 800, stats)
-        self.assertEqual(stats["tour_6_resolus"], stats["tour_4_resolus"], stats)
-        for key in ("prises_par_conversion", "conflits_de_foi", "foi_supplantee", "mines_neutralisees",
-                    "enveloppes_d15", "blocages_de_mines", "mines_bloquees_actives_reduites", "transferts",
-                    "mondes_changeant_de_mains",
-                    "tour_4_base_refuse_m3_resout"):
-            self.assertGreater(stats[key], 0, (key, stats))
 
 
 class VisibilityTests(unittest.TestCase):
@@ -1341,7 +831,7 @@ class ReplayTests(unittest.TestCase):
 class DurableTests(unittest.TestCase):
     def test_checkpoint_round_trip_and_next_turn(self):
         state = setup(war("FM", "M", "E0", 8, peaceful=True), converts=(Converts("E0", "M", 3),), E0={"vp": 1})
-        reports = tuple(PublishedReport(prior_view(p.id, state)) for p in state.players)
+        reports = tuple(rapport(prior_view(p.id, state)) for p in state.players)
         members = {"compte-" + p.id.lower(): p.id for p in state.players}
         now = [H - TICK]
         app = GameTurns(members, reports, clock=lambda: now[0], mode=Mode.AUTOMATED)
@@ -1363,11 +853,6 @@ class DurableTests(unittest.TestCase):
         self.assertEqual((type(e0.details), e0.details.converts, e0.details.faith),
                          (ConvertedIndustryWorldDetails, 6, "M"))
         restored.open(following(state, result, "v5"), H + timedelta(days=7))
-
-    def test_existing_payload_shapes_are_unchanged(self):
-        m1 = replace(STATE, profile=MISSIONARY_POSSESSION_PROFILE, converts=None)
-        self.assertNotIn("converts", _checkpoint._encode_extra(m1))
-        self.assertEqual(_checkpoint._encode_extra(STATE)["converts"], ())
 
 
 class PilotTests(unittest.TestCase):

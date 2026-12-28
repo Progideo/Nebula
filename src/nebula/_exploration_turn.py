@@ -8,7 +8,6 @@ reste privé au moteur.
 
 from dataclasses import replace
 
-from .coloniser import complete_supported
 from .exploration import (
     ExplorationInput, ExplorationLedger, ExplorerLedgerEntry, StartPotential,
     ledger_memory, settle_exploration_from_final_state,
@@ -30,8 +29,7 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
         # D36 : toute mention du rapport de ce tour vaut localisation. NBL-D393 : dans `complet/1`, seulement un monde
         # décrit ou un trou noir identifié ; un voisin cité par son numéro ne compte pas.
         mentions = report_mentions(result, player)
-        return (mentions.described | mentions.identified_holes if complete_supported(result.profile)
-                else mentions.all)
+        return (mentions.described | mentions.identified_holes)
 
     inputs = {
         entry.player: ExplorationInput(ledger_memory(entry), located(entry.player))
@@ -45,8 +43,7 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     potentials = settle_starting_world_potential(
         result.game, result.turn,
         {start.world: StartingWorldPotential(start.initial_owner, start.pe) for start in ledger.starts},
-        explorers, worlds=final.worlds, fleets=final.fleets, protections=complete_supported(result.profile),
-    )
+        explorers, worlds=final.worlds, fleets=final.fleets)
     pe_points = dict.fromkeys(explorers, 0)
     for _, award in potentials:
         for player, points in award.points.points:
@@ -62,8 +59,7 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
             ("observations", item.observation_points),
             ("potentiel_exploration", pe_points[item.player]),
         )
-        if meva_points is not None:
-            motives[item.player] += (("mises_en_valeur", meva_points.get(item.player, 0)),)
+        motives[item.player] += (("mises_en_valeur", meva_points.get(item.player, 0)),)
     remaining = dict((ident, award.remaining) for ident, award in potentials)
     next_ledger = replace(
         ledger, explorers=tuple(entries), counts=discoveries.next_counts,

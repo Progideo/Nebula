@@ -7,8 +7,7 @@ import unittest
 
 from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
-    Action, CARGO_OWNERSHIP_PROFILE, Event, FrozenOrdersWithNames, Order, PLUNDER_DECLARATIONS_PROFILE,
-    UnsupportedScenario, resolve_turn,
+    Action, COMPLETE_PROFILE, Event, FrozenOrdersWithNames, Order,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import project_report
@@ -19,6 +18,7 @@ from test_piracy_turn import report_seed, situation
 from test_research_turn import record
 from test_route_turn import no_draw
 from test_turns import H, TICK
+from parties import avec, resoudre
 
 
 PLAYERS = tuple("ABC")
@@ -28,7 +28,7 @@ REVERSE_GIFT = Order("cadeau-B", "B", Action.GIFT_FLEET, "FB", "C")
 LOSS = "perte_mp_changement_proprietaire"
 
 
-def situation_overflow(*, gift, cargo, recipient_car=1, attacker_vc=3, profile=CARGO_OWNERSHIP_PROFILE):
+def situation_overflow(*, gift, cargo, recipient_car=1, attacker_vc=3, profile=COMPLETE_PROFILE):
     state = situation(attacker_vc, ready=not gift)
     donor, recipient, fleet, site = ("A", "B", "FA", "P") if gift else ("B", "A", "FB", "N")
     players = tuple(replace(p, car=recipient_car if p.id == recipient else 2)
@@ -37,7 +37,7 @@ def situation_overflow(*, gift, cargo, recipient_car=1, attacker_vc=3, profile=C
                    for f in state.fleets)
     fleets = tuple(f if f.id == fleet else replace(f, cargo_mp=0) for f in fleets)
     worlds = tuple(replace(w, mp=7) if w.id == site else w for w in state.worlds)
-    return replace(state, profile=profile, plunder_grants=(), players=players, fleets=fleets, worlds=worlds)
+    return avec(state, profile=profile, plunder_grants=(), players=players, fleets=fleets, worlds=worlds)
 
 
 def published(initial):
@@ -50,7 +50,7 @@ def run(initial, orders=()):
     binding = NamesFreeze.bind("a" * 64, tuple(report.known_names for report in published(initial)), PLAYERS,
                                game=initial.game, turn=initial.turn)
     batch = FrozenOrdersWithNames(initial.game, initial.turn, initial.revision, orders, binding)
-    return resolve_turn(initial, batch, no_draw)
+    return resoudre(initial, batch, no_draw)
 
 
 class OwnershipCargoTurnTests(unittest.TestCase):
@@ -72,20 +72,6 @@ class OwnershipCargoTurnTests(unittest.TestCase):
                                  [Event(phase, LOSS, ident, new_owner, amount=1)])
                 self.assertEqual(result.draws, ())
 
-    def test_exact_capacity_less_cargo_or_higher_car_are_unchanged_and_legacy_still_refuses(self):
-        for gift in (True, False):
-            orders = (GIFT,) if gift else ()
-            ident = "FA" if gift else "FB"
-            for cargo, capacity in ((1, 1), (0, 1), (2, 3)):
-                with self.subTest(gift=gift, cargo=cargo, capacity=capacity):
-                    state = situation_overflow(gift=gift, cargo=cargo, recipient_car=capacity)
-                    result = run(state, orders)
-                    self.assertEqual(record(result.final.fleets, ident).cargo_mp, cargo)
-                    self.assertNotIn(LOSS, {event.kind for event in result.events})
-            legacy = situation_overflow(gift=gift, cargo=2, profile=PLUNDER_DECLARATIONS_PROFILE)
-            reason = "cargaison_cadeau_hors_tranche" if gift else "cargaison_piratage_hors_tranche"
-            with self.assertRaisesRegex(UnsupportedScenario, reason):
-                run(legacy, orders)
 
     def test_no_overflow_without_a_transfer_or_failed_gift_after_piracy(self):
         declined = situation_overflow(gift=True, cargo=2)

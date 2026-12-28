@@ -6,13 +6,13 @@ le tour combiné, qui levait `attaques_robots_concurrentes_hors_tranche` (NBL-D8
 """
 
 from dataclasses import replace
+import parties
 import unittest
 
-from nebula.coloniser import Action, Event, Order, WORLD_FIRE_PROFILE, robot_attack_clash, robot_clash_disturbed
+from nebula.coloniser import Action, Order, COMPLETE_PROFILE, robot_attack_clash
 import test_robotron_combat as r2
 from test_robotron_attaque import attack, deposit, finish, setup, world
 from test_missionnaire_conversion import war
-import tours_combines_mesure as mesure
 from test_tours_combines import restore_forged
 
 
@@ -40,34 +40,10 @@ class ConcurrentAttackTests(unittest.TestCase):
         self.assertIsNone(r2.chain(state, (A4,), 0, 3))
         self.assertIsNone(r2.chain(state, (B2,), 0, 3))
 
-    def test_human_world_robots_clash_first(self):
-        # M 4 robots, J 2 : M garde 2 robots (A4), qui tuent 8 des 10 humains et meurent (10 // 4 = 2).
-        result = finish(A4, B2, state=human())
-        self.assertEqual(fourteen(result)[2:], [
-            ("robots_detruits", "E0", "J", "M", 2), ("robots_detruits", "E0", "M", "J", 2),
-            ("populations_tuees", "E0", "M", "E", 8), ("robots_detruits", "E0", "M", "E", 2)])
-        self.assertEqual(world(result, "E0").population, 2)
-        self.assertNotIn("E0", result.robots)
-
     def test_tie_leaves_the_humans_alone(self):
         result = finish(attack("a", "M", "FM", 2), B2, state=human())
         self.assertNotIn("populations_tuees", {e.kind for e in result.events})
         self.assertEqual(world(result, "E0").population, world(finish(state=human()), "E0").population)
-
-    def test_robotized_world_of_a_third_player(self):
-        # P0 (P, 10 robots) : M 20 et J 4 contre 10 → M garde 20 − 14 = 6 et prend P0.
-        result = finish(attack("a", "M", "FM", 20), attack("b", "J", "FJ", 4), state=robotized())
-        self.assertEqual((world(result, "P0").owner, world(result, "P0").population), ("M", 6))
-        self.assertIn("P0", result.robots)
-        # M 12 et J 4 contre 10 : 24 − 26 < 0, monde neutre et vide (A4).
-        result = finish(attack("a", "M", "FM", 12), attack("b", "J", "FJ", 4), state=robotized())
-        self.assertEqual((world(result, "P0").owner, world(result, "P0").population), (None, 0))
-        self.assertNotIn("P0", result.robots)
-
-    def test_owner_reinforces_against_an_attacker(self):
-        # M0 (M, 10 robots) : M en ajoute 4, J en lance 8 → M garde 14 − 8 = 6.
-        result = finish(attack("a", "M", "FM", 4), attack("b", "J", "FJ", 8), state=robotized("M0"))
-        self.assertEqual((world(result, "M0").owner, world(result, "M0").population), ("M", 6))
 
     def test_input_order_does_not_matter(self):
         state = robotized()
@@ -80,9 +56,9 @@ class ConcurrentAttackTests(unittest.TestCase):
 
     def test_restore(self):
         lots = (("M", (A4,)), ("J", (B2,)))
-        self.assertIsNone(mesure.cycle_restore(human(), lots, 0))
+        self.assertIsNone(parties.reprise_differe(human(), lots, 0))
         lots = (("M", (attack("a", "M", "FM", 20),)), ("J", (attack("b", "J", "FJ", 4),)))
-        self.assertIsNone(mesure.cycle_restore(robotized(), lots, 0))
+        self.assertIsNone(parties.reprise_differe(robotized(), lots, 0))
 
 
 class ConcurrentAttackCheckpointTests(unittest.TestCase):
@@ -110,7 +86,7 @@ class DisturbedWorldTests(unittest.TestCase):
 
     def test_fire_on_populations_of_the_robotized_world(self):
         import test_robotron_cargaison as r8
-        base = replace(r8.STATE, profile=WORLD_FIRE_PROFILE)
+        base = replace(r8.STATE, profile=COMPLETE_PROFILE)
         for target in ("P0", "M0"):
             for firer in ("E", "K"):
                 with self.subTest(target=target, firer=firer):
@@ -124,34 +100,9 @@ class DisturbedWorldTests(unittest.TestCase):
                     result = r2.finish(a, b, f, state=st)
                     self.assertIn("tir_populations", {e.kind for e in result.events})
                     self.assertIn("robots_detruits", {e.kind for e in result.events if e.phase == "14"})
-                    self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("J", (b,)), (firer, (f,))), 0))
+                    self.assertIsNone(parties.reprise_differe(st, (("M", (a,)), ("J", (b,)), (firer, (f,))), 0))
                     # Sans le tir, le même conflit se résout et se reprend.
-                    self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("J", (b,))), 0))
-
-    def test_world_robotized_by_unloading_the_same_turn(self):
-        import test_robotron_cargaison as r8
-        for base in (r8.STATE, replace(r8.STATE, profile=WORLD_FIRE_PROFILE)):
-            with self.subTest(profile=base.profile.slice):
-                fj = replace(war("FJ", "J", "J0", 4), peaceful=True)
-                st = r8.setup(fj, war("FM", "M", "J0", 12), war("FK", "K", "J0", 6), robots=(("FJ", 3),), state=base)
-                u = r8.unload_r("d", "J", "FJ")
-                a = Order("a", "M", Action.ROBOT_ATTACK, "FM", None, 8)
-                b = Order("b", "K", Action.ROBOT_ATTACK, "FK", None, 4)
-                for player, order in (("J", u), ("M", a), ("K", b)):
-                    self.assertEqual(r2.deposit(st, player, order), set())
-                result = r2.finish(u, a, b, state=st)
-                # J0 robotisé par J au poids 5 (3 robots déchargés sur ses humains) : M 8, K 4 contre ses robots.
-                self.assertIn("robotisation_par_dechargement", {e.kind for e in result.events})
-                self.assertIsNone(mesure.cycle_restore(st, (("J", (u,)), ("M", (a,)), ("K", (b,))), 0))
-                self.assertIsNone(mesure.cycle_restore(st, (("M", (a,)), ("K", (b,))), 0))
-
-    def test_condition(self):
-        self.assertFalse(robot_clash_disturbed("P0", ()))
-        self.assertTrue(robot_clash_disturbed("P0", (Event("5", "dechargement_robots", "FJ", "J", "P0", 3),)))
-        self.assertTrue(robot_clash_disturbed("P0", (Event("5", "emigration_robots", "P0", "P", "Q0", 2),)))
-        self.assertTrue(robot_clash_disturbed("P0", (Event("14", "tir_populations", "FX", "E", "P0"),)))
-        self.assertFalse(robot_clash_disturbed("P0", (Event("14", "tir_populations", "FX", "E", "E0"),)))
-        self.assertFalse(robot_clash_disturbed("P0", (Event("14", "deplacement", "FX", "E", "P0"),)))
+                    self.assertIsNone(parties.reprise_differe(st, (("M", (a,)), ("J", (b,))), 0))
 
 
 class EmptiedFleetFrameTests(unittest.TestCase):

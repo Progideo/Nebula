@@ -13,13 +13,13 @@ Chaque tour nouvellement résolu passe par le point de reprise.
 """
 
 from dataclasses import replace
+import parties
 import unittest
 
 from nebula import _checkpoint
-from nebula.coloniser import Action, Order, ROBOTRON_ATTACK_PROFILE, WORLD_FIRE_PROFILE
+from nebula.coloniser import Action, Order, COMPLETE_PROFILE
 import test_robotron_cargaison as r8
 import test_robotron_combat as r2
-import tours_combines_mesure as mesure
 from test_missionnaire_conversion import war
 
 ATTACK = Order("j1", "J", Action.ROBOT_ATTACK, "FJ", None, 2)
@@ -30,15 +30,15 @@ INDUSTRIES = Order("e00", "E", Action.FIRE_INDUSTRIES, "FE0")
 
 
 def attack_states():
-    for base in (replace(r2.STATE, profile=ROBOTRON_ATTACK_PROFILE, robots=()),
-                 replace(r8.STATE, profile=WORLD_FIRE_PROFILE)):
+    for base in (replace(r2.STATE, profile=COMPLETE_PROFILE, robots=()),
+                 replace(r8.STATE, profile=COMPLETE_PROFILE)):
         yield base.profile.slice, r2.setup(war("FJ", "J", "E0", 4), war("FE", "E", "E0", 20), state=base)
 
 
 def fire_state(vp=3, vi=0, industries=1):
     # J0 (J, 5 habitants) ; E tire sur ses populations (3 VC), P sur ses protections (4 VC), en paix.
     return r8.setup(war("FE0", "E", "J0", 3), replace(war("FP2", "P", "J0", 4), peaceful=True),
-                    state=replace(r8.STATE, profile=WORLD_FIRE_PROFILE),
+                    state=replace(r8.STATE, profile=COMPLETE_PROFILE),
                     J0=dict(population=5, vp=vp, vi=vi, industries=industries))
 
 
@@ -89,7 +89,7 @@ class EmptiedAttackTests(unittest.TestCase):
     def test_restore(self):
         for name, state in attack_states():
             with self.subTest(name):
-                self.assertIsNone(mesure.cycle_restore(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), 0))
+                self.assertIsNone(parties.reprise_differe(state, (("J", (ATTACK,)), ("E", (FIRE_FJ,))), 0))
 
 
 PARTIAL = Order("j1", "J", Action.ROBOT_ATTACK, "FJ", None, 4)
@@ -208,40 +208,7 @@ class WorldAndProtectionFireTests(unittest.TestCase):
         for state, fire in ((fire_state(), POPULATIONS), (fire_state(vp=1), POPULATIONS),
                             (fire_state(vp=0, vi=3, industries=2), INDUSTRIES)):
             with self.subTest(fire=fire.action, vp=state.worlds):
-                self.assertIsNone(mesure.cycle_restore(state, (("P", (PROTECTIONS,)), ("E", (fire,))), 0))
-
-
-class MeasureSampleTests(unittest.TestCase):
-    """Échantillon de `tours_combines_mesure.py` : plus aucune levée des classes du lot H, reprises exactes."""
-
-    def test_sample(self):
-        stats = mesure.scenes(31, 60)
-        self.assertGreater(stats["paires"], 100)
-        self.assertEqual(stats["lot_seul_leve"], 0)
-        self.assertFalse({k for k in stats if k[len("combine:"):] in mesure.CODES_H | mesure.CODES_I})
-        self.assertFalse({k for k in stats if k.startswith("REPRISE_")})
-
-    def test_martyrs_sample(self):
-        stats = mesure.martyrs(5, 20)
-        self.assertGreater(stats["paires"], 10)
-        self.assertEqual(stats["reprise_ok"], stats["paires"])
-        self.assertEqual(stats["lot_seul_leve"], 0)
-
-    def test_compare(self):
-        ref = {"a": "x", "b": "leve:tir_monde_et_protections_hors_tranche", "c": "leve:autre"}
-        counts, bad = mesure.compare(ref, {"a": "x", "b": "y", "c": "leve:autre"})
-        self.assertEqual((counts["identiques"], counts["nouvellement_resolus"], bad), (2, 1, []))
-        self.assertEqual(len(mesure.compare(ref, {"a": "z", "b": "y", "c": "w"})[1]), 2)
-        # Lots I (NBL-D201), J (NBL-D203, NBL-D204) et K (NBL-D206, trajets croisés) : un tour qui levait une de
-        # leurs classes peut changer ; pas un tour qui levait une classe non traitée.
-        ref = {"a": "leve:attaques_robots_concurrentes_hors_tranche",
-               "b": "leve:emigrations_robots_concurrentes_hors_tranche",
-               "c": "leve:emigration_robots_et_populations_hors_tranche",
-               "d": "leve:interaction_en_trajet_hors_tranche",
-               "e": "leve:protections_absentes_hors_tranche",  # Lot Q, bloc D (Q23, NBL-D248).
-               "f": "leve:surpopulation_a_l_arrivee"}
-        counts, bad = mesure.compare(ref, {"a": "y", "b": "z", "c": "w", "d": "v", "e": "u", "f": "t"})
-        self.assertEqual((counts["nouvellement_resolus"], len(bad)), (5, 1))
+                self.assertIsNone(parties.reprise_differe(state, (("P", (PROTECTIONS,)), ("E", (fire,))), 0))
 
 
 if __name__ == "__main__":

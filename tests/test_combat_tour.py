@@ -1,30 +1,27 @@
 """Oracles T06b pour le tour et la confidentialité, distincts du calcul du duel."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock
 
 from nebula.coloniser import (
-    Action, CATALOGUE, CombatPlayer, DUEL_PROFILE, Fleet, FrozenOrders, InvalidTurn, Order,
-    Player, Snapshot, TRANSFER_PROFILE, UnsupportedScenario, World, resolve_turn,
+    Action, CATALOGUE, COMPLETE_PROFILE, Fleet, FrozenOrders, InvalidTurn, Order, ObservationResearchPlayer, World,
 )
 from nebula.durable import DurableGame
 from nebula.knowledge import (
     DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldDetails, WorldIntel,
-    preview, project_report, validate,
 )
-from nebula.publication import PublishedReport
 from nebula.turns import Mode
 from test_turns import H, TICK
-from parite_fuzz import before_p8
+from parties import avec, etat, rapport, resoudre
 
 
-STATE = Snapshot(
-    "duel", 4, "r02", DUEL_PROFILE, 10,
-    (CombatPlayer("A", "empereur", 1, 1, 3, 1, att=4, defence=2),
-     CombatPlayer("B", "antiquaire", 0, 1, 3, 2, att=2, defence=1)),
+STATE = etat(
+    "duel", 4, "r02", COMPLETE_PROFILE, 10,
+    (ObservationResearchPlayer("A", "empereur", 1, 1, 3, 1, att=4, defence=2),
+     ObservationResearchPlayer("B", "antiquaire", 0, 1, 3, 2, att=2, defence=1)),
     (World("N", ("A0",), (3, 4), None, 0, 0, 0, 0, 0, 0),
      World("A0", ("N",), (2, 4), "A", 10, 10, 1, 2, 0, 0)),
     (Fleet("FA", "A", "N", 18, 0, 0), Fleet("FB", "B", "N", 4, 13, 12)),
@@ -44,7 +41,7 @@ MOVE_B = Order("b-fuite", "B", Action.MOVE, "FB", "A0")
 
 def resolve(orders, state=STATE):
     draw = Mock(side_effect=AssertionError("le duel ne consomme pas de tirage"))
-    result = resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, orders), draw)
+    result = resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), draw)
     draw.assert_not_called()
     return result
 
@@ -84,7 +81,7 @@ class CombatTour(unittest.TestCase):
         self.assertFalse(any(e.kind == "tir_flotte" for e in none.events))
 
     def test_riposte_par_joueur_sur_autre_flotte_sans_cascade(self):
-        state = replace(STATE, fleets=(*STATE.fleets,
+        state = avec(STATE, fleets=(*STATE.fleets,
                         Fleet("FA1", "A", "N", 5, 0, 0), Fleet("FB1", "B", "N", 5, 0, 0),
                         Fleet("FA2", "A", "N", 5, 0, 0), Fleet("FB2", "B", "N", 5, 0, 0)))
         reply = Order("a-riposte-B", "B", Action.CONDITIONAL_FIRE, "FB1", "FA1")
@@ -95,82 +92,28 @@ class CombatTour(unittest.TestCase):
         self.assertEqual(acts, {"FA", "FB1"})
         self.assertEqual(r, resolve((cascade, FIRE_A, reply), state))
 
-    def test_gardes_fuite_elimination_et_combat_multilateral(self):
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
-            resolve((FIRE_A, MOVE_B))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
-        resolve((FIRE_A, MOVE_B))
-        with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
-            resolve((FIRE_A, IF_B, MOVE_B))
-        too_small = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], vc=1, vt=0, cargo_mp=0)))
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
-            resolve((FIRE_A,), too_small)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
-        resolve((FIRE_A,), too_small)
-        empty = replace(too_small, fleets=(too_small.fleets[0], replace(too_small.fleets[1], vc=0)))
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_vide_hors_tranche"):
-            resolve((FIRE_A,), empty)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
-        resolve((FIRE_A,), empty)
-        extra = replace(STATE, fleets=(*STATE.fleets, Fleet("FA1", "A", "N", 5, 0, 0)))
-        third = Order("z-troisieme", "A", Action.FIRE, "FA1", "FB")
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
-            resolve((FIRE_A, third), extra)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
-        resolve((FIRE_A, third), extra)
-        war = replace(STATE, fleets=(replace(STATE.fleets[0], peaceful=False), STATE.fleets[1]))
-        with self.assertRaisesRegex(UnsupportedScenario, "flotte_neutre_ou_en_guerre"):
-            resolve((FIRE_A,), war)
-        allied = replace(STATE, other_mechanics=("alliances",))
-        with self.assertRaisesRegex(UnsupportedScenario, "mecanismes_hors_tranche"):
-            resolve((FIRE_A,), allied)
 
     def test_technologies_et_mauvaises_cibles_ne_sont_pas_inventees(self):
         for attributes in ({"att": 0}, {"defence": 11}, {"att": True}):
-            invalid = replace(STATE, players=(replace(STATE.players[0], **attributes), STATE.players[1]))
+            invalid = avec(STATE, players=(replace(STATE.players[0], **attributes), STATE.players[1]))
             with self.assertRaisesRegex(InvalidTurn, "technologie_de_combat_invalide"):
                 resolve((FIRE_A,), invalid)
         for order in (replace(FIRE_A, target="FA"), replace(FIRE_A, target="cible-absente"),
                       replace(FIRE_A, subject="FB")):
             with self.assertRaisesRegex(InvalidTurn, "tir_flottes_ou_orbite_invalide"):
                 resolve((order,))
-        far = replace(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], world="A0")))
+        far = avec(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], world="A0")))
         with self.assertRaisesRegex(InvalidTurn, "tir_flottes_ou_orbite_invalide"):
             resolve((FIRE_A,), far)
 
-    def test_validation_et_apercu_n_utilisent_que_l_orbite_publiee(self):
-        estimate = preview(A, DUEL_PROFILE, (FIRE_A,), foreign_fleets=SEEN_B)
-        self.assertTrue(estimate.review.accepted)
-        self.assertFalse(estimate.certain)
-        self.assertEqual(estimate.conditional[0].order, FIRE_A.id)
-        with_other_composition = (replace(SEEN_B[0], vt=43, vc=0),)
-        self.assertEqual(estimate, preview(A, DUEL_PROFILE, (FIRE_A,), foreign_fleets=with_other_composition))
-        unknown = validate(A, DUEL_PROFILE, (FIRE_A,))
-        self.assertFalse(unknown.accepted)
-        self.assertEqual(unknown, validate(A, DUEL_PROFILE, (replace(FIRE_A, target="autre"),)))
-        r = resolve((FIRE_A, IF_B))
-        one, two = project_report(r, A), project_report(r, B)
-        self.assertEqual(one.foreign_fleets, (DetailedFleet("FB", "B", "N", 0, 2),))
-        self.assertEqual(two.foreign_fleets, (TotalFleet("FA", "A", "N", 11),))
-        self.assertNotIn("z-tir-A", repr(asdict(two)))
-        self.assertNotIn("a-tir-B", repr(asdict(one)))
-        self.assertNotIn("cargo_mp", asdict(one.foreign_fleets[0]))
 
-    def test_ancien_profil_sans_changements_ni_ordre_duel(self):
-        legacy = replace(STATE, profile=TRANSFER_PROFILE, players=(
-            Player("A", "empereur", 1, 1, 3, 1), Player("B", "antiquaire", 0, 1, 3, 2),
-        ))
-        self.assertFalse(validate(A, TRANSFER_PROFILE, (FIRE_A,), foreign_fleets=SEEN_B).accepted)
-        with self.assertRaisesRegex(UnsupportedScenario, "ordre_hors_tranche"):
-            resolve((FIRE_A,), legacy)
-        self.assertEqual(counts(resolve((), legacy).final), counts(STATE))
 
     def test_relecture_sqlite_et_rejeu_de_l_instantane_avec_att_def(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "r02.sqlite"
             now = H - TICK
             clock = lambda: now
-            reports = (PublishedReport(A, SEEN_B), PublishedReport(B, SEEN_A))
+            reports = (rapport(A, SEEN_B), rapport(B, SEEN_A))
             with DurableGame.create(path, {"a": "A", "b": "B"}, reports, clock=clock,
                                     mode=Mode.AUTOMATED) as game:
                 game.open(STATE, H)

@@ -57,10 +57,6 @@ class DeclarationState:
     players: frozenset[str]
     grants: frozenset[tuple[str, str, Permission]] = frozenset()
 
-    def allows(self, declarant: str, target: str, permission: Permission) -> bool:
-        return (type(permission) is Permission and _label(declarant) and _label(target)
-                and (declarant, target, permission) in self.grants)
-
     def pairs(self, permission: Permission) -> frozenset[tuple[str, str]]:
         """Sens (déclarant, bénéficiaire), utilisable par une phase ultérieure."""
         return frozenset((source, target) for source, target, granted in self.grants if granted is permission)

@@ -117,6 +117,6 @@ def team_page(desk, others: tuple[PublishedReport, ...], selected: Optional[str]
     top = (f'<div class="titre-carte"><h1>{icon("carte")}Carte d’équipe / T{view.turn:02d}</h1>{chip("Lecture seule", "cruel", "cadenas")}'
            f'{action_link(desk.link(), "Ma carte", "retour", "bouton")}</div>')
     return page("Carte d’équipe", (
-        f'<body class="jeu">{header(desk, "equipe")}<main class="plateau">{map_section(scene, link, top + map_tools(team.view, past=False, rings=False))}{SHEET}'
+        f'<body class="jeu">{header(desk, "equipe")}<main class="plateau">{map_section(scene, link, top + map_tools(past=False, rings=False))}{SHEET}'
         f'<aside id="panneau" class="simple" aria-label="Détails">{notice(code)}{head}'
         f'{detail}<div class="partage">{_choices(desk, mates)}</div></aside></main></body>'))

@@ -11,7 +11,7 @@ from .coloniser import (
     Action, BUILD_ACTIONS, COMBAT_ACTIONS, FLEET_BUILD_TYPES, MP_ACTIONS, POSTURES, ROBOT_ACTIONS, ROBOT_TRANSFORMS,
     POPULATION_CARGO_ACTIONS, VESSEL_TRANSFERS,
     WORLD_PROBES,
-    DIRECTIONAL_DECLARATIONS, Order, Profile, RouteOrder, WorldNameOrder, black_hole_traversal_supported, complete_supported, pirate_plunder_supported, plunder_declarations_supported,
+    DIRECTIONAL_DECLARATIONS, Order, RouteOrder, WorldNameOrder,
 )
 from .drafts import (
     DRAFT_RESEARCH, FLEET_SCOUTING, REQUIRED_QUANTITY, TRANSFER_TO_FLEET, WORLD_DEVELOPMENT, WORLD_TO_MERCHANT_FLEET,
@@ -390,7 +390,7 @@ def _meva_overflows(view: Knowledge, orders: tuple[Order, ...]) -> dict[str, int
     return overflows
 
 
-def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order], profile: Profile) -> list[str]:
+def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order]) -> list[str]:
     fleet = next(f for f in view.own_fleets if f.id == choice.subject)
     world = fleet.world
     fields = [f"<p>Flotte {escape(fleet.id)} · {fleet.vc} VC en orbite de {escape(world)}</p>"]
@@ -405,10 +405,7 @@ def _meva_fields(view: Knowledge, choice: OrderChoice, edit: Optional[Order], pr
         # T09z-e : R02 § VI.6.2 et NBL-D41. L'avance n'est pas publiée.
         fields.append("<small>Capacité minière : chaque VC avance de trois tours la prochaine augmentation de "
                       "la capacité minière du propriétaire. "
-                      + ("Le gain reste acquis si le monde est neutre, pris ou offert ce tour.</small>"  # NBL-D390
-                         if complete_supported(profile) else
-                         "Sur un monde neutre, l’avance est perdue (règle D41), "
-                         "mais la mise en valeur compte et rapporte ses points.</small>"))
+                      + "Le gain reste acquis si le monde est neutre, pris ou offert ce tour.</small>")
     else:
         fields.append("<small>La capacité minière n’est pas encore proposée dans ce profil.</small>")
     places = meva_places(view, world)
@@ -634,7 +631,7 @@ def _controls(view: Knowledge, draft: Draft, operation: str, order: Optional[str
 _KEPT = re.compile("[Ll]e monde garde au moins un (?:habitant|robot)")
 
 
-def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
+def _form(route: str, view: Knowledge, draft: Draft, choice: OrderChoice, edit: Optional[Order]) -> str:
     operation = "ajouter" if edit is None else "modifier"
     title = _ACTIONS[choice.action]
     if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
@@ -650,7 +647,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         title += f" {choice.subject}"
     elif choice.action in VESSEL_TRANSFERS and not VESSEL_TRANSFERS[choice.action].source_world:
         title += f" · {choice.subject}"
-    fields = _meva_fields(view, choice, edit, profile) if choice.action is Action.MEVA else []
+    fields = _meva_fields(view, choice, edit) if choice.action is Action.MEVA else []
     if choice.action is Action.NAME_WORLD:
         name = edit.name if isinstance(edit, WorldNameOrder) else ""
         fields.append(f'<label>Nom du monde <input name="nom" type="text" value="{escape(name)}" required></label>')
@@ -660,23 +657,17 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         possession = (
             "Phase 16 · Vous devez posséder le monde à cette phase, ou l’avoir possédé à l’ouverture "
             "et en être déclaré pilleur par le nouveau propriétaire"
-            + (". " if complete_supported(profile) else " si vous jouez le Pirate. ") +
+            + ". " +
             "Le monde doit avoir récupéré d’un pillage précédent."
-            if plunder_declarations_supported(profile)
-            else "Phase 16 · Le monde doit vous appartenir après la capture et avoir récupéré d’un pillage précédent."
         )
         consequence = (
             "Un pillage réussi bloque l’extraction pendant quatre tours. Le Pirate marque des points selon le rang "
             "du pillage de ce monde. Pour les autres classes, un pillage réussi coûte "
-            + ("la moitié de ces points : 40 au premier, puis 25, 20, 15 et 10." if complete_supported(profile)
-               else "40 points.")
-            if pirate_plunder_supported(profile)
-            else "Un pillage réussi coûte 40 points dans ce profil et bloque l’extraction pendant quatre tours."
+            + "la moitié de ces points : 40 au premier, puis 25, 20, 15 et 10."
         )
         fields.append(f"<small>{possession} {consequence}</small>")
         fields.append("<small>Si le monde est minier, sa capacité acquise est conservée"
-                      + (". Elle rapporte toujours ses points à l’Empereur.</small>" if complete_supported(profile) else  # NBL-D395
-                         ", mais elle ne rapporte aucun point de capacité à l’Empereur pendant l’arrêt.</small>"))
+                      + ". Elle rapporte toujours ses points à l’Empereur.</small>")
     if choice.action in (Action.GIFT_WORLD, Action.GIFT_FLEET):
         subject = "Le monde" if choice.action is Action.GIFT_WORLD else "La flotte"
         details = ("Les flottes en orbite ne sont pas comprises dans le cadeau."
@@ -691,7 +682,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
         fields.append("<small>Cette déclaration ne donne pas le droit d’écrire au destinataire.</small>")
     if choice.targets and choice.action is not Action.MEVA:
         holes = ({world.id for world in view.worlds if isinstance(world, BlackHoleIntel)} & set(choice.targets)
-                 if choice.action is Action.MOVE and black_hole_traversal_supported(profile) else set())
+                 if choice.action is Action.MOVE else set())
         own = {f.id for f in view.own_fleets}
 
         def name(target):
@@ -737,9 +728,9 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "entièrement détruit et devient neutre ; les flottes en orbite ne subissent rien. Le Robotron "
                       "gagne 200 points par bombe ; toute autre classe perd 100 points par bombe et 1 par population "
                       "humaine détruite.</small>")
-        if complete_supported(profile):  # NBL-D274, NBL-D336, NBL-D337.
-            fields.append("<small>Une mine perd sa capacité minière. Les convertis tués par un autre joueur font des "
-                          "martyrs. Le Missionnaire ne perd pas de points sur un monde de la cible de son Jihad.</small>")
+        # NBL-D274, NBL-D336, NBL-D337.
+        fields.append("<small>Une mine perd sa capacité minière. Les convertis tués par un autre joueur font des "
+                      "martyrs. Le Missionnaire ne perd pas de points sur un monde de la cible de son Jihad.</small>")
     if choice.action is Action.BUILD_BOMB:
         fields.append("<small>Phase 15 · Transforme 25 VC de la flotte en une bombe, après les combats. La flotte "
                       "la transporte et pourra la larguer à partir du tour suivant. Ordre non exclusif.</small>")
@@ -802,7 +793,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             fields.append(f"<small>Phase 5 · {where}, avant tout déplacement. Les populations "
                           "déchargées comptent comme des émigrés : au plus 10 au-delà de la limite. Laissez vide "
                           "pour tout décharger.</small>")
-            if complete_supported(profile) and not choice.vacant_world:
+            if not choice.vacant_world:
                 fields.append("<small>Sur un monde robotisé, elles combattent les robots : un robot tue 4 populations, "
                               "et chaque groupe de 4 populations, même incomplet, détruit un robot.</small>")  # NBL-D401
             if choice.vacant_world:
@@ -839,9 +830,7 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
             if foreign:
                 fields.append("<small>L’ordre dépend de la déclaration de chargeur de populations du "
                               "propriétaire, en vigueur à cette phase. "
-                              + ("Plusieurs flottes se servent l’une après l’autre, dans l’ordre de saisie.</small>"
-                                 if complete_supported(profile) else
-                                 "Les demandes de plusieurs flottes se partagent la population chargeable au prorata.</small>"))
+                              + "Plusieurs flottes se servent l’une après l’autre, dans l’ordre de saisie.</small>")
         if choice.action is Action.VP_TO_VI:
             fields.append('<small>La possession et les protections doivent être vérifiées.</small>')
         if form_detail is not None:
@@ -869,8 +858,8 @@ def _form(route: str, view: Knowledge, profile: Profile, draft: Draft, choice: O
                       "alliés, par un tir direct, une attaque de robots ou une bombe.</small>")
     if choice.action in _GENERAL_AND_LATE_FORMS:
         fields.append(f"<small>{escape(_GENERAL_AND_LATE_FORMS[choice.action])}</small>")
-    if complete_supported(profile):  # NBL-D351 et NBL-D447 : plus d'habitant ni de robot obligatoire.
-        fields = [_KEPT.sub("Un monde vidé devient neutre", field) for field in fields]
+    # NBL-D351 et NBL-D447 : plus d'habitant ni de robot obligatoire.
+    fields = [_KEPT.sub("Un monde vidé devient neutre", field) for field in fields]
     return (
         f'<form method="post" action="{route}" class="order-form"><fieldset><legend>{escape(title)}</legend>'
         f'{_controls(view, draft, operation, None if edit is None else edit.id)}'

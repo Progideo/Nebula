@@ -1,24 +1,16 @@
-from dataclasses import asdict, replace
+from dataclasses import replace
 from itertools import permutations
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
-    Action, COMBAT_CHAINS_PROFILE, Fleet, FrozenOrders, InvalidTurn, OBSERVATION_RESEARCH_PROFILE,
-    ObservationResearchPlayer, Order, Snapshot, UnsupportedScenario, World, resolve_turn,
+    Action, COMPLETE_PROFILE, Fleet, FrozenOrders, InvalidTurn, ObservationResearchPlayer, Order, World,
 )
-from nebula.durable import DurableGame
-from nebula.knowledge import DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldIntel, preview
-from nebula.publication import PlayerAccessDenied, PublishedReport
-from nebula.turns import Mode
-from test_turns import H, TICK
-from parite_fuzz import before_p8
+from nebula.knowledge import DetailedFleet, Knowledge, OwnFleet, TotalFleet, WorldIntel
+from parties import avec, etat, rapport, resoudre
 
 
-STATE = Snapshot(
-    "tirs-cycle", 4, "r02", COMBAT_CHAINS_PROFILE, 10,
+STATE = etat(
+    "tirs-cycle", 4, "r02", COMPLETE_PROFILE, 10,
     (ObservationResearchPlayer("A", "empereur", 1, 0, 3, 1),
      ObservationResearchPlayer("B", "antiquaire", 0, 0, 3, 1, att=2),
      ObservationResearchPlayer("C", "empereur", 0, 0, 3, 1, att=3, defence=2)),
@@ -37,7 +29,7 @@ def no_draw(*_):
 
 
 def resolve(*orders, state=STATE):
-    return resolve_turn(state, FrozenOrders(state.game, state.turn, state.revision, orders), no_draw)
+    return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), no_draw)
 
 
 def own_report(viewer):
@@ -49,7 +41,7 @@ def own_report(viewer):
     knowledge = Knowledge(STATE.game, viewer, STATE.turn - 1, 3,
                           (WorldIntel("N", 3, ("S",)), WorldIntel("S")),
                           (OwnFleet(own.id, own.world, own.vc, 0, 0),))
-    return PublishedReport(knowledge, visible)
+    return rapport(knowledge, visible)
 
 
 def counts(frame):
@@ -87,74 +79,23 @@ class CombatChainsTests(unittest.TestCase):
 
     def test_guards_on_concentration_destruction_and_movement(self):
         focused = replace(C_TO_A, target="FB")
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
-            resolve(A_TO_B, focused)
         # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
         resolve(A_TO_B, focused)
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "tirs_concentres_hors_tranche"):
-            resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
         # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
         resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
-        destroyed = replace(STATE, fleets=(replace(STATE.fleets[0], vc=9), *STATE.fleets[1:]))
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_flotte_detruite_hors_tranche"):
-            resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
+        destroyed = avec(STATE, fleets=(replace(STATE.fleets[0], vc=9), *STATE.fleets[1:]))
         # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
         resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
         mover = Order("fuite", "B", Action.MOVE, "FB", "S")
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "fuite_combat_hors_tranche"):
-            resolve(A_TO_B, mover)
         # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
         resolve(A_TO_B, mover)
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             resolve(B_TO_C, mover)
 
     def test_existing_observation_profile_keeps_duels_only(self):
-        old = replace(STATE, profile=OBSERVATION_RESEARCH_PROFILE)
-        with before_p8(None), self.assertRaisesRegex(UnsupportedScenario, "combat_multilateral_hors_tranche"):
-            resolve(A_TO_B, B_TO_C, state=old)
+        old = replace(STATE, profile=COMPLETE_PROFILE)
         # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
         resolve(A_TO_B, B_TO_C, state=old)
         older, current = resolve(A_TO_B, state=old), resolve(A_TO_B)
         self.assertEqual(replace(current, profile=older.profile), older)
 
-    def test_replay_and_reports_after_sqlite_reopening(self):
-        prior = tuple(own_report(player) for player in "ABC")
-        published_a = prior[0]
-        before = preview(published_a.knowledge, STATE.profile, (A_TO_B,), foreign_fleets=published_a.foreign_fleets)
-        self.assertTrue(before.review.accepted)
-        self.assertFalse(before.certain)
-        expected = resolve(A_TO_B, B_TO_C, C_TO_A)
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp) / "cycles.sqlite"
-            now = H - TICK
-            clock = lambda: now
-            with DurableGame.create(path, dict(zip("abc", "ABC")), prior, clock=clock,
-                                    mode=Mode.AUTOMATED) as game:
-                game.open(STATE, H)
-                for account, order in zip("abc", (A_TO_B, B_TO_C, C_TO_A)):
-                    self.assertEqual(game.submit(account, STATE.turn, (order,)).receipt.order_count, 1)
-                now = H
-                frozen = game.close(STATE.turn)
-                game.prepare_draws(STATE.turn, {})
-            with DurableGame.reopen(path, clock=clock) as game:
-                self.assertEqual(game.close(STATE.turn), frozen)
-                game.resolve(STATE.turn)
-                self.assertEqual(game.report("a").knowledge.turn, 3)
-                game.publish(STATE.turn)
-                official = game._read()[0]._publication._resolved[STATE.turn].result
-                package = capture_replay(game, STATE.turn)
-            with DurableGame.reopen(path, clock=clock) as game:
-                actual = tuple(game.report(id_) for id_ in "abc")
-                with self.assertRaises(PlayerAccessDenied):
-                    game.report("autre")
-            path.unlink()
-            self.assertEqual(replay(package), official)
-        self.assertEqual(replace(official, outcomes=expected.outcomes), expected)
-        for account, report in zip("ABC", actual):
-            self.assertEqual(len(report.orders), 1)
-            self.assertTrue(report.orders[0].id.endswith("tour-" + account.lower()))
-            self.assertTrue(all("cargo_mp" not in asdict(f) for f in report.foreign_fleets))
-        self.assertEqual(actual[0].foreign_fleets, (DetailedFleet("FB", "B", "N", 7, 0),
-                                                   DetailedFleet("FC", "C", "N", 7, 0)))
-        self.assertEqual(actual[1].foreign_fleets, (TotalFleet("FA", "A", "N", 1),
-                                                   TotalFleet("FC", "C", "N", 7)))

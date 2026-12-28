@@ -6,7 +6,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from nebula.durable import DurableGame, DurabilityError
-from nebula.publication import PlayerAccessDenied, PublishedReport
+from nebula.publication import PlayerAccessDenied
 from nebula.runner import Progress, run_due
 from nebula.turns import Mode
 from nebula.turn_random import joint_seed_value
@@ -14,6 +14,7 @@ from test_coloniser_n import VIEW_A, VIEW_B
 from test_durable import PLAN
 from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from test_turns import A_ORDERS, B_ORDERS, H, TICK, TURN
+from parties import rapport
 
 SEED = "ab" * 32
 
@@ -25,7 +26,7 @@ class SeededTurn(TestCase):
         self.path = Path(folder.name) / "seeded.sqlite3"
         self.now = H - TICK
         self.clock = lambda: self.now
-        self.reports = tuple(PublishedReport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
+        self.reports = tuple(rapport(v) for v in (VIEW_A, VIEW_B, VIEW_C))
 
     def create(self):
         game = DurableGame.create(self.path, MEMBERS, self.reports, clock=self.clock, mode=Mode.AUTOMATED)

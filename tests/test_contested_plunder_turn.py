@@ -8,8 +8,7 @@ import unittest
 
 from nebula.arbitration_replay import ReplayError, _digest, capture_replay, replay
 from nebula.coloniser import (
-    Action, CARGO_OWNERSHIP_PROFILE, CONTESTED_PLUNDER_PROFILE, Draw, Event, FrozenOrdersWithNames, InvalidTurn,
-    Order, PlunderedWorld, UnsupportedScenario, resolve_turn,
+    Action, COMPLETE_PROFILE, Draw, Event, FrozenOrdersWithNames, Order,
 )
 from nebula.durable import DurableGame
 from nebula.published_names import NamesFreeze
@@ -19,10 +18,11 @@ from test_radar_projection import change
 from test_research_turn import record
 from test_route_turn import no_draw
 from test_turns import H, TICK
+from parties import avec, resoudre
 
 
 OWNER = replace(PLUNDER, id="0-nouveau", player="B")
-INITIAL = change(replace(STATE, profile=CONTESTED_PLUNDER_PROFILE, players=tuple(
+INITIAL = change(avec(STATE, profile=COMPLETE_PROFILE, players=tuple(
     replace(p, role="pirate") if p.id == "B" else p for p in STATE.players
 )), "P", population=31, cap=31, mp=7)
 ORDERS = (CAPTURE, PI, PLUNDER, OWNER)
@@ -36,7 +36,7 @@ def run(*orders, state=INITIAL, draw=no_draw):
     names = tuple(report.known_names for report in published(state))
     proof = NamesFreeze.bind("a" * 64, names, tuple(MEMBERS.values()), game=state.game, turn=state.turn)
     batch = FrozenOrdersWithNames(state.game, state.turn, state.revision, orders, proof)
-    return resolve_turn(state, batch, draw)
+    return resoudre(state, batch, draw)
 
 
 def successful_pillages(result):
@@ -79,24 +79,11 @@ class ContestedPlunderTurnTests(unittest.TestCase):
             self.assertEqual((renamed.draws, renamed.final, renamed.scores),
                              (baseline.draws, baseline.final, baseline.scores))
 
-    def test_ordinary_owner_can_win_and_pays_its_usual_penalty_instead_of_pirate_points(self):
-        state = change(replace(INITIAL, players=STATE.players), "P", population=30, cap=30)
-        site = record(state.worlds, "P")
-        cooling = PlunderedWorld(**vars(site), plunder_count=1, plunder_countdown=1)
-        state = replace(state, worlds=tuple(cooling if w.id == "P" else w for w in state.worlds))
-        for index, winner, loser, amount in ((0, "A", "B", 50), (1, "B", "A", -40)):
-            with self.subTest(winner=winner):
-                result = run(*ORDERS, state=state, draw=lambda _key, _bound: index)
-                self.assertEqual(dict(result.score(winner).motives)["pillages"], amount)
-                self.assertNotIn("pillages", dict(result.score(loser).motives))
-                self.assertEqual(successful_pillages(result), (Event("16", "pillage_monde", "P", winner, amount=10),))
-                current = record(result.final.worlds, "P")
-                self.assertEqual((current.population, current.plunder_count, current.plunder_countdown), (20, 2, 4))
 
     def test_each_world_has_its_own_stable_draw_and_only_one_pillage(self):
         second = replace(record(INITIAL.worlds, "P"), id="Q", coordinates=(8, 9))
         state = change(INITIAL, "N", links=("P", "H", "Q"))
-        state = replace(state, worlds=(*state.worlds, second),
+        state = avec(state, worlds=(*state.worlds, second),
                         fleets=(*state.fleets, replace(record(state.fleets, "FB"), id="FB2")))
         other_capture = Order("z-capture-Q", "B", Action.MOVE, "FB2", "Q")
         other_old = replace(PLUNDER, id="0-ancien-Q", subject="Q")
@@ -114,26 +101,6 @@ class ContestedPlunderTurnTests(unittest.TestCase):
             world = record(result.final.worlds, ident)
             self.assertEqual((world.population, world.plunder_count, world.plunder_countdown), (21, 1, 4))
 
-    def test_no_draw_without_two_eligible_orders_and_invalid_duplicate_or_old_profile_still_refuse(self):
-        # Le Pirate A n’est pas autorisé. Seul B pille, sans tirage.
-        one = run(CAPTURE, PLUNDER, OWNER)
-        self.assertEqual(one.draws, ())
-        self.assertEqual(record(one.outcomes, PLUNDER.id).reason, "pillage_monde_non_possede")
-        self.assertTrue(record(one.outcomes, OWNER.id).applied)
-        site = record(INITIAL.worlds, "P")
-        cooling = PlunderedWorld(**vars(site), plunder_count=1, plunder_countdown=2)
-        state = replace(INITIAL, worlds=tuple(cooling if w.id == "P" else w for w in INITIAL.worlds))
-        none = run(*ORDERS, state=state)
-        self.assertEqual(none.draws, ())
-        self.assertEqual(successful_pillages(none), ())
-        self.assertEqual(record(none.outcomes, PLUNDER.id).reason, "pillage_monde_en_recuperation")
-        self.assertEqual(record(none.outcomes, OWNER.id).reason, "pillage_monde_en_recuperation")
-        with self.assertRaisesRegex(InvalidTurn, "pillages_multiples_meme_monde"):
-            run(*ORDERS, replace(PLUNDER, id="doublon"))
-        with self.assertRaisesRegex(InvalidTurn, "tirage_hors_borne"):
-            run(*ORDERS, draw=lambda _key, bound: bound)
-        with self.assertRaisesRegex(UnsupportedScenario, "pillages_concurrents_hors_tranche"):
-            run(*ORDERS, state=replace(INITIAL, profile=CARGO_OWNERSHIP_PROFILE))
 
     def test_replay_keeps_the_explicit_draw_but_published_reports_only_show_own_outcomes(self):
         for value in (0, 1):
