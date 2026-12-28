@@ -9,7 +9,7 @@ from ..combat_turn import split_cargo_loss
 from ..errors import UnsupportedScenario
 from ..fleet_gifts import resolve_fleet_gifts
 from ..logistics_turn import ownership_cargo_overflow
-from ..orders import Action
+from ..orders import Action, is_cruel
 from ..ordinary_capture import WorldCaptureReason
 from ..piracy_turn import plan_piracy
 from ..state import MiningWorld, retyped_world
@@ -182,9 +182,11 @@ def plunder(turn, order) -> None:
 
 
 def piracy(turn) -> None:
-    """Les Pirates prennent les flottes qu'ils dominent, sauf celles de leurs alliés (NBL-D176)."""
+    """Les Pirates prennent les flottes qu'ils dominent, sauf celles de leurs alliés (NBL-D176). En CRUEL, tout joueur
+    pirate à vingt contre un (NBL-D509)."""
     people = turn.people_aboard()
-    taken = plan_piracy(turn.worlds, turn.fleets, turn.players, alliances=frozenset(turn.alliances))
+    taken = plan_piracy(turn.worlds, turn.fleets, turn.players, alliances=frozenset(turn.alliances),
+                        open_to_all=is_cruel(turn.state.profile))
     for ident, pirate in taken:
         fleet = turn.fleets[ident]
         lost = ownership_cargo_overflow(fleet, turn.players[pirate].car, people.get(ident, 0), shared=bool(people))

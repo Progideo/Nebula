@@ -17,9 +17,10 @@ BLOCKING = ("Une adresse bloquée ne peut plus se connecter, s’inscrire ni rec
 THING = ("Ce trésor agit au hasard, un tour sur deux chez un joueur : il change son monde ou ses technologies, "
          "déplace ses points de "
           "1 000 au plus, ou s’en va ailleurs.")
-CRUEL_FACTS = (f"{CRUEL_PLAYERS} joueurs, tous Empereurs, {CRUEL_TURNS} tours, sans aucune diplomatie : ni alliance, "
-               "ni cadeau, ni message, ni carte "
-          "partagée. Les départs sont aussi égaux que possible, et les mondes plus peuplés.")
+CRUEL_FACTS = (f"{CRUEL_PLAYERS} joueurs, tous Empereurs, {CRUEL_TURNS} tours. "
+               "Les départs sont aussi égaux que possible, et les mondes plus peuplés.")
+NO_DIPLOMACY = ("Partie sans diplomatie : ni message, ni alliance, ni cadeau, ni carte partagée entre joueurs, et aucune "
+                "flotte en paix. Chacun peut écrire à l’arbitre.")
 NOTICES = {
     "inscrit": "Votre inscription est enregistrée.",
     "retire": "Vous n’êtes plus inscrit à cette partie.",
@@ -33,6 +34,7 @@ NOTICES = {
     "cloture": "La clôture du tour est demandée. Le tour suivant s’ouvre dans quelques minutes au plus.",
     "arbitre_choisi": "L’arbitre est désigné.",
     "chose": "Votre choix pour La Chose est enregistré.",
+    "diplomatie": "Votre choix pour la diplomatie est enregistré.",
     "annulee": "La partie est annulée. Un courriel prévient ses invités.",
     "archivee": "La partie est archivée. Elle reste lisible dans « Historique ».",
     "desarchivee": "La partie est de nouveau dans les listes.",

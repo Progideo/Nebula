@@ -5,7 +5,7 @@ from datetime import datetime
 from threading import Lock
 from typing import Callable, Mapping, Optional
 
-from nebula.regles.orders import Order, diplomacy_supported
+from nebula.regles.orders import Order, Profile, diplomacy_supported, is_cruel
 from nebula.regles.result import DrawSource
 from nebula.regles.state import Snapshot
 from .deposit_review import review_deposit
@@ -263,10 +263,17 @@ class GameTurns:
             return None if turn is None else own_fiche(turn.initial, player)
 
     def is_cruel(self, account: str) -> bool:
-        """Partie en mode CRUEL (NBL-D468) : ni diplomatie, ni échange entre joueurs."""
+        """Partie en mode CRUEL (NBL-D468) : tous Empereurs, vingt tours."""
+        return is_cruel(self._profile(account))
+
+    def has_diplomacy(self, account: str) -> bool:
+        """Les joueurs peuvent-ils s'écrire, se montrer leur carte et déclarer des accords (NBL-D510) ?"""
+        return diplomacy_supported(self._profile(account))
+
+    def _profile(self, account: str) -> Profile:
         with self._lock:
             self._player(account)
-            return any(not diplomacy_supported(turn.initial.profile) for turn in self._turns.values())
+            return self._turns[max(self._turns)].initial.profile
 
     def player_numbers(self, account: str) -> dict[str, int]:
         """Le numéro de tous les joueurs (NBL-D506) : l'appelant ne montre que ceux dont le compte connaît le nom."""
@@ -277,6 +284,6 @@ class GameTurns:
         return self._publication.interim_standing(account, turn) if self.is_cruel(account) else None
 
     def authorize_exchange(self, account: str, recipients: tuple[str, ...]) -> None:
-        if self.is_cruel(account):
+        if not self.has_diplomacy(account):
             raise PlayerAccessDenied()
         self._publication.authorize_exchange(account, recipients)

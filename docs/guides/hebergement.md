@@ -95,6 +95,8 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
 
 - **Revenir à une version sans mode CRUEL** : les parties CRUEL commencées s'arrêtent, sans rien perdre, jusqu'au retour de la version nouvelle. Ne pas lancer ni
   annuler entre-temps la partie CRUEL ouverte (NBL-D472).
+- **Revenir à une version d'avant NBL-D508** : une partie qui a joué un tour depuis s'arrête, sans rien perdre, jusqu'au retour de la version nouvelle.
+  Ses rapports portent les industries actives, que l'ancienne version ne sait pas lire.
 - **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
 - **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,

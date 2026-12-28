@@ -122,7 +122,7 @@ est une convention du projet.
 
 - **Code d'origine** : `DiploInterdite` refuse les déclarations d'allié et d'ennemi, de chargeur, de déchargeur et de pilleur, et les dons de flotte ou de monde.
   Pour un joueur sans coéquipier, il refuse aussi les ordres « paix », « guerre » et « annuler mes embuscades » : seul le Jihad y échappe.
-- **Règle** : ces ordres ne sont ni proposés, ni acceptés à l'envoi, ni exécutés.
+- **Règle** : ces ordres ne sont ni proposés, ni acceptés à l'envoi, ni exécutés. L'administrateur peut en décider autrement avant le départ (NBL-D510).
 - **Conséquence** : toute flotte reste en guerre, comme au départ, et embusque toujours.
 - **Restent possibles** : les notes privées sur les joueurs, et nommer un monde, comme dans l'original.
 - **Choix du projet** : la messagerie, les messages anonymes et la carte montrée à un autre joueur sont fermés aussi, puisque l'original interdisait la diplomatie que ces écrans servent.
@@ -155,3 +155,12 @@ est une convention du projet.
 - **Retour à une version antérieure** : elle ne sait pas lire une partie CRUEL commencée, qui s'arrête sans rien perdre et reprend avec la version nouvelle. Les autres parties continuent.
   D'ici là, ne pas lancer ni annuler la partie CRUEL ouverte, que cette version montre comme privée.
 - **Tests** : `tests/site/test_mode_cruel.py` (`LobbyTests`), `tests/site/test_lobby.py`.
+
+## NBL-D510 — Diplomatie au choix (acceptée le 28 décembre 2026)
+
+- **Origine** : le propriétaire : « Ajoute une option à la création d'une partie pour désactiver la diplomatie (pas de message entre joueurs, mais possible avec l'arbitre). Par défaut la diplomatie est active en standard, mais désactivée en CRUEL. »
+- **Portée** : la même qu'en NBL-D469, confirmée par le propriétaire : messages, cartes et fiches montrées, alliances, autorisations, cadeaux et paix.
+- **Choix** : à la création d'une partie privée, puis sur la page d'administration de toute partie jusqu'à son départ, CRUEL comprise. La partie proposée ensuite reprend l'usage. La page d'inscription annonce une partie sans diplomatie.
+- **Arbitre** : sans diplomatie, un joueur peut lui écrire le premier, puisqu'il n'a personne d'autre à qui écrire. Complète NBL-D500.
+- **Code** : `variants` du profil porte l'écart à l'usage (`sans-diplomatie` ou `avec-diplomatie`) ; les profils d'avant ne changent pas. En ligne de commande : `--diplomatie oui` ou `non`.
+- **Tests** : `tests/site/test_diplomatie_au_choix.py`.

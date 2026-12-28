@@ -139,6 +139,8 @@ def production_claims(orders, worlds, players) -> dict[str, list]:
 
 def weight_one_budget(world: World, blocked=None) -> int:
     """Budget des UP d'un monde : le relevé du blocage s'il y en a un, sinon `min(industries, population, MP)`."""
+    if world.owner is None and world.active is not None:
+        return world.active  # Qui prend le monde ce tour reçoit les industries actives du rapport (NBL-D508).
     budget = blocked.available if blocked is not None else min(world.industries, world.population, world.mp)
     if isinstance(world, MiningWorld) and world.active is not None:
         # Le décompte de la mise au point précédente limite le budget d'ouverture.

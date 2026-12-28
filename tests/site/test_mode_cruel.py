@@ -29,7 +29,6 @@ SEATS = tuple(Seat(f"compte-{i}", f"Joueur {i}", "empereur") for i in range(CRUE
 
 class RulesTests(unittest.TestCase):
     def test_les_regles_completes_sans_la_diplomatie(self):
-        self.assertTrue(True)
         self.assertEqual([diplomacy_supported(p) for p in (COMPLETE_PROFILE, CRUEL_PROFILE)], [True, False])
         closed = {a for a in Action if action_supported(COMPLETE_PROFILE, a) and not action_supported(CRUEL_PROFILE, a)}
         self.assertEqual(closed, DIPLOMATIC_ACTIONS)
@@ -156,13 +155,14 @@ class PlayedTests(test_lobby.SiteCase):
         base = f"/partie/{CRUEL}"
         board = self.call(f"{base}/carte", cookie=player)["body"]
         self.assertIn(f"Ordres T01 / {CRUEL_TURNS}", board)
-        self.assertNotIn(f'href="{base}/messages"', board)
         for closed in ("mettre_flotte_en_", "annuler_embuscade", "offrir_"):
             self.assertNotIn(closed, board)
-        for path in ("messages", "equipe"):
-            self.assertEqual(self.call(f"{base}/{path}", cookie=player)["headers"]["Location"], f"{base}/carte")
+        self.assertEqual(self.call(f"{base}/equipe", cookie=player)["headers"]["Location"], f"{base}/carte")
+        messages = self.call(f"{base}/messages", cookie=player)["body"]  # L'arbitre seul est joignable (NBL-D510).
+        self.assertIn("Écrire à l’arbitre", messages)
+        self.assertNotIn("Conversations", messages)
         people = self.call(f"{base}/joueurs", cookie=player)["body"]
-        self.assertIn("aucune diplomatie", people)
+        self.assertIn("Partie sans diplomatie", people)
         self.assertNotIn("Déclaration", people)
         self.assertIn("C’est votre partie", self.call(f"{base}/aide", cookie=player)["body"])
         # Ni échange ni ordre de diplomatie, même envoyés sans passer par les écrans.

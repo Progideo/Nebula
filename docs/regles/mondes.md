@@ -17,7 +17,10 @@ industries bloquées. Le compte se fait à la fin du tour précédent : c’est 
 Chaque UP consomme une MP. Un monde peut construire des VC et des VT pour toute flotte en orbite, même neutre ou celle d’un autre joueur (NBL-D384).
 
 **Blocage.** Les VC en guerre bloquent des industries, ceux du neutre compris, sauf ceux d’un joueur qui a déclaré le propriétaire allié. Chaque VC au-delà de la défense en bloque une. La
-défense vaut 2 par VI, 1 par VP et 1 par VC du propriétaire, même en paix.
+défense vaut 2 par VI, 1 par VP et 1 par VC du propriétaire, même en paix. Un monde neutre se bloque de la même façon, et ses VC neutres le défendent (NBL-D508).
+
+**Un monde pris au poids 5** sert le même tour, aux poids 6 et 7 : ses industries actives construisent des industries, et ses VI se changent en industries (NBL-D507).
+Le compte rendu donne les industries actives de tout monde vu.
 
 Fichiers : `regles/phases/production.py`, `regles/industry.py`, `regles/industry_blockade.py`, `regles/order_fit.py`.
 

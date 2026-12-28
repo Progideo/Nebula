@@ -11,7 +11,9 @@ from typing import Mapping, Optional
 
 from nebula.regles.treasure_inventory import TreasureLocation
 from .known_fleets import DetailedFleet, OwnFleet, carries_bomb, published_cargo
-from .known_worlds import CONVERTED_DETAILS, BlackHoleIntel, BombedWorldIntel, MevaWorldDetails, robotized
+from .known_worlds import (
+    CONVERTED_DETAILS, BlackHoleIntel, BombedWorldIntel, MevaWorldDetails, active_industries, robotized,
+)
 from .order_sections import GENERAL, heading
 from .publication import PublishedReport
 
@@ -86,10 +88,11 @@ def _world_line(world, start: Optional[str]) -> str:
 
 
 def _strengths(world, details) -> list[str]:
-    """Industries, populations, réserves : « [I=4]=2 P=39(57) MP=5(+3) »."""
-    found = []
+    """Industries, populations, réserves : « [I=3/4]=2 P=39(57) MP=5(+3) », 3 industries actives sur 4."""
+    found, active = [], active_industries(world)
     if details.industries or details.vi:
-        text = f"I={details.industries}"
+        short = active is not None and active < details.industries
+        text = f"I={active}/{details.industries}" if short else f"I={details.industries}"
         found.append(f"[{text}]={details.vi}" if details.vi else text)
     text = f"P={details.population}{'R' if robotized(details) else ''}({details.cap})"
     if isinstance(details, CONVERTED_DETAILS):

@@ -11,7 +11,7 @@ from nebula.regles.orders import CRUEL_TURNS
 from nebula.regles.research import CLASSES
 from .lobby_frame import LobbyFrame, hidden_fields, kind, kind_chip, number_field, pace
 from .lobby_records import CHOICES, ERASED, PSEUDONYM_LIMIT, Entry, Game, State
-from .lobby_texts import CRUEL_FACTS, DELETION, ERRORS
+from .lobby_texts import CRUEL_FACTS, DELETION, ERRORS, NO_DIPLOMACY
 from html import escape
 from typing import Optional
 
@@ -144,6 +144,10 @@ class PlayerPages(LobbyFrame):
         if self._lobby.referee(game.id) is not None:
             start += ('<p class="muted">Un administrateur qui ne joue pas l’arbitre : il peut suivre toute la partie '
                       'et écrire aux joueurs.</p>')
+        if not game.diplomacy:
+            start += f'<p class="muted">{NO_DIPLOMACY}</p>'
+        elif game.cruel:
+            start += '<p class="muted">Dans cette partie CRUEL, la diplomatie est permise.</p>'
         what = chip("Partie privée") if game.private else chip("Partie publique")
         if game.cruel:
             what = chip("Variante CRUEL", "cruel")

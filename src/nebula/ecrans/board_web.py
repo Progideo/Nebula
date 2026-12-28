@@ -132,7 +132,7 @@ class Board:
         return ok(pages.players_page(desk, code, values["joueur"], values.get("voir", "observations")))
 
     def _team(self, desk: Desk, code: Optional[str], values: dict[str, str]) -> Answer:
-        if desk.archive is not None or desk.cruel:  # Partie terminée : « Revoir » montre l'univers entier.
+        if desk.archive is not None or not desk.diplomacy:  # Partie terminée : « Revoir » montre l'univers entier.
             return go(f"{desk.base}/carte")
         if values.keys() - {"monde"}:
             raise PlayerAccessDenied()
@@ -189,8 +189,8 @@ class Board:
 
     def _messages(self, environ, desk: Desk, code: Optional[str], values: dict[str, str]) -> Answer:
         reading = environ["REQUEST_METHOD"] == "GET"
-        if not desk.may_talk:  # Mode CRUEL ou partie terminée : l'arbitre seul a pu écrire.
-            if not desk.referee or environ["REQUEST_METHOD"] == "POST" or values:
+        if not desk.may_talk:  # Sans diplomatie, ou partie terminée : seul l'arbitre est joignable.
+            if not desk.may_write_referee or environ["REQUEST_METHOD"] == "POST" or values:
                 return go(f"{desk.base}/carte")
             if reading:
                 self._desks.mark_read(desk, "arbitre")

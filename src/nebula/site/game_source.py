@@ -90,6 +90,9 @@ class GameSource:
     def member(self, player):
         return self._current().member(player)
 
+    def has_diplomacy(self, account):
+        return self._current().has_diplomacy(account)
+
     def is_cruel(self, account):
         return self._current().is_cruel(account)
 

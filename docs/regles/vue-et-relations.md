@@ -11,7 +11,7 @@ Un monde est **vu** ce tour si le joueur :
 - y a des convertis de sa Foi, ou l’a perdu par conversion ce tour ;
 - y est sorti d’un trou noir, y a perdu à l’arrivée une flotte piratée, ou le voit grâce à la Chose.
 
-Le rapport décrit alors le monde : propriétaire, population, industries, MP, protections, liaisons. Il montre les flottes en orbite, et les flottes qui y
+Le rapport décrit alors le monde : propriétaire, population, industries et industries actives, MP, protections, liaisons. Il montre les flottes en orbite, et les flottes qui y
 sont passées. Les voisins d’un monde vu sont seulement signalés, par leur numéro. Les anciens renseignements restent, avec leur date.
 
 | Recherche | Ce qu’elle ajoute |
@@ -37,7 +37,8 @@ Deux joueurs se rencontrent quand une flotte de chacun, avec au moins un vaissea
 nom d’un propriétaire ne suffit pas.
 
 Il faut avoir rencontré un joueur pour lui écrire, lui montrer sa carte, le déclarer allié, l’autoriser, lui offrir un monde ou une flotte, ou viser son Jihad sur lui.
-Un message à plusieurs demande que tous se soient rencontrés entre eux. L’arbitre écrit à qui il veut, même en CRUEL, et chacun peut lui répondre (NBL-D500).
+Un message à plusieurs demande que tous se soient rencontrés entre eux. L’arbitre écrit à qui il veut, même en CRUEL, et chacun peut lui répondre (NBL-D500). Dans
+une partie [sans diplomatie](deroulement.md#les-parties-sans-diplomatie), les joueurs n’échangent rien entre eux, mais peuvent écrire à l’arbitre les premiers.
 
 ## Déclarer
 

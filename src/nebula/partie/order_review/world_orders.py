@@ -82,13 +82,14 @@ def check_spying(lot, order):
 
 
 def check_industry(lot, order):
-    details = lot.owned(order.subject)
-    if details is None:
+    if not lot.usable(order.subject):
         yield refuse("industrie_monde_non_possede", order)
         return
     claims = lot.conversions if order.action is Action.CONVERT_VI_TO_INDUSTRY else lot.expenses
     claims[order.subject].append(order)
-    if not lot.role_on(details):
+    if lot.owned(order.subject) is None:
+        yield warn("industrie_si_le_monde_est_pris", order)
+    if not lot.role_on(lot.fresh(order.subject)):
         yield warn("cout_classe_non_publie", order)
 
 
@@ -125,13 +126,12 @@ def check_robot_emigration(lot, order):
 
 def check_battery_fire(lot, order):
     """Tir des VI ou des VP de son monde, y compris de ceux que le lot y ajoute (NBL-D359)."""
-    details = lot.owned(order.subject)
-    if details is None:
+    if not lot.usable(order.subject):
         yield refuse("tir_des_protections_monde_non_possede", order)
     elif order.action in BATTERY_FLEET_FIRES:
         if lot.fire_targets.get(order.target) != order.subject:
             yield refuse("tir_flottes_ou_orbite_non_autorise", order)
-    elif robotized(details):
+    elif robotized(lot.fresh(order.subject)):
         yield refuse("tir_des_vp_sur_monde_robotise", order)
 
 

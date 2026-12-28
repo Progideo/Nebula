@@ -32,6 +32,7 @@ def control_orders(turn) -> None:
                             (world_gift_conflicts(turn.orders), "cadeaux_monde_multiples")):
         if conflicts:
             raise InvalidTurn(code, conflicts)
+    turn.budgets = budgets
     for order in turn.orders:
         if order.action in CHECKS:
             CHECKS[order.action](turn, order)
@@ -122,12 +123,11 @@ def check_population_cap(turn, order) -> None:
 
 
 def check_industry(turn, order) -> None:
-    world = turn.worlds.get(order.subject)
-    if world is not None and world.owner is None and any(
-            sent.player == order.player and sent.target == world.id for sent in turn.orders
-            if sent.action in EMIGRATIONS or sent.action is Action.EMIGRATE_ROBOTS):
-        raise UnsupportedScenario("capture_et_industrie_hors_tranche")
-    owned_world(turn, order, "industrie_monde_non_possede")
+    """La possession se lit aux poids 6 et 7 : l'auteur a pu prendre le monde au poids 5 (NBL-D507)."""
+    if order.subject not in turn.worlds:
+        raise InvalidTurn("industrie_monde_indisponible")
+    if turn.worlds[order.subject].owner != order.player:
+        turn.late_industries.add(order.id)
 
 
 def check_robots_at_home(turn, order) -> None:
@@ -339,6 +339,7 @@ def check_robots_used(turn) -> None:
 
 def check_budgets(turn, budgets) -> None:
     """Garde interne : `fit_orders` a déjà ramené chaque ordre au budget de son monde."""
-    for ident, claims in production_claims(turn.orders, turn.worlds, turn.players).items():
+    present = [order for order in turn.orders if order.id not in turn.late_industries]
+    for ident, claims in production_claims(present, turn.worlds, turn.players).items():
         if sum(cost for _, cost in claims) > budgets[ident]:
             raise InvalidTurn("budget_de_production_insuffisant")

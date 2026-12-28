@@ -69,7 +69,8 @@ class Transfers:
         for (ident, ship), orders in sorted(self.from_worlds.items()):
             details = self.lot.owned(ident)
             if details is None:
-                yield self._check_captured_stock(ident, ship, orders)
+                low, _ = conversion_costs.get(ident, (0, 0)) if ship == "vi" else (0, 0)
+                yield self._check_captured_stock(ident, ship, orders, low)
                 continue
             stock = self.lot.world_stock(ident, details, ship)
             low, high = conversion_costs.get(ident, (0, 0)) if ship == "vi" else (0, 0)
@@ -78,10 +79,11 @@ class Transfers:
             elif total(orders) + high > stock:
                 yield warn("vi_a_verifier_apres_conversion", *orders)
 
-    def _check_captured_stock(self, ident, ship, orders):
+    def _check_captured_stock(self, ident, ship, orders, converted):
         """Rien ne renforce un monde neutre avant le poids 11 : plus que son stock publié échouera (NBL-D129)."""
         details = self.lot.fresh(ident)
-        if details is not None and details.owner is None and total(orders) > self.lot.world_stock(ident, details, ship):
+        neutral = details is not None and details.owner is None
+        if neutral and total(orders) + converted > self.lot.world_stock(ident, details, ship):
             return refuse(f"{ship}_connus_insuffisants", *orders)
         return warn("possession_et_vaisseaux_a_verifier", *orders)
 

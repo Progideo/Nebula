@@ -47,7 +47,7 @@ def header(desk, active: str, step=None) -> str:
     """`step(tour)` : adresse du même écran à un autre tour ; sans elle, le rapport affiché est nommé sans flèches."""
     link = lambda path: (f"{desk.base}/{path}", *_SCREENS[path], path == active)
     main = (["classement", "revoir"] if desk.archive is not None else []) + ["carte", "bilan", "joueurs"]
-    if desk.may_talk or desk.referee:
+    if desk.may_talk or desk.may_write_referee:
         main.append("messages")
     new = sum(desk.unread.values()) if "messages" in main else 0
     tools = ["simulateur", "fichiers", "aide"]

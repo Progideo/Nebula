@@ -68,7 +68,7 @@ def merge(mine: PublishedReport, others: tuple[PublishedReport, ...]) -> TeamMap
 def share_form(desk, name: str, back: str) -> str:
     """Montrer sa carte à un joueur, ou arrêter. Rien pour qui n'est pas rencontré, sauf l'arrêt."""
     shared = name in desk.shared_with
-    if not shared and (name not in desk.view.encounters or desk.archive is not None or desk.cruel):
+    if not shared and (name not in desk.view.encounters or desk.archive is not None or not desk.diplomacy):
         return ""
     text = f"Ne plus montrer ma carte à {escape(name)}" if shared else f"Montrer ma carte à {escape(name)}"
     return (f'<form method="post" action="{desk.base}/equipe/partager">{hidden("jeton", desk.ticket("equipe"))}{hidden("joueur", name)}'

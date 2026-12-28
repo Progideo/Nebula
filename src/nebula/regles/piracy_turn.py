@@ -1,14 +1,18 @@
-"""Plan d'arbitrage privé du piratage automatique (R02 VI.2.2, NBL-D18)."""
+"""Plan d'arbitrage privé du piratage automatique (R02 VI.2.2, NBL-D18 et NBL-D509)."""
 
 from collections import defaultdict
 
 
-def plan_piracy(worlds, fleets, players, *, alliances=frozenset()):
+PIRATE_RATIO = 3
+OPEN_RATIO = 20
+
+
+def plan_piracy(worlds, fleets, players, *, alliances=frozenset(), open_to_all=False):
     """Calcule toutes les prises sur le même état, après capture et pillage.
 
     Les alliances effectives sont directionnelles (Pirate, joueur protégé).
     Elles protègent les flottes du transfert, pas leurs forces du décompte.
-    La phase intégrée n'a pas encore de déclarations en entrée.
+    `open_to_all` : toute classe pirate à vingt contre un, le Pirate à trois contre un (option de l'original).
     """
     orbits = defaultdict(list)
     for fleet in sorted(fleets.values(), key=lambda f: f.id):
@@ -25,17 +29,19 @@ def plan_piracy(worlds, fleets, players, *, alliances=frozenset()):
             if fleet.peaceful:
                 continue
             combat_ready[fleet.owner] += fleet.vc + fleet.vt
-            if fleet.vc and fleet.owner is not None and players[fleet.owner].role == "pirate":
+            if fleet.vc and fleet.owner is not None and (
+                    open_to_all or players[fleet.owner].role == "pirate"):
                 candidates[fleet.owner] += fleet.vc
         total = sum(combat_ready.values())
         for pirate, attackers in sorted(candidates.items()):
             defenders = total - combat_ready[pirate]
             if world.owner != pirate:
                 defenders += world.vi + world.vp
-            if attackers < 3 * defenders:
+            ratio = PIRATE_RATIO if players[pirate].role == "pirate" else OPEN_RATIO
+            if attackers < ratio * defenders:
                 continue
-            # Deux pirates avec des VC en guerre ne peuvent chacun avoir le triple
-            # du total adverse. Toute l'orbite est lue avant le premier transfert.
+            # Deux joueurs avec des VC en guerre ne peuvent chacun avoir au moins le
+            # triple du total adverse. Toute l'orbite est lue avant le premier transfert.
             captures.extend((fleet.id, pirate) for fleet in orbit
                             if fleet.owner != pirate and (pirate, fleet.owner) not in alliances)
     return tuple(captures)

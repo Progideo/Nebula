@@ -30,6 +30,8 @@ class Turn:
     orders: tuple = ()
     positions: dict[str, int] = field(default_factory=dict)  # Rang de saisie de chaque ordre (NBL-D40).
     expenses: dict[str, int] = field(default_factory=dict)  # Départs du poids 5, par monde.
+    budgets: dict[str, int] = field(default_factory=dict)  # UP de chaque monde au poids 1, même neutre.
+    late_industries: set[str] = field(default_factory=set)  # Industries sur un monde pas encore pris.
 
     # Populations. Un monde robotisé n'a que des robots ; ailleurs, les convertis d'un monde ont une seule Foi.
     converts: dict[str, tuple[str, int]] = field(default_factory=dict)  # {monde: (Foi, convertis)}

@@ -306,12 +306,12 @@ class Annexes:
                     told.append(player)
         return tuple(told)
 
-    def answer_referee(self, game: str, player: str, text: str) -> None:
-        """Un joueur répond à l'arbitre ; il n'ouvre pas la conversation."""
+    def answer_referee(self, game: str, player: str, text: str, *, first: bool = False) -> None:
+        """Un joueur répond à l'arbitre. `first` : il peut aussi lui écrire le premier."""
         text, now = _letter(text), utc(self._clock())
         with self._transaction(write=True) as db:
             past = db.execute("SELECT from_player, at FROM referee WHERE game = ? AND player = ?", (game, player)).fetchall()
-            if all(mine for mine, _ in past):
+            if not first and all(mine for mine, _ in past):
                 raise ValueError("message_invalide")
             if sum(bool(mine) and (now - datetime.fromisoformat(at)).total_seconds() < 86400 for mine, at in past) >= MAX_REPLIES:
                 raise ValueError("trop_de_reponses")

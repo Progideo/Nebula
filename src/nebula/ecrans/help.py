@@ -94,16 +94,29 @@ def _research(role) -> str:
 _CRUEL = (
     '<section class="aide"><h2>Les parties CRUEL</h2><p>{}Huit joueurs, tous <strong>Empereurs</strong>, pendant vingt tours : ici, le dernier tour '
     'est connu de tous. Les règles sont celles d’une partie standard, à ceci près :</p><ul>'
-    '<li>aucune diplomatie : ni allié ou ennemi à déclarer, ni autorisation de charger, de décharger ou de piller, ni don de flotte ou de monde ;</li>'
-    '<li>aucune flotte en paix : toutes restent en guerre et tendent leurs embuscades, sans pouvoir les annuler ;</li>'
-    '<li>ni message, ni carte montrée, ni fiche de monde envoyée à un autre joueur ;</li>'
+    '<li>{}</li>'
+    '<li>avec au moins <strong>vingt fois</strong> les VC en guerre de tous ses adversaires sur un monde, '
+    'une flotte y prend d’un coup toutes leurs flottes, '
+    'sauf celles de ses alliés. Leurs VI et leurs VP comptent aussi, et le monde ne change pas de main ;</li>'
     '<li>des mondes plus peuplés, et des départs aussi égaux que possible à trois sauts à la ronde ;</li>'
     '<li>le score du premier et votre place dans le compte rendu des tours 10 et 15.</li></ul></section>')
 
 
-def help_body(role=None, *, cruel: bool = False) -> str:
-    """`role` : la classe du lecteur, ouverte d'office ; absente hors d'une partie. `cruel` : il joue une partie CRUEL."""
-    items = _topics(role, cruel)
+_NO_DIPLOMACY = (
+    '<section class="aide"><h2>Sans diplomatie</h2><p>{}'
+    'L’administrateur peut fermer la diplomatie d’une partie standard. '
+    'Elle est fermée dans une partie CRUEL, sauf s’il l’ouvre. '
+    'La page d’inscription l’annonce. Sans diplomatie :</p><ul>'
+    '<li>ni allié ou ennemi à déclarer, ni autorisation de charger, de décharger ou de piller, '
+    'ni don de flotte ou de monde ;</li>'
+    '<li>aucune flotte en paix : toutes restent en guerre et tendent leurs embuscades, sans pouvoir les annuler ;</li>'
+    '<li>ni message, ni carte montrée, ni fiche de monde envoyée à un autre joueur. '
+    'Vous pouvez toujours écrire à l’<strong>arbitre</strong>, dans « Messages ».</li></ul></section>')
+
+
+def help_body(role=None, *, cruel: bool = False, diplomacy: bool = True) -> str:
+    """`role` : la classe du lecteur, ouverte d'office ; absente hors d'une partie. `cruel`, `diplomacy` : la sienne."""
+    items = _topics(role, cruel, diplomacy)
     return tabs("aide", items, "premier", side=True)
 
 
@@ -114,11 +127,11 @@ def public_help() -> str:
              ("Préparez vos ordres", "Depuis la carte, choisissez un monde ou une flotte. Préparez vos constructions et tracez vos déplacements."),
              ("Envoyez avant l’échéance", "Un ordre préparé mais pas envoyé n’est pas joué. Le joueur qui a le plus de points à la fin de la partie gagne."))
     cards = "".join(f'<li><strong class="precis">{rank:02d}</strong><h2>{title}</h2><p>{text}</p></li>' for rank, (title, text) in enumerate(steps, 1))
-    folds = "".join(f'<details class="deplier neutre"><summary>{icon("chevron", "chevron")}{escape(title)}</summary>{body}</details>' for _, title, body in _topics(None, False) if body)
+    folds = "".join(f'<details class="deplier neutre"><summary>{icon("chevron", "chevron")}{escape(title)}</summary>{body}</details>' for _, title, body in _topics(None, False, True) if body)
     return f'<div class="deux large"><section><ol class="quatre">{cards}</ol></section><section class="rubriques"><div class="ciel-etoile">{planet("autre")}</div>{folds}</section></div>'
 
 
-def _topics(role, cruel: bool) -> tuple[tuple[str, str, str], ...]:
+def _topics(role, cruel: bool, diplomacy: bool) -> tuple[tuple[str, str, str], ...]:
     """Les rubriques : (clé, titre, contenu) ; un contenu vide retire la sienne."""
     known = role if role in CLASSES else None
     mine = f' La vôtre, <strong>{known.capitalize()}</strong>, est ouverte.' if known else ""
@@ -153,14 +166,18 @@ def _topics(role, cruel: bool) -> tuple[tuple[str, str, str], ...]:
          '<li>La partie finie, <strong>Revoir</strong> montre chaque monde et le compte rendu de chaque joueur, tour par tour.</li></ul>')),
         ("prendre", "Prendre un monde", topic("Prendre un monde, ou le garder", '<ul>'
          '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'
-         + ("" if cruel else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
+         + ("" if not diplomacy else '<li>Une flotte <strong>en paix</strong> ne prend rien et n’embusque personne. Changez son attitude dans sa fiche : « Guerre » ou « Paix ».</li>') +
          '<li>Un monde qui garde un VI ou un VP ne se prend pas ainsi : il faut d’abord les détruire.</li>'
-         '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if cruel else ", sauf s’il vous a déclaré allié.</li>") +
+         '<li>Traverser un monde où un autre joueur est en guerre expose à une embuscade' + (" : aucune alliance n’est possible.</li>" if not diplomacy else ", sauf s’il vous a déclaré allié.</li>") +
          '<li>Une flotte tire, se déplace, attaque avec des robots, largue une bombe ou est offerte : un seul de ces ordres par tour.</li></ul>')),
-        ("echanger", "Échanger", "" if cruel else topic("Échanger avec les autres", '<ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
+        ("echanger", "Échanger", "" if not diplomacy else topic("Échanger avec les autres", '<ul><li>Vous pouvez écrire à un joueur dès que vous l’avez rencontré, ou lui montrer votre carte.</li>'
          '<li>Sur la fiche d’un monde, « Envoyer la fiche » lui transmet ce que votre rapport en dit. Il peut l’ajouter à sa carte ; il ne peut ni la modifier, ni la renvoyer.</li>'
          '<li>Dans <strong>Joueurs</strong>, le nom d’un joueur ouvre sa fiche : ses mondes connus, ses flottes vues et vos notes.</li></ul>')),
         ("classes", "Les sept classes", topic("Les sept classes", f'<p>Toutes, sauf le Robotron, perdent des points en détruisant des populations.{mine}</p>{class_list(known)}')),
         ("mots", "Les mots du jeu", topic("Les mots du jeu", f"<dl>{words}</dl>")),
         ("recherche", "La recherche", topic("La recherche", _research(known))),
-        ("cruel", "Les parties CRUEL", _CRUEL.format("C’est votre partie. " if cruel else "")))
+        ("cruel", "Les parties CRUEL", _CRUEL.format(
+            "C’est votre partie. " if cruel else "",
+            "la diplomatie, d’ordinaire fermée, est ouverte dans celle-ci ;" if cruel and diplomacy
+            else "aucune diplomatie, sauf choix contraire de l’administrateur ;")),
+        ("sans-diplomatie", "Sans diplomatie", _NO_DIPLOMACY.format("" if diplomacy else "C’est votre partie. ")))

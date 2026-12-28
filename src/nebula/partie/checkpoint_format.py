@@ -135,12 +135,15 @@ def _annotations(cls):
 _LEDGERS = frozenset(("plunder_grants", "mp_loading_grants", "treasures", "exploration", "converts", "jihad", "robots",
                       "bombs", "population_cargo", "population_loading_grants", "population_unloading_grants",
                       "convert_cargo", "robot_cargo", "alliance_grants"))
+_INTELS = (WorldIntel, BlackHoleIntel, NamedWorldIntel, PlunderedWorldIntel, PlunderedNamedWorldIntel, BombedWorldIntel,
+           PlunderedBombedWorldIntel)
 # Ce qui ne s'écrit pas, pour ne pas changer l'empreinte des parties d'avant ces rubriques : (si `None`, si vide).
 _REPORT_LEFT_OUT = ("known_names", "jihad"), ("known_military", "statistics", "surveys", "trails")
 _LEFT_OUT = {
     PublishedReport: _REPORT_LEFT_OUT, PublishedTreasureReport: _REPORT_LEFT_OUT,
     Freeze: (("name_binding",), ()), BlackHolePassage: ((), ("people_lost",)),
     Snapshot: (_LEDGERS, ()), Resolution: (_LEDGERS, ("surveys",)),
+    **{intel: (("active",), ()) for intel in _INTELS},
 }
 # Ce qu'un fichier peut donc omettre à la lecture : (rubriques omissibles, rubriques jamais `null` si elles sont là).
 _REPORT_EXTRAS = (frozenset(name for names in _REPORT_LEFT_OUT for name in names), frozenset(("jihad", "statistics")))
@@ -148,6 +151,7 @@ _OMISSIBLE = {
     PublishedReport: _REPORT_EXTRAS, PublishedTreasureReport: _REPORT_EXTRAS,
     Freeze: (frozenset(("name_binding",)),) * 2, BlackHolePassage: (frozenset(("people_lost",)), frozenset()),
     Snapshot: (_LEDGERS, _LEDGERS), Resolution: (_LEDGERS | {"surveys"}, _LEDGERS),
+    **{intel: (frozenset(("active",)),) * 2 for intel in _INTELS},
 }
 
 _reading = local()  # `values` : les valeurs du tour en cours de lecture, propres au fil d'exécution.

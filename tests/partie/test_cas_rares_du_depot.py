@@ -6,7 +6,7 @@ Ana possède A. FA est sa flotte au-dessus de A, FB celle de Bob au même endroi
 import unittest
 
 from nebula.partie.deposit_guard import (
-    ATTACK_VC, BLOCKED_BUDGET, LOST_WORLD_CONVERSION, OVERCROWDED_BUDGET, combat_guard,
+    ATTACK_VC, BLOCKED_BUDGET, OVERCROWDED_BUDGET, combat_guard,
 )
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_fleets import DetailedFleet, OwnPosturedFleet
@@ -36,12 +36,10 @@ def robots(population, cap, industries=10):
 
 class RareDepositTests(unittest.TestCase):
     def test_des_robots_trop_nombreux_ne_meurent_pas_a_l_ouverture(self):
-        """20 robots pour un plafond de 5 : 10 départs laissent 10 robots, donc le monde reste à Ana (NBL-D76)."""
-        conversion = ordre("c", Action.CONVERT_VI_TO_INDUSTRY, amount=1)
-        depart = ordre("e", Action.EMIGRATE, "B", 10)
-        self.assertNotIn(LOST_WORLD_CONVERSION, refus(robots(20, 5), conversion, depart, role="robotron"))
-        humains = WorldDetails("Ana", 20, 5, 10, 50, 0, 0, 0)
-        self.assertEqual(refus(humains, conversion, depart)[LOST_WORLD_CONVERSION], ("c",))
+        """20 robots pour un plafond de 5 en gardent 20, donc 10 UP ; 20 habitants peuvent n'être plus que 5 (NBL-D76)."""
+        vp = ordre("p", Action.BUILD_VP, amount=10)
+        self.assertEqual(refus(robots(20, 5), vp, role="robotron"), {})
+        self.assertEqual(refus(WorldDetails("Ana", 20, 5, 10, 50, 0, 0, 0), vp), {OVERCROWDED_BUDGET: ("p",)})
 
     def test_budget_d_une_mine_surpeuplee_borne_par_ses_industries_actives(self):
         """Mine de 20 habitants pour 15 places et 10 industries, dont 4 seulement seront actives."""

@@ -79,7 +79,7 @@ def populations_part(desk, found) -> str:
 
 
 def _assumed(desk) -> str:
-    trusted = "Seuls ceux que vous avez notés" if desk.cruel else "Seuls ceux que vous avez déclarés alliés ou notés"
+    trusted = f"Seuls ceux que vous avez {'déclarés alliés ou ' if desk.diplomacy else ''}notés"
     last = ("Les effets d’anciennes mises en valeur sur la croissance ne sont pas comptés." if desk.cruel else
             "Le dernier tour est secret : ni ses bonus, ni les effets d’anciennes mises en valeur sur la croissance ne sont comptés.")
     return ('<h3 class="surtitre projection">Hypothèses de calcul</h3>'

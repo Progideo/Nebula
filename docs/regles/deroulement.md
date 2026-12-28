@@ -48,7 +48,8 @@ Le règlement les appelle des « poids ». Dans un même poids, tout se passe en
 
 À retenir :
 
-- Une flotte construite au poids 3 peut partir au poids 14 du même tour. Un monde pris au poids 5 peut charger ou transférer au même tour.
+- Une flotte construite au poids 3 peut partir au poids 14 du même tour. Un monde pris au poids 5 peut construire des industries, transférer, charger ou
+  tirer au même tour (NBL-D507).
 - Une flotte qui se déplace a déjà chargé : elle ne décharge à son arrivée qu’au tour suivant.
 - Une flotte tire, se déplace, attaque avec des robots, largue une bombe **ou** est offerte : un seul de ces ordres par tour.
 
@@ -56,9 +57,18 @@ Le règlement les appelle des « poids ». Dans un même poids, tout se passe en
 
 Huit joueurs, tous Empereurs, pendant vingt tours connus de tous. Les règles sont les mêmes, sauf :
 
-- aucune diplomatie : ni allié, ni autorisation, ni cadeau, ni message, ni carte montrée ;
-- aucune flotte en paix, aucune embuscade annulée ;
+- pas de diplomatie, sauf si l’administrateur l’ouvre avant le départ ;
+- piratage par tous, à vingt contre un (voir [les prises](prises.md)) ;
 - des mondes plus peuplés, et des départs plus égaux entre eux ;
 - le score du premier et le rang du joueur paraissent dans le compte rendu des tours 10 et 15.
 
-Décisions NBL-D468 à NBL-D470. Fichiers : `creation/start_cruel.py`, `diplomacy_supported` dans `regles/orders.py`.
+Décisions NBL-D468 à NBL-D470 et NBL-D509. Fichiers : `creation/start_cruel.py`, `is_cruel` dans `regles/orders.py`.
+
+## Les parties sans diplomatie
+
+L’administrateur ouvre ou ferme la diplomatie à la création, puis jusqu’au départ (NBL-D510). Une partie standard l’a d’ordinaire, une partie CRUEL non. Sans elle :
+
+- ni allié, ni autorisation, ni cadeau, ni message entre joueurs, ni carte ou fiche montrée ;
+- aucune flotte en paix, aucune embuscade annulée.
+
+Chacun peut toujours écrire à l’arbitre. Fichier : `game_profile` et `diplomacy_supported` dans `regles/orders.py`.

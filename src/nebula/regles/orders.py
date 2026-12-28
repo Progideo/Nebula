@@ -1,6 +1,6 @@
 """Les ordres : actions nommées, catalogue des codes historiques, familles d’actions et variante de règles."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from types import MappingProxyType
 from typing import Optional, Union
@@ -329,8 +329,10 @@ class Profile:
 
 # Partie standard, les sept classes réunies (NBL-D268).
 COMPLETE_PROFILE = Profile(slice="complet/1")
-# Mode CRUEL (NBL-D468) : les règles ordinaires, sans les ordres de diplomatie.
+# Mode CRUEL (NBL-D468) : les règles ordinaires, sans les ordres de diplomatie sauf choix contraire.
 CRUEL_PROFILE = Profile(slice="cruel/1")
+# Écart à l'usage de chaque partie, choisi à sa création (NBL-D510).
+WITHOUT_DIPLOMACY, WITH_DIPLOMACY = "sans-diplomatie", "avec-diplomatie"
 CRUEL_TURNS = 20  # Durée fixe d’une partie CRUEL (NBL-D468).
 # R02 § VI.6.2 : P met en valeur la population, CM la capacité minière.
 MEVA_EFFECTS = ("P", "CM")
@@ -338,12 +340,24 @@ MEVA_EFFECTS = ("P", "CM")
 
 def profile_supported(profile: Profile) -> bool:
     """Une partie enregistrée avec des règles retirées depuis reste lisible, mais ne se joue plus."""
-    return profile in (COMPLETE_PROFILE, CRUEL_PROFILE)
+    allowed = {COMPLETE_PROFILE.slice: WITHOUT_DIPLOMACY, CRUEL_PROFILE.slice: WITH_DIPLOMACY}.get(profile.slice)
+    return allowed is not None and profile in (Profile(slice=profile.slice), Profile(slice=profile.slice, variants=(allowed,)))
+
+
+def game_profile(*, cruel: bool, diplomacy: Optional[bool] = None) -> Profile:
+    """`diplomacy` : `None` suit l'usage, avec diplomatie en standard et sans en CRUEL."""
+    if cruel:
+        return replace(CRUEL_PROFILE, variants=(WITH_DIPLOMACY,)) if diplomacy else CRUEL_PROFILE
+    return replace(COMPLETE_PROFILE, variants=(WITHOUT_DIPLOMACY,)) if diplomacy is False else COMPLETE_PROFILE
+
+
+def is_cruel(profile: Profile) -> bool:
+    return profile.slice == CRUEL_PROFILE.slice
 
 
 def diplomacy_supported(profile: Profile) -> bool:
-    """Faux dans `cruel/1` seul : ni déclarations, ni cadeaux, ni flotte en paix, ni échanges entre joueurs (NBL-D469)."""
-    return profile != CRUEL_PROFILE
+    """Faux : ni déclarations, ni cadeaux, ni flotte en paix, ni échanges entre joueurs (NBL-D469, NBL-D510)."""
+    return WITH_DIPLOMACY in profile.variants if is_cruel(profile) else WITHOUT_DIPLOMACY not in profile.variants
 
 
 # Motif d'issue d'un ordre de production que le budget du poids 1 ne couvre plus (NBL-D160).

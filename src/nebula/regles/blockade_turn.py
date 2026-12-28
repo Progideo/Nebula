@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Optional
 
 from .industry_blockade import industry_blockade
 from .ordinary_capture import OrbitFleet
@@ -9,7 +10,7 @@ from .ordinary_capture import OrbitFleet
 
 @dataclass(frozen=True)
 class _Site:
-    owner: str
+    owner: Optional[str]
     industries: int
     population: int
     cap: int
@@ -29,8 +30,8 @@ def _orbits(fleets):
 
 def _site(world, by_world, alliances=frozenset()):
     # Une mine industrielle est relevée comme un monde ordinaire (budget du poids 1, industries actives de la mise au
-    # point) (NBL-D51 et NBL-D55). Un trou noir n'a ni propriétaire ni industrie : seul un monde ordinaire passe.
-    if world.owner is None or not world.industries:
+    # point) (NBL-D51 et NBL-D55), et un monde neutre comme un monde possédé (NBL-D508).
+    if not world.industries:
         return None
     orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
     # R02 § IV.7 p. 22 et § VII.3.1 p. 42 : un joueur qui a déclaré le propriétaire allié ne bloque pas.

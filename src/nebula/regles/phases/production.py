@@ -7,7 +7,8 @@ from ..errors import InvalidTurn, UnsupportedScenario
 from ..industry_turn import industry_cost
 from ..meva import MevaSacrifice, settle_meva_from_exploration_count
 from ..orders import (
-    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, FLEET_BUILD_TYPES, ROBOT_TRANSFORMS, WORLD_BUILD_TYPES, WORLD_PROBES, Action,
+    ALL_RESEARCH_ACTIONS, BUILD_ACTIONS, FLEET_BUILD_TYPES, HIDDEN_BUDGET_REFUSAL, ROBOT_TRANSFORMS, WORLD_BUILD_TYPES,
+    WORLD_PROBES, Action,
 )
 from ..population import plan_capacity
 from ..research import ResearchOutsideSlice
@@ -157,16 +158,31 @@ def convert_ships_to_industries(turn) -> None:
 
 def payable_industries(turn, action) -> list:
     """Ordres et leur coût. Un monde pris ou vidé au poids 5 n'est plus à l'auteur (NBL-D351)."""
-    payable = []
+    payable, left = [], {}
     for order in turn.orders:
         if order.action is not action:
             continue
         if turn.worlds[order.subject].owner != order.player:
             turn.outcome(order, "possession_requise")
             continue
-        payable.append((order, industry_cost(turn.players[order.player].role, order.amount,
-                                             conversion=action is Action.CONVERT_VI_TO_INDUSTRY)))
+        unit = industry_cost(turn.players[order.player].role, 1, conversion=action is Action.CONVERT_VI_TO_INDUSTRY)
+        if order.id in turn.late_industries:
+            stock = left.setdefault(order.subject, stock_of_taken_world(turn, order.subject, action))
+            order = replace(order, amount=min(order.amount, stock // unit))
+            left[order.subject] -= order.amount * unit
+            if not order.amount:
+                converting = action is Action.CONVERT_VI_TO_INDUSTRY
+                turn.outcome(order, "vi_insuffisants" if converting else HIDDEN_BUDGET_REFUSAL)
+                continue
+        payable.append((order, order.amount * unit))
     return payable
+
+
+def stock_of_taken_world(turn, ident, action) -> int:
+    """VI, ou UP que personne n'a dépensées, d'un monde que l'auteur vient de prendre (NBL-D507)."""
+    if action is Action.CONVERT_VI_TO_INDUSTRY:
+        return turn.worlds[ident].vi
+    return max(0, turn.budgets[ident] - turn.construction_workers[ident] - turn.expenses.get(ident, 0))
 
 
 def add_industries(turn, order, count) -> None:

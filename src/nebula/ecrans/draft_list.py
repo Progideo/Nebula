@@ -88,7 +88,7 @@ def order_list(desk, back: str) -> str:
         groups.setdefault(world_of(desk.view, order, pieces, desk.report.foreign_fleets), []).append(order)
     general = "".join(diagnostic_item(d) for d in desk.review.diagnostics if not d.orders)
     parts = [f"<ul>{general}</ul>"] if general else []
-    owned = {w.id: w.details for w in owned_worlds(desk.view)}
+    owned = {w.id: w for w in owned_worlds(desk.view)}
     for world in sorted(groups, key=lambda w: (w is not None, world_order(w or ""))):
         title = "Ordres généraux" if world is None else f'<a href="{desk.link(monde=world)}">Monde {escape(world)}</a>'
         budget = published_budget(owned[world]) if world in owned else 0

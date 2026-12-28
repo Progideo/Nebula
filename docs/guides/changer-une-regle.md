@@ -22,7 +22,7 @@
 | Création des parties | `creation/launch.py`, puis `archive_galaxy.py` (univers), `start_setup.py` et `start_cruel.py` (départs), `start_balance.py`, `treasure_setup.py` |
 
 Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique
-(et dans `DIPLOMATIC_ACTIONS` s’il n’existe pas en CRUEL), puis d’un contrôle du moteur (`regles/order_shape.py`, `CHECKS` dans `regles/control.py`), d’un contrôle à l’envoi
+(et dans `DIPLOMATIC_ACTIONS` s’il n’existe pas sans diplomatie), puis d’un contrôle du moteur (`regles/order_shape.py`, `CHECKS` dans `regles/control.py`), d’un contrôle à l’envoi
 (`partie/order_review/`), d’un libellé, d’une aide, et de `regles/order_fit.py` s’il dépense quelque chose.
 
 **Les parties commencées.** Il n’existe pas de variante pour elles : une règle modifiée vaut pour leur prochain tour. Les tours déjà joués ne sont jamais

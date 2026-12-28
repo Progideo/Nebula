@@ -63,7 +63,8 @@ DIAGNOSTICS = {
     "autorisation_dechargement_populations_a_verifier": (
         "L’autorisation de décharger des populations sur ce monde sera vérifiée à la résolution."),
     "espionnage_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
-    "tir_des_protections_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "tir_des_protections_monde_non_possede":
+        "Ce monde doit être à vous, ou être neutre et recevoir vos populations ce tour.",
     "tir_des_vp_sur_monde_robotise": "Un monde robotisé n’a ni convertis ni non-convertis.",
     "recherche_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
     "monde_a_nommer_indisponible": "Ce monde ne peut pas être nommé d’après le rapport.",
@@ -117,7 +118,9 @@ DIAGNOSTICS = {
     "credit_de_recherche_non_publie": (
         "Le crédit déjà acquis ne figure pas dans le rapport. La progression reste à vérifier."),
     "up_au_dela_du_plafond": "L’investissement dépasse les unités nécessaires pour atteindre le plafond.",
-    "industrie_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
+    "industrie_monde_non_possede":
+        "Ce monde doit être à vous, ou être neutre et recevoir vos populations ce tour.",
+    "industrie_si_le_monde_est_pris": "Ces industries ne se feront que si vous prenez le monde à la phase 5.",
     "agrandissement_monde_non_possede": "Le rapport doit confirmer que ce monde vous appartient.",
     "cout_classe_non_publie": "Votre classe ne figure pas dans le rapport. Le coût reste à vérifier.",
     "vi_de_conversion_insuffisants": "Pas assez de VI pour ces conversions avant la phase 7.",

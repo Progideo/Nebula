@@ -78,7 +78,7 @@ le navigateur refuse tout autre style ou script. Sans script, chaque page reste 
 - `Resolution` : le résultat réel, avec l’état après chaque phase, les événements, les tirages et les points.
 - `Knowledge` et `PublishedReport` : ce qu’un joueur sait.
 - `Profile` : la variante de règles. Il n’en reste que deux, celles que le site lance : `complet/1` (partie standard) et `cruel/1`
-  (NBL-D503). Dans les décisions anciennes, les autres noms de profils désignent des étapes de construction retirées du code.
+  (NBL-D503). `variants` y note seulement une diplomatie contraire à l’usage (NBL-D510). Dans les décisions anciennes, les autres noms de profils désignent des étapes de construction retirées du code.
 
 ## Quatre règles à ne pas casser
 
