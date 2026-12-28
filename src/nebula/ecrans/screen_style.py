@@ -1,4 +1,4 @@
-"""Styles des écrans autour de la carte et du site, d'après les maquettes de la refonte (NBL-D502). Suit `_board_style`, qui les ajoute aux siens."""
+"""Styles des écrans autour de la carte et du site, d'après les maquettes de la refonte (NBL-D502). Suit `board_style`, qui les ajoute aux siens."""
 
 SCREEN_STYLE = """
 .precis { font: 500 .95rem ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; color: #a9bcd0; }

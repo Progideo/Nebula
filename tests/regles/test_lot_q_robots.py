@@ -1,6 +1,6 @@
 """Lot Q, bloc C (NBL-D234 à NBL-D241) : robots et émigrations, cas qui levaient `*_hors_tranche` (Q14 à Q19).
 
-Chaque règle se résout dans la résolution (`coloniser`) et se reprend exactement au point de reprise (`checkpoint`,
+Chaque règle se résout dans la résolution (`regles/`) et se reprend exactement au point de reprise (`checkpoint`,
 cycle réel puis `capture` et `restore`) ; des contrefaçons plausibles du résultat sont refusées
 (`point_de_reprise_incoherent`). Cartes de R7 (`test_robotron_bombe`) et de R8 (`test_robotron_cargaison`) : M0
 robotisé de M (Robotron, 10 robots), P0 robotisé de P (Empereur, 10 robots), E0 monde humain de l'Empereur E

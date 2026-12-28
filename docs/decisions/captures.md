@@ -255,7 +255,7 @@ existants est identique à `main` (script de matrice du lot, hors dépôt, rejou
 § VII.3.1 ne décrit que les effets sur « vos vaisseaux ». La cible doit être connue de nom (§ VII.3 p. 41-42),
 comme pour PI/NPI : la primitive `declarations-r02/1` est utilisée avec la rubrique gelée. Seul l’auteur reçoit
 l’issue. Le registre reste privé : instantané, résultat, empreinte du lot gelé (omis quand `None`), codec de reprise
-(omis quand `None`, sinon décodage strict) et `local_pilot`. Le point de reprise recalcule le registre à partir de
+(omis quand `None`, sinon décodage strict) et `creation/first_turn.py`. Le point de reprise recalcule le registre à partir de
 l’ouverture et des issues appliquées : une issue par ordre, au poids 1, au nom de l’auteur. Comme NBL-D162, il fait
 confiance à la rubrique gelée pour les refus `destinataire_non_autorise`.
 Lecture écartée : publier le registre dans le compte rendu (§ VIII p. 45 : le compte rendu donne « le nom de vos voisins, alliés, ennemis »). Le format
@@ -333,7 +333,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
   remplit la condition ci-dessus avec au moins un allié en guerre (mesures ci-dessous). Format publié identique (motif
   existant) ; dépôt inchangé (NBL-D177 : une alliance n’ajoute aucun refus, NBL-D70 non touché). Un dossier de rejeu
   produit sur `main` pour un tel tour est refusé (`resultat_de_rejeu_different`), comme pour NBL-D154.
-- **Point de reprise** (`checkpoint._valid_allied_captures`, appelé par `_valid_result_alliances`) : sur le cadre
+- **Point de reprise** (`checkpoint`, appelé par `_valid_result_alliances`) : sur le cadre
   qui précède « capture », chaque monde de la condition garde son propriétaire au cadre « capture » et ne porte ni
   `capture_ordinaire` ni `neutralisation_monde_dispute`. Contrefaçon refusée : la neutralisation de NBL-D175 (cadre et
   évènement). Les autres captures restent non recalculées (niveau existant).

@@ -404,7 +404,7 @@ garde du dépôt du Robotron ne change pas (ses profils portent déjà ces règl
   le paramètre facultatif `mines`.
 - **Rapport** : nom et données de la mine publiés ensemble (`NamedWorldIntel`, `PlunderedNamedWorldIntel`), avec la
   visibilité existante. Le brouillon propose le nom d'une mine.
-- **Reprise** (`checkpoint._valid_complete_names`) : `_apply_world_names` est rejouée sur le cadre qui précède « 16 »
+- **Reprise** (`checkpoint`) : `_apply_world_names` est rejouée sur le cadre qui précède « 16 »
   (issues, évènements, noms) ; dans chaque cadre, le nom et la classe de chaque monde doivent suivre. Le tour n'est pas
   recalculé.
 - **Générateur** : noms tirés par défaut, mines favorisées ; `--sans-noms` rend les tirages antérieurs. Oracle

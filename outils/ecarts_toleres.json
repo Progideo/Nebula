@@ -140,7 +140,7 @@
   "src/nebula/site/game_source.py": 2,
   "src/nebula/site/lobby.py": 91,
   "src/nebula/site/lobby_web.py": 228,
-  "src/nebula/site/site.py": 26
+  "src/nebula/site/site.py": 25
  },
  "ruff PLR0913": {
   "src/nebula/comptes/access_web.py": 2,

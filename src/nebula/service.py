@@ -70,7 +70,6 @@ def serve(folder: Path, host: str, port: int, environ: Mapping[str, str]) -> Non
 
 
 def main(argv=None) -> int:
-
     parser = ArgumentParser(prog="nebula.service", description="Héberger une partie de Nebula")
     commands = parser.add_subparsers(dest="command", required=True)
     parsers = {name: commands.add_parser(name) for name in ("creer", "ouvrir", "servir", "etat", "lien", "sauver", "administrateur")}

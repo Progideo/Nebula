@@ -18,8 +18,8 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
   joueur appuie sur « Entrer », car certaines messageries visitent les liens. La session dure 30 jours sur l'appareil.
 - **Discrétion** : la page répond la même chose pour une adresse invitée ou non. La base ne garde que l'empreinte des liens
   et des sessions ; le lien en clair n'existe que dans le courriel en attente, effacé après l'envoi.
-- **Barrière** : `nebula._access_web.with_access` retire tout `REMOTE_USER` reçu et pose celui de la session.
-- **Courriels** (`nebula.courier`) : lien de connexion, rapport disponible, rappel d'ordres. Ni contenu de partie, ni nom de
+- **Barrière** : `nebula.comptes.access_web.with_access` retire tout `REMOTE_USER` reçu et pose celui de la session.
+- **Courriels** (`nebula.comptes.courier`) : lien de connexion, rapport disponible, rappel d'ordres. Ni contenu de partie, ni nom de
   joueur. Un refus certain du serveur est réessayé ; un envoi dont l'issue est inconnue ne l'est pas, pour éviter un
   doublon. Un rappel ne part plus après la clôture. Aucun envoi réel sans l'accord du propriétaire.
 - **Tests** : `tests/comptes/test_access.py`, `tests/comptes/test_courier.py`.

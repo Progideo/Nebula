@@ -36,9 +36,9 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Défaut** : `GameTurns.open`, par où passent l'ouverture et la reprise, comparait au résultat N les registres de
   l'instantané N+1, mais ni les mondes, ni les flottes, ni les joueurs. Six falsifications sur six acceptées à la
   reprise : MP +5, VP +3, ordre des mondes, VC +5, score +100, ATT +1.
-- **Décision** (`complet/1` seulement) : l'instantané N+1 doit être égal à `publication.following_snapshot(instantané N,
+- **Décision** (`complet/1` seulement) : l'instantané N+1 doit être égal à `result.following_snapshot(instantané N,
   résultat N, révision)`, ordre compris ; sinon `instantane_different_du_resultat` (à la reprise : `etat_corrompu`).
-  `local_pilot.next_snapshot` appelle la même fonction, extraite sans changement. C'est une copie de champs : le moteur
+  `next_turn.next_snapshot` appelle la même fonction, extraite sans changement. C'est une copie de champs : le moteur
   n'est pas lancé (vérifié par un test qui le remplace).
 - **Instantanés légitimes différents** (établi par lecture du code) : la révision et l'échéance, choisies par
   l'orchestrateur, restent libres. La première ouverture n'a pas de résultat antérieur : aucun contrôle. Après le

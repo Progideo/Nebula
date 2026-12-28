@@ -2,7 +2,7 @@
 
 Chaque point transforme une levée en résolution, là seulement où le profil levait (NBL-D55) : `parite_fuzz.before_d`
 rétablit la résolution d'avant le bloc. Le point de reprise rejoue les fonctions de la résolution
-(`checkpoint._valid_result_routes` pour les trajets, `checkpoint._valid_protection_fire_idle` pour Q23) : un tour
+(`checkpoint`) : un tour
 légitime se reprend exactement, une contrefaçon plausible est refusée (`point_de_reprise_incoherent`).
 """
 

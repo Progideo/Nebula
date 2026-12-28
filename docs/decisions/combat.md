@@ -282,7 +282,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 
 ## NBL-D206 — Lot K : trajet par un monde où arrive, ou que traverse aussi, la flotte d’un autre joueur (acceptée le 18 décembre 2026)
 
-- **Périmètre** : résolution du poids 14 (`_route_turn.transit_outside_slice`, paramètre facultatif `crossings`,
+- **Périmètre** : résolution du poids 14 (`route_turn.transit_outside_slice`, paramètre facultatif `crossings`,
   appelé par `resolution.resolve_turn`) dans les profils de la garde NBL-D70 (`robotron_combat_supported` :
   `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3`), sans embuscade. Le dépôt (`knowledge`,
   NBL-D156 ; `deposit_guard`, NBL-D70) n’est pas touché.
@@ -412,14 +412,14 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   ne fait pas d’embuscade. » § VII.3.1 p. 42 : « Vos vaisseaux ne lui feront plus d’embuscade. Il pourra donc se
   déplacer librement chez vous. » § VIII p. 45 : déplacements simultanés au poids 14. Un trajet traverse donc sans
   interaction une flotte en paix ou d’un joueur qui a déclaré le traversant allié.
-- **Règle** (`_ambush_turn.plan_fleet_ambushes`, contrôle final des trajets croisés de L, prédicat `_tolerated`) :
+- **Règle** (`ambush_turn.plan_fleet_ambushes`, contrôle final des trajets croisés de L, prédicat `_tolerated`) :
   dans les profils à embuscade de `crossed_routes_supported`, une flotte d’un autre camp qui reste sur un monde
   traversé d’un trajet croisé ne fait plus lever si elle est en paix (posture de l’état au poids 14) ou si son
   propriétaire a déclaré allié le joueur du trajet (alliances de NBL-D173). Le trajet se résout comme seul.
 - **Périmètre** : profils à embuscade seulement ; les profils sans embuscade (`transit_outside_slice`) ne comptaient
   aucune levée de ce type (leurs restes sont des protections) et ne changent pas. Missionnaire et Explorateurs restent
   exclus (`crossed_routes_supported` inchangé).
-- **Point de reprise** (`checkpoint._valid_crossed_routes`) : la flotte restée n’est admise que si elle est en paix au
+- **Point de reprise** (`checkpoint`) : la flotte restée n’est admise que si elle est en paix au
   cadre qui précède « 14 », ou si `(propriétaire, joueur du trajet)` figure dans les alliances publiées du résultat
   (contrôlées par `_valid_result_alliances`). Toute autre flotte restée, non vidée, sans ordre de mouvement, fait
   refuser (sauf l’auteure d’une embuscade, NBL-D213).
@@ -486,13 +486,13 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   plusieurs flottes sont prises en embuscade en même temps, puisque chacune se prendra les dégâts. » § VIII p. 45 :
   déplacements simultanés au poids 14. Chaque flotte traversante subit donc sa propre embuscade, calculée sur elle
   seule ; le croisement de deux mouvements n’est pas une interaction (NBL-D208).
-- **Règle** (`_ambush_turn.plan_fleet_ambushes`, `_crossing_clear`, `_clear`) : dans les profils à embuscade de
+- **Règle** (`ambush_turn.plan_fleet_ambushes`, `_crossing_clear`, `_clear`) : dans les profils à embuscade de
   `crossed_routes_supported`, un mouvement qui croise un trajet croisé peut subir une embuscade ordinaire ; le calcul
   existant (`_plan`, `resolve_ambush_attack` de l’auteure et de la victime seules) s’applique tel quel, sans le trajet
   croisé. Condition, la même que NBL-D213 sur le trajet du mouvement : aucune annulation `Z m` sur ses mondes
   traversés, et aucune flotte immobile d’un autre camp autre que tolérée (en paix, alliée, ou son auteure). Une
   flotte vidée est immobilisée au monde de l’embuscade (NBL-D167). Sinon le tour lève toujours.
-- **Point de reprise** (`checkpoint._valid_crossed_routes`, `ambush_author`) : un mouvement croisant publié avec une
+- **Point de reprise** (`checkpoint`, `ambush_author`) : un mouvement croisant publié avec une
   `embuscade` doit être un trajet (`ROUTE`) ; son trajet est contrôlé comme celui de NBL-D213 (une seule embuscade,
   sur un monde traversé, une seule flotte d’un autre camp restée en guerre, non alliée, non vidée, d’un joueur, sans
   ordre exclusif resté au lot hors `HIDDEN_BUDGET_REFUSAL` (NBL-D212, lot N), au monde de l’embuscade ; aucune `Z m`
@@ -562,7 +562,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   Cependant, il fera des embuscades avec ses vaisseaux » : une flotte neutre embusque. La levée est maintenue (aucun
   niveau d’ATT du joueur neutre n’est fixé par R02 ni tranché ici) ; l’embuscade neutre reste à faire dans un futur
   profil, avec l’arbitrage de ce niveau.
-- **Code** : `_ambush_turn._plan` (avec `extended`), `_strike`, `AmbushLeg`, `Ambush.legs`, `route_trail` (évènements
+- **Code** : `ambush_turn._plan` (avec `extended`), `_strike`, `AmbushLeg`, `Ambush.legs`, `route_trail` (évènements
   du trajet, partagés par la résolution et le point de reprise).
 - **Contrefaçons refusées** (`tests/regles/test_lot_q_trajets.py`, `ConcentratedAmbushTests`) : toute la perte imputée à une
   seule auteure, part réduite ou augmentée d’une unité, auteure passée en paix, embuscade retirée, auteures de deux
@@ -583,7 +583,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
 - **Profils** : à embuscade (`plan_fleet_ambushes`, `extended`) ; et, nouveau, les profils sans embuscade de flotte de
   `crossed_routes_supported` (garde NBL-D70 `robotron-combat/1` et successeurs, `cargaison-populations/1` à `/3` ;
   chaîne `trajet-ordinaire/1` à `pilote-ordinaire/4`, `robotron-destructions/1`) : `transit_outside_slice`
-  (paramètre facultatif `exclusive`) ne compte plus ces protections et `_ambush_turn.plan_shield_ambushes` les fait
+  (paramètre facultatif `exclusive`) ne compte plus ces protections et `ambush_turn.plan_shield_ambushes` les fait
   embusquer. Une protection d’un Robotron (profils de `robotron_destructions_supported`) lui rapporte 2 points par VC
   ou VT détruit (R02 § VI.5 p. 31, comme NBL-D67 et NBL-D69 ; trace interne `destruction_du_robotron`, d’unité le
   monde).
@@ -649,7 +649,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p8-
   concentrés sur un monde vide, chaque tir est `cible_vide`. Tous profils dotés du tir sur protections
   (`plan_protection_shots`, paramètre facultatif `idle`). Un tir sans effet ne rend pas le monde « visé » pour
   `traversee_monde_vise_hors_tranche`.
-- **Point de reprise** (`checkpoint._valid_protection_fire_idle`, nouveau) : monde du tireur au cadre qui précède
+- **Point de reprise** (`checkpoint`, nouveau) : monde du tireur au cadre qui précède
   « 14 » (et à l’instantané) ; ses VI et VP à ce cadre égaux à ceux que donnent l’instantané et le lot gelé
   (`_protections_before_fourteen`) ; `cible_vide` si et seulement si ils sont nuls ; issue unique, non appliquée,
   au joueur et au poids de l’ordre, sans `tir_protections` ni perte de ce tireur.

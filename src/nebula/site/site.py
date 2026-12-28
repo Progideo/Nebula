@@ -129,7 +129,7 @@ class Site:
             staged = Path(private) / "partie"
             staged.mkdir(mode=0o700)
             write_game(staged, settings, seats, self._clock() + timedelta(days=game.turn_days),
-                               worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing, cruel=game.cruel)
+                       worlds=game.worlds * len(seats), clock=self._clock, thing=game.thing, cruel=game.cruel)
             staged.rename(folder)
 
     def _progress(self, number: int) -> tuple[int, datetime, bool]:
@@ -160,7 +160,7 @@ class Site:
                     with DurableGame.reopen(self.game_folder(game.id) / _GAME, clock=self._clock) as opened:
                         opened.cut(game.closing)
                 advance(self.game_folder(game.id), clock=self._clock, access=self.access,
-                                title=f"Nebula, {game.label}")
+                        title=f"Nebula, {game.label}")
                 turn, deadline, ended = self._progress(game.id)
                 self.lobby.progressed(game.id, turn, deadline, ended)
                 # Entre deux heures utiles, ne pas relire la partie : clôture et rappels sont les seules.
@@ -210,8 +210,8 @@ class Site:
             if number not in self._arbiters:
                 label = next(game.label for game in self.lobby.games() if game.id == number)
                 self._arbiters[number] = arbiter_app(self._source(number), self.game_folder(number), label, home,
-                                                             f"{home}/admin/partie?id={number}",
-                                                             partial(self.lobby.tell_players, number), clock=self._clock)
+                                                     f"{home}/admin/partie?id={number}",
+                                                     partial(self.lobby.tell_players, number), clock=self._clock)
             return self._arbiters[number]
 
     def app(self, *, mail: bool = True):
@@ -330,5 +330,5 @@ def open_site(folder: Path, send, stop: Event, keep: int = 0):
         lambda: run_clock(folder, send, stop, step=site.launch, turn_every=LAUNCH_EVERY)]
     if keep:
         tasks.append(lambda: run_clock(folder, None, stop, step=lambda: site.watch_copies(keep),
-                                               turn_every=COPY_EVERY))
+                                       turn_every=COPY_EVERY))
     return site.app(mail=send is not None), tasks

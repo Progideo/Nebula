@@ -163,7 +163,7 @@ class CompleteGameTests(unittest.TestCase):
     def test_aucune_lecture_ni_transition_n_appelle_la_verification(self):
         # Le module n'est importé par aucun autre : la reprise, les lectures et le web ne peuvent pas l'atteindre.
         source = Path(checkpoint.__file__).parents[1]
-        self.assertEqual([p.name for p in sorted(source.rglob("*.py")) if p.name != "partie/replay_verification.py"
+        self.assertEqual([p.name for p in sorted(source.rglob("*.py")) if p.name != "replay_verification.py"
                           and "replay_verification" in p.read_text(encoding="utf-8")], [])
         account = next(iter(self.bindings))
         with self.stored(self.resolved) as path, patch(RESOLVER, side_effect=AssertionError("recalcul")) as engine:

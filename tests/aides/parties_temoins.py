@@ -6,7 +6,6 @@ relire les écarts, puis mettre le fichier à jour : `PYTHONPATH=src python3 -m 
 
 import json
 import random
-import sys
 from hashlib import sha256
 from pathlib import Path
 
@@ -55,6 +54,5 @@ def nom(partie) -> str:
 
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(ICI.parent / "src")]
     FICHIER.write_text(json.dumps({nom(p): jouer(*p) for p in PARTIES}, ensure_ascii=False, indent=1) + "\n",
                        encoding="utf-8")

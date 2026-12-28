@@ -1058,7 +1058,7 @@ reprendre `FIRE_PROTECTIONS` avec une cible (« F_f * M ») : une action par ord
 
 - La cible est une force de VC du propriétaire du monde au poids 14, sans cargaison : effectif VP + populations
   (« F_f * P ») ou VI + industries (« F_f * I »), DEF du propriétaire, comme le tir sur les protections
-  (`_protection_turn`, III.5.1 « Les VI et les VP ont les caractéristiques des VC ») ; § VII.1.2 p. 37 pour les
+  (`protection_turn`, III.5.1 « Les VI et les VP ont les caractéristiques des VC ») ; § VII.1.2 p. 37 pour les
   pertes (n = ⌈force⌉, pertes = ⌈n × CD⌉). Le monde ne riposte pas (§ VII.1.1 : seules les flottes tirent).
 - Pertes prises d’abord sur les VP (resp. VI), puis sur les populations (resp. industries), plafonnées à l’effectif.
 - Jihad : le code appelle `jihad_bonus` comme les autres tirs, mais le Jihad reste hors de cette chaîne (NBL-D151) ; l’appel est sans effet ici et ne vaut pas décision pour la chaîne du Missionnaire.
@@ -1207,7 +1207,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
   populations ne suivent pas la « froide logique binaire » des robots (§ VI.5.1). Recommandation retenue : la plus
   simple et la plus neutre (traitement simultané, A4 déjà en place, puis la règle d’une attaque seule).
 - **Condition (revue du lot I)** : la règle ne joue que si le monde visé n'a subi, avant le conflit, aucun changement
-  de robots ou de possession (`resolution.robot_clash_disturbed`, sur les évènements publiés avant le premier
+  de robots ou de possession (`robot_clash_disturbed`, retirée depuis, sur les évènements publiés avant le premier
   `attaque_robots` du poids 14) : aucun évènement d'un poids précédent dont il est le sujet ou la cible et dont le
   type contient « robot », commence par `capture` ou `monde_vide_apres`, ou vaut `populations_tuees` (robotisation,
   déchargement ou émigration de robots, capture de robots, NBL-D138) ; et aucun tir sur ses populations au poids 14
@@ -1360,7 +1360,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
 
 ## NBL-D221 — Lot Q (Q5) : « T x R I » de l’ancien propriétaire d’un monde pris au poids 5 (acceptée le 19 décembre 2026)
 
-- **Périmètre** : poids 6 de `resolution.resolve` (profils dotés de la transformation de robots et du déchargement de
+- **Périmètre** : poids 6 de `resolution.resolve_turn` (profils dotés de la transformation de robots et du déchargement de
   robots d’autrui : `robotron-cargaison/1`, `robotron-tirs/1`). Clôt la limite laissée par NBL-D154.
 - **Règle** : si, au poids 6, le monde d’un « M_m T x R I » n’appartient plus à l’auteur de l’ordre (pris au poids 5
   par les robots déchargés d’un autre joueur) et garde assez de robots, la transformation ne s’exécute pas : issue non
@@ -1378,7 +1378,7 @@ l’ordre sans objet, comme le tir de NBL-D148.
 - **Politique de version (NBL-D55, précédent NBL-D154)** : correction sur place ; seuls changent les tours où le cas se
   produit. Format publié identique (motif existant). Dépôt inchangé (information cachée : cargaison et ordres
   d’autrui).
-- **Point de reprise** (`checkpoint._valid_result_robot_transforms`, nouveau, tous profils) : chaque « T x R I » dont
+- **Point de reprise** (`checkpoint`, nouveau, tous profils) : chaque « T x R I » dont
   l’issue est au poids 6 est recalculé depuis le cadre « 5 » (somme demandée contre la population, puis propriétaire) ;
   une issue appliquée, un motif faux ou un évènement du poids 6 ajouté ou retiré sont refusés. Le contrôle couvre
   aussi NBL-D154, jusque-là non recalculé.
@@ -1678,7 +1678,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   demeure, car R02 ne la cite pas parmi ce qui disparaît ; c'est un choix du projet (PC18). Le nom demeure (NBL-D333).
 - **Suite** : un monde sans population ne se prend pas au poids 15, même sous une flotte en guerre. La mine bombée reste
   neutre tant qu'elle n'est pas repeuplée.
-- **Reprise** (`checkpoint._valid_complete_capacity`) : la capacité de chaque monde ne change dans aucun cadre avant la
+- **Reprise** (`checkpoint`) : la capacité de chaque monde ne change dans aucun cadre avant la
   mise au point ; elle y gagne la seule `augmentation_capacite_miniere` publiée.
 - **Limite antérieure, mesurée** : le compteur de possession d'une mine (`possession_turns`), falsifié dans les cadres,
   passe la reprise ; seule la vérification par rejeu le voit (NBL-D331).

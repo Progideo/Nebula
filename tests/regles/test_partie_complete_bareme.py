@@ -2,7 +2,7 @@
 
 Module `destruction_scores` (barème par auteur, classe et moyen), points de chaque classe par tir de flotte, tir sur
 un monde, embuscade, robots, bombe et cargaison dans la résolution, contrôle unique du point de reprise
-(`checkpoint._valid_complete_destructions`) et Explorateur en guerre.
+(`checkpoint`) et Explorateur en guerre.
 """
 from dataclasses import replace
 import random

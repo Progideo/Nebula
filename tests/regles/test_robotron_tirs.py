@@ -286,7 +286,7 @@ R9_BLIND = ("registre_robots_incoherent", "ensemble_robotise_incoherent", "robot
 
 def check_turn(stats, state, result, app):
     """Contrôles du lot R8 (`r8.check_turn`) sur le résultat sans les points des tirs du lot R9, puis ceux du lot R9 :
-    plan recalculé (`checkpoint._valid_result_world_fire`), mondes vidés neutres, aucun évènement de tir publié."""
+    plan recalculé (`checkpoint`), mondes vidés neutres, aucun évènement de tir publié."""
     seen = Counter()
     adjusted = _without_fire_points(result)
     r8.check_turn(seen, state, adjusted, _ScoreView(app, adjusted))

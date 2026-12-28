@@ -202,7 +202,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p7-
 - **Origine** : plan simplifié validé par le propriétaire le 23 décembre 2026. Choix du projet, sans source dans R02.
 - **Décision** (`complet/1` seulement) : quand la résolution lève sur une combinaison qu'aucune règle codée ne traite,
   un ordre est retiré, publié « sans effet », et le tour est refait sans lui, jusqu'à ce qu'il se résolve
-  (`nebula.fallback.resolve_turn`). Le tour suivant doit aussi pouvoir s'ouvrir.
+  (`nebula.regles.fallback.resolve_turn`). Le tour suivant doit aussi pouvoir s'ouvrir.
 - **Ordre retiré** : celui dont le retrait seul débloque le tour, le plus tardif dans l'ordre des poids ; à poids égal, le
   départage est une empreinte de la partie, du tour et de l'ordre, que le rang dans le lot ne change pas (son
   identifiant contient le joueur et son numéro de saisie : elle est arbitraire, sans avantage choisi). Si

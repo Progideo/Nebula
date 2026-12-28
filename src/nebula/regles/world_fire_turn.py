@@ -4,7 +4,7 @@ R02 § VII.1.1 p. 36 : une flotte tire sur « Les populations (sans distinction 
 Les VP seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des
 dommages » et sur « Les industries du monde. Les VI seront détruits avant les industries. Une industrie est
 équivalente à un vaisseau au niveau des dommages ». Le calcul est celui du tir sur les protections
-(`_protection_turn`, § VII.1.2 p. 37, III.5.1) : la cible est une force de VC du propriétaire du monde, sans
+(`protection_turn`, § VII.1.2 p. 37, III.5.1) : la cible est une force de VC du propriétaire du monde, sans
 cargaison, dont l'effectif est VP + populations (ou VI + industries), et les pertes se prennent d'abord sur les
 VP (ou les VI) (NBL-D146). Plusieurs flottes sur la même cible d'un monde additionnent leur puissance exacte et
 subissent un seul arrondi (D11) ; chaque part suit NBL-D60 (NBL-D147).

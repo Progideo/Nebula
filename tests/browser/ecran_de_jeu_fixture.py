@@ -1,6 +1,6 @@
 """Partie fictive du service, servie en local pour la recette navigateur de l'écran de jeu (NBL-D370).
 
-PYTHONPATH=src:tests python3 -u tests/browser/ecran_de_jeu_fixture.py
+PYTHONPATH=src:. python3 -u tests/browser/ecran_de_jeu_fixture.py
 Affiche le lien d'un joueur pour choisir son mot de passe, puis son adresse, et sert jusqu'à la fermeture de l'entrée standard. Aucun courriel.
 """
 

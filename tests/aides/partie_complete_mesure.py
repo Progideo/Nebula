@@ -13,7 +13,7 @@ Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`)
 Structure, sur le modèle de `tests/aides/robotron_mi_partie.py` :
 
 - départ réel : galaxie générée (`generate_galaxy`, trous noirs possibles), dossier de départ gelé (`freeze_start`),
-  instantané et rapports du tour zéro de `local_pilot.pilot_snapshot` et `pilot_reports` (tous les registres amorcés),
+  instantané et rapports du tour zéro de `first_turn.pilot_snapshot` et `pilot_reports` (tous les registres amorcés),
   de 7 à 10 joueurs, chaque classe présente au moins une fois, classes répétées tirées au sort ; mondes non possédés
   retouchés (population, plafond, MP, mines neutres, parfois industries) ; le monde de départ d'un Robotron robotisé
   une fois sur deux (instantané d'arbitre, NBL-D75) ; une flotte sur deux reçoit 25 à 35 VC (bombes possibles).
@@ -355,7 +355,7 @@ def robotize(rng, state, reports):
 
 
 def nxt(state, result):
-    """Instantané suivant, comme `local_pilot.next_snapshot` : tous les registres et les scores."""
+    """Instantané suivant, comme `next_turn.next_snapshot` : tous les registres et les scores."""
     points = {s.player: s.total for s in result.scores}
     return replace(state, turn=state.turn + 1, revision=f"v{state.turn + 1}",
                    players=tuple(replace(p, score=points[p.id]) for p in result.players),
