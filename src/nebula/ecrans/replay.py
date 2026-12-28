@@ -1,4 +1,5 @@
-"""Revoir une partie tour par tour : l'univers entier, chaque monde, les ordres et les combats de tous (NBL-D421, D426 et D498).
+"""Revoir une partie tour par tour : l'univers entier, chaque monde, les ordres et les combats de tous (NBL-D421,
+NBL-D426 et NBL-D498).
 
 Lit l'état complet de la partie : pour un joueur, cet écran n'existe qu'une fois le dernier tour publié. L'arbitre l'ouvre aussi
 pendant la partie (NBL-D499).

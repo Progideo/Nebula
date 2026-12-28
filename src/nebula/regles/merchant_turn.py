@@ -41,8 +41,8 @@ def trade_points(game, turn, events, markets, players, draw) -> Counter:
 
 
 def pc_points(events, players) -> Counter:
-    """NBL-D357 (R02 § VI.7 p. 35) : au Marchand, 15 points par PC qui déconvertit une population, 1 point par autre PC
-    déchargé, sur tout monde."""
+    """Au Marchand, 15 points par PC qui déconvertit une population, 1 point par autre PC déchargé, sur tout monde
+    (NBL-D357, R02 § VI.7 p. 35)."""
     points = Counter()
     for event in events:
         if event.kind in ("dechargement_pc", "pc_efficaces") and players[event.player].role == "marchand":

@@ -1,3 +1,5 @@
+"""Construire des industries dans un tour entier : coûts, blocage et points."""
+
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -57,7 +59,7 @@ class IndustryTurnTests(unittest.TestCase):
 
 
     def test_deposit_uses_the_players_own_class_when_the_report_does_not_publish_it(self):
-        """NBL-D104 : `own_role` (fiche du joueur, au dépôt) fixe le coût, sans rien changer à l'aperçu."""
+        """`own_role` (fiche du joueur, au dépôt) fixe le coût, sans rien changer à l'aperçu (NBL-D104)."""
         # A0 a 2 VI et en construit 2 : 4 VI au poids 7 (R02 § IV.5 p. 20 : 4 VI pour l'Empereur,
         # 5 pour le Missionnaire, 6 pour les autres classes).
         lot = (BUILD_VI, CONVERT)
@@ -77,7 +79,7 @@ class IndustryTurnTests(unittest.TestCase):
         # Une classe publiée garde la priorité ; sans `own_role`, le contrôle est celui d'avant NBL-D104.
         self.assertTrue(validate(revise_view(A, STATE, "empereur"), COMPLETE_PROFILE, lot,
                                  own_role="empereur").accepted)
-        # NBL-D378 : la classe de la fiche suffit, l'avertissement ne reste que sans elle.
+        # La classe de la fiche suffit, l'avertissement ne reste que sans elle (NBL-D378).
         for role, shown in ((None, True), ("robotron", False)):
             self.assertEqual("cout_classe_non_publie" in {
                 d.code for d in validate(unknown, COMPLETE_PROFILE, lot, own_role=role).diagnostics}, shown)
@@ -91,7 +93,7 @@ class IndustryTurnTests(unittest.TestCase):
         self.assertTrue(validate(unknown, COMPLETE_PROFILE, spend).accepted)
 
     def test_deposit_uses_the_players_own_class_for_the_dep_ceiling(self):
-        """NBL-D104 : sans classe publiée, le plafond DEP du dépôt est celui de la classe propre.
+        """Sans classe publiée, le plafond DEP du dépôt est celui de la classe propre (NBL-D104).
 
         DEP 5 : 2 niveaux restants, 10 UP par niveau pour l'Empereur (20), 9 pour le
         Pirate (18), 8 pour le Marchand (16) ; 19 UP faisaient lever `up_au_dela_du_plafond` au tour gelé.

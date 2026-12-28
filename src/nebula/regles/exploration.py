@@ -79,7 +79,7 @@ class ObservationAward:
 def award_simultaneous_observations(
     previous_counts: Mapping[str, int], first_observations: Mapping[str, frozenset[str]],
 ) -> ObservationAward:
-    """D30 : le même compteur antérieur sert à tous les observateurs du tour."""
+    """Le même compteur antérieur sert à tous les observateurs du tour (NBL-D30)."""
     if not isinstance(previous_counts, Mapping) or not isinstance(first_observations, Mapping):
         raise ValueError("observations_simultanees_invalides")
     _world_ids(frozenset(previous_counts))
@@ -169,7 +169,7 @@ class ExplorerLedgerEntry:
 
 @dataclass(frozen=True)
 class StartPotential:
-    """PE d'un monde de départ et son titulaire de création (D33, D34)."""
+    """PE d'un monde de départ et son titulaire de création (NBL-D33, NBL-D34)."""
     world: str
     initial_owner: str
     pe: int
@@ -179,7 +179,7 @@ class StartPotential:
 class ExplorationLedger:
     """État privé d'exploration porté par l'instantané, jamais projeté tel quel.
 
-    `counts` donne le compteur brut E (D31) de chaque monde ordinaire.
+    `counts` donne le compteur brut E (NBL-D31) de chaque monde ordinaire.
     """
     explorers: tuple[ExplorerLedgerEntry, ...]
     counts: tuple[tuple[str, int], ...]
@@ -188,7 +188,7 @@ class ExplorationLedger:
 
 @dataclass(frozen=True)
 class MevaLedger(ExplorationLedger):
-    """Registre du profil MEVA : VC de population déjà appliqués par monde.
+    """Registre des MEVA : VC de population déjà appliqués par monde.
 
     `growth` liste, triés, les mondes ayant reçu au moins un effet P
     (R02 § VI.6.2 : +2,5 % de croissance par VC, de façon permanente).
@@ -199,15 +199,14 @@ class MevaLedger(ExplorationLedger):
 
 @dataclass(frozen=True)
 class MevaMinesLedger(MevaLedger):
-    """Registre du profil `explorateur-meva-mines/1` (T09z-e).
+    """Registre des MEVA, avec l'avance qu'elles donnent aux mines.
 
     `mining` liste, triés par monde, les triplets (monde, propriétaire,
     avance) des mondes possédés dont le compteur de possession a été avancé
     par des effets CM (R02 § VI.6.2 : trois tours par VC, NBL-D37). Sur un
     monde de capacité nulle, l'avance est le compteur lui-même (R02, M_55).
-    L'entrée disparaît si le monde change de propriétaire (NBL-D42). Dans
-    `complet/1` (NBL-D390), un monde neutre en a une aussi (propriétaire
-    `None`) et le preneur garde l'avance qui n'a pas encore servi.
+    Un monde neutre en a une aussi (propriétaire `None`), et le preneur
+    garde l'avance qui n'a pas encore servi (NBL-D390).
     """
     mining: tuple[tuple[str, Optional[str], int], ...] = ()
 
@@ -220,8 +219,7 @@ def _sorted_ids(values) -> bool:
 def check_ledger(ledger, *, explorers, ordinary_worlds, players, worlds=None, owners=None) -> None:
     """Refuse un registre incomplet, désordonné ou incohérent avec l'instantané.
 
-    `owners`, fourni avec `mines`, donne le propriétaire de chaque monde.
-    `neutral` (NBL-D390) : un monde neutre peut garder une avance minière.
+    `owners` donne le propriétaire de chaque monde. Un monde neutre peut garder une avance minière (NBL-D390).
     """
     expected = MevaMinesLedger
     if type(ledger) is not expected:
@@ -264,7 +262,7 @@ def ledger_memory(entry: ExplorerLedgerEntry) -> ExplorationMemory:
 
 
 def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedger:
-    """D33 : amorce du tour zéro, sans point ni compteur.
+    """Amorce du tour zéro, sans point ni compteur (NBL-D33).
 
     Chaque Explorateur mémorise comme localisés les mondes de son rapport du
     tour zéro et comme observés son départ et ceux où il a déjà une présence
@@ -289,14 +287,14 @@ def seed_exploration_ledger(players, worlds, fleets, reports) -> ExplorationLedg
     entries = []
     for player in explorers:
         localized = by_player[player]
-        # D33 : le départ ne rapportera jamais d'observation, même sans flotte.
+        # Le départ ne rapportera jamais d'observation, même sans flotte (NBL-D33).
         observed = presences[player] | frozenset(homes.get(player, ()))
         if not observed <= localized:
             raise ValueError("presence_sans_localisation_publiable")
         entries.append(ExplorerLedgerEntry(player, tuple(sorted(localized)), tuple(sorted(observed))))
     ordinary = sorted(w.id for w in worlds if w.kind == "ordinaire")
     starts = sorted((w.id, w.owner) for w in worlds if w.kind == "ordinaire" and w.owner is not None)
-    # T09z-e : aucune avance minière avant le premier poids 12.
+    # Aucune avance minière avant le premier poids 12.
     return MevaMinesLedger(
         tuple(entries), tuple((ident, 0) for ident in ordinary),
         tuple(StartPotential(world, owner, 0) for world, owner in starts),

@@ -23,7 +23,7 @@ def _has_recovered(prior_countdown: int) -> bool:
 
 
 def ordinary_plunder_loss(population: int) -> int:
-    """Un tiers arrondi au plus proche (D16), en laissant un habitant."""
+    """Un tiers arrondi au plus proche (NBL-D16), en laissant un habitant."""
     if type(population) is not int or population < 1:
         raise ValueError("population_a_piller_invalide")
     return min(population - 1, (population + 1) // 3)

@@ -1,8 +1,8 @@
-"""T09z-e : effet capacité minière de la MEVA (profil `explorateur-meva-mines/1`).
+"""Une mise en valeur avance la prochaine mine d'un monde (NBL-D08, NBL-D09, NBL-D31, NBL-D35, NBL-D37, NBL-D41 à
+NBL-D44).
 
-R02 § VI.6.2 pp. 33–35 (trois tours d'avance par VC CM, exemple M_55
-de capacité nulle), § III.1.6 p. 7 (sept tours de possession, plafond
-10) ; NBL-D08, D09, D31, D35, D37, D41 à D44.
+R02 § VI.6.2 pp. 33–35 (trois tours d'avance par VC CM, exemple M_55 de capacité nulle), § III.1.6 p. 7 (sept tours
+de possession, plafond 10) ; NBL-D08, NBL-D09, NBL-D31, NBL-D35, NBL-D37, NBL-D41 à NBL-D44.
 """
 
 from dataclasses import replace
@@ -139,11 +139,11 @@ class MiningMevaTurnTests(unittest.TestCase):
         self.assertEqual(final_world(result, "M1").mining_capacity, 10)
         later = run(8, (meva("m", "A", "FA", 3),), state=state)
         self.assertTrue(all(final_world(r, "M1").mining_capacity == 10 for r in later))
-        # L'avance reste au registre à la capacité 10, sans effet tant que D38 n'est pas pris en charge.
+        # L'avance reste au registre à la capacité 10, sans effet tant que NBL-D38 n'est pas pris en charge.
         self.assertTrue(all(mining_of(r) == (("M1", "B", 9),) for r in later))
 
     def test_d44_on_a_zero_capacity_world_follows_m55(self):
-        # W1 de capacité nulle : le compteur est l'avance seule (M_55), sans le 1 de D09.
+        # W1 de capacité nulle : le compteur est l'avance seule (M_55), sans le 1 de NBL-D09.
         state = avec(STATE, worlds=tuple(replace(w, mining_capacity=0) if w.id == "W1" else w for w in WORLDS))
         one = finish(emigrate("e"), meva("w", "A", "FW", 1), state=state)
         self.assertEqual((type(final_world(one, "W1")), mining_of(one)), (World, (("W1", "B", 3),)))

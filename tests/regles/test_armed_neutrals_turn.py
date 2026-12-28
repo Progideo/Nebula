@@ -1,4 +1,4 @@
-"""R02 VII.2 et VII.4 : le neutre armé compte à la capture."""
+"""Un neutre armé compte comme un camp à la capture (R02 § VII.2 et VII.4)."""
 
 from dataclasses import replace
 from pathlib import Path

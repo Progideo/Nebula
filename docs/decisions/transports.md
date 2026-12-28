@@ -511,7 +511,7 @@ Lecture écartée : laisser les robots et les humains se battre au poids 5 (conf
 - **Perte au combat** : la levée `cargaison_mixte_perte_hors_tranche` de NBL-D280 disparaît, car elle rendait tout tir sans
   effet sur cette flotte. Les MP sont perdus d'abord, puis non-convertis, convertis et robots au prorata, aux plus forts
   restes ; à égalité, dans cet ordre (PC13, choix du projet). Points et martyrs suivent NBL-D116, D134 et D139.
-- **Tests** : `tests/regles/test_cargaison_change_de_proprietaire.py`, `test_partie_complete.test_mixed_cargo_loss`.
+- **Tests** : `tests/regles/test_cargaison_change_de_proprietaire.py`, `test_sept_classes.test_mixed_cargo_loss`.
 
 ## NBL-D357 — Points du Marchand : tout marché, et les PC (acceptée le 24 décembre 2026)
 
@@ -519,7 +519,7 @@ Lecture écartée : laisser les robots et les humains se battre au poids 5 (conf
   des industries ; 1 point par PC, 15 s'il déconvertit une population.
 - **Décision** (`complet/1`) : le marché peut être neutre, ou changer de propriétaire dans le tour ; seul compte son propriétaire au
   déchargement (poids 8). Les PC marquent sur tout monde (motif `dechargements_pc`). Le refus de NBL-D291 est retiré.
-- **Tests** : `tests/regles/test_regles_faq_marchand.py`, `tests/partie/test_partie_complete_garde.py`.
+- **Tests** : `tests/regles/test_faq_et_marchand.py`, `tests/partie/test_depot_et_reprise_cargaisons.py`.
 
 ## NBL-D368 — Cargaison vivante, robots lancés et bombe sur une même flotte (acceptée le 24 décembre 2026)
 
@@ -532,7 +532,7 @@ Lecture écartée : laisser les robots et les humains se battre au poids 5 (conf
   place. Le rapport du propriétaire montre la bombe et la cargaison (`OwnLoadedBombFleet`).
 - **Gardé alors, levé par NBL-D376** : le dépôt refusait une cession, un sondage ou une MEVA qui ne laisserait pas la place de la
   cargaison.
-- **Remplace** pour ce profil une partie de NBL-D113. **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`.
+- **Remplace** pour ce profil une partie de NBL-D113. **Tests** : `tests/regles/test_trous_noirs_et_cargaisons.py`.
 
 ## NBL-D376 — Cargaison excédentaire d'une flotte qui se sépare de vaisseaux (acceptée le 24 décembre 2026)
 
@@ -547,7 +547,7 @@ Lecture écartée : laisser les robots et les humains se battre au poids 5 (conf
 - **Déchargement après un sondage** : un ordre qui demande plus que ce qui reste à bord décharge le reste.
 - **Dépôt** : l'ordre est accepté et l'aperçu prévient (`cargaison_excedentaire_perdue`) quand l'excédent serait perdu.
 - **Remplace** pour ce profil NBL-D117, NBL-D287, NBL-D292 et le refus gardé par NBL-D368.
-- **Tests** : `CargoLossTests` de `tests/regles/test_regles_cadeau_converti_et_place.py` et de `tests/partie/test_partie_complete_garde.py`.
+- **Tests** : `CargoLossTests` de `tests/regles/test_cadeau_converti_et_place.py` et de `tests/partie/test_depot_et_reprise_cargaisons.py`.
 
 ## NBL-D392 — Verser des protections à un monde neutre (acceptée le 24 décembre 2026)
 
@@ -606,4 +606,4 @@ Lecture écartée : laisser les robots et les humains se battre au poids 5 (conf
 - **Origine** : NBL-D436. Unité lue : combats, trous noirs.
 - **Décision** (`complet/1`) : quand des vaisseaux disparaissent, la place perdue se partage entre les MP et les passagers, selon ce que la flotte porte.
 - **Remplace** : les MP perdues d'abord : NBL-D115, NBL-D341, NBL-D350 et NBL-D376 sur ce point.
-- **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`, `tests/regles/test_cargaison_change_de_proprietaire.py`.
+- **Tests** : `tests/regles/test_trous_noirs_et_cargaisons.py`, `tests/regles/test_cargaison_change_de_proprietaire.py`.

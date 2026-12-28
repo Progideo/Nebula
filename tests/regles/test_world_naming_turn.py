@@ -1,4 +1,4 @@
-"""R02 A6 : nommer après capture, avec un libellé distinct de l'identifiant."""
+"""Nommer un monde après l'avoir capturé, sans changer son identifiant."""
 
 from dataclasses import replace
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""La croissance, l'émigration et la surpopulation dans un tour entier."""
+
 from dataclasses import replace
 import unittest
 
@@ -12,7 +14,6 @@ STATE = replace_world(STATE, "W1", population=8, cap=8, owner="A")
 STATE = replace(STATE, profile=COMPLETE_PROFILE)
 RAISE = Order("x-agrandir", "A", Action.RAISE_POPULATION_CAP, "A0", amount=2)
 ARRIVE = Order("a-immigrer", "A", Action.EMIGRATE, "W1", "A0", 1)
-LEAVE = Order("b-émigrer", "A", Action.EMIGRATE, "A0", "W1", 2)
 FLEET = Order("v-construire", "A", Action.BUILD_VC, "A0", "FA", 1)
 
 

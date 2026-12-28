@@ -15,7 +15,7 @@ def world_status(world: WorldIntel, report_turn: int) -> tuple[str, str]:
 
 
 def connections(worlds: tuple[WorldIntel, ...]) -> tuple[tuple[str, str], ...]:
-    """Ne trace que des arêtes attestées, dans le profil classique réciproque."""
+    """Les liaisons entre mondes connus. Toutes se parcourent dans les deux sens."""
     ids = {world.id for world in worlds}
     return tuple(sorted({
         tuple(sorted((world.id, neighbour)))

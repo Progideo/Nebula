@@ -14,7 +14,7 @@ from .player_report import OwnTreasure
 _FLEET_SUBJECTS = (MOVEMENTS | MP_ACTIONS | POPULATION_CARGO_ACTIONS | frozenset(POSTURES) | PROTECTION_FIRES | WORLD_FIRE_ACTIONS | {
     Action.PROBE_VC, Action.FIRE, Action.CONDITIONAL_FIRE,
     Action.ROBOT_ATTACK, Action.DROP_BOMB, Action.BUILD_BOMB, Action.GIFT_FLEET, Action.MEVA,
-    Action.UNLOAD_PC,  # Lot Q, bloc F (Q40) : proposé par le brouillon.
+    Action.UNLOAD_PC,  # Proposé par le brouillon.
 })
 _PRODUCTION = BUILD_ACTIONS | frozenset(ALL_RESEARCH_ACTIONS) | {
     Action.BUILD_INDUSTRY, Action.BUILD_ROBOTS, Action.RAISE_POPULATION_CAP, Action.EMIGRATE_ROBOTS, Action.SPY,

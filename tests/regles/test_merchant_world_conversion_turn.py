@@ -1,4 +1,4 @@
-"""M15d : VI et VP d'un monde transformés en VT sur une flotte propre."""
+"""Le Marchand change des VI et des VP d'un monde en VT sur sa flotte."""
 
 from dataclasses import replace
 import unittest

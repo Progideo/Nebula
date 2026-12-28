@@ -1,4 +1,4 @@
-"""Coûts industriels de la tranche et bornes pour un rapport sans classe."""
+"""Coût d'une industrie selon la classe, et ses bornes quand le rapport ne dit pas la classe."""
 
 from typing import Optional
 
@@ -8,7 +8,7 @@ from .industry import CLASS_ROLES, industrial_plan
 INDUSTRY_ROLES = ("empereur", "antiquaire")
 # Classes dont le coût publié se lit dans le rapport (R02 § IV.5 p. 20) : le
 # Missionnaire construit une industrie pour 5 UP et la transforme pour 5 VI ;
-# le Robotron (lot R2, premier profil qui lui ouvre les industries) pour 5 UP et 6 VI.
+# le Robotron pour 5 UP et 6 VI.
 INDUSTRY_COST_ROLES = (*INDUSTRY_ROLES, "marchand", "missionnaire", "robotron")
 
 

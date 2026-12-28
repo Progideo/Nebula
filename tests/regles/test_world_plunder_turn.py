@@ -1,4 +1,4 @@
-"""R02 V.2, VI.2.1 et VIII.1 : pillage au poids 16, décisions D16 et D17."""
+"""R02 V.2, VI.2.1 et VIII.1 : pillage au poids 16, décisions NBL-D16 et NBL-D17."""
 
 from dataclasses import replace
 import unittest
@@ -9,7 +9,6 @@ from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import PlunderedNamedWorld, PlunderedWorld
 from tests.aides.parties import avec
-from tests.regles.test_mining_conventions_turn import mine_at
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import record
 from tests.regles.test_route_turn import finish
@@ -17,8 +16,6 @@ from tests.regles.test_world_naming_turn import LAST as NAME, STATE as BASE, pri
 
 
 STATE = replace(BASE, profile=COMPLETE_PROFILE, final_turn=20)
-MINE = mine_at(STATE, "A0", possession=2, population=31, cap=32, industries=2, mp=7, mining_capacity=3)
-MINE = avec(MINE, players=(replace(MINE.players[0], role="marchand"), MINE.players[1]))
 PLUNDER = Order("pillage-local", "A", Action.PLUNDER_WORLD, "A0")
 
 

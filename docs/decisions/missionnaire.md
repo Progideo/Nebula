@@ -938,7 +938,7 @@ le poids 14 (§ VIII.1 p. 47).
   points ; un tiers sans lien avec la cible subirait le bonus du Jihad).
 - **Politique de version** : aucune ; comportement de `main` inchangé.
 - **Point de reprise** : inchangé (la puissance des tirs n’est pas recalculée, niveau existant).
-- **Lien** : `tests/regles/test_lot_q.py` (`JihadThirdPartyTests`), `tests/regles/test_missionnaire_jihad.py`
+- **Lien** : `tests/regles/test_capture_monde_allie.py`, `tests/regles/test_missionnaire_jihad.py`
   (`test_no_bonus_on_a_corrupted_world_of_another_owner`, `test_third_party_fleet_on_a_corrupted_world`).
 
 ## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (acceptée le 23 décembre 2026)
@@ -951,7 +951,7 @@ le poids 14 (§ VIII.1 p. 47).
   `convertis_sur_monde_robotise_hors_tranche` disparaissent. Un instantané qui réunit robots et convertis sur un même monde
   est invalide (`convertis_sur_monde_robotise`).
 - **Reprise** : la conversion est rejouée avec les mondes robotisés du résultat.
-- **Tests** : `tests/regles/test_partie_complete_foi_robots.py`.
+- **Tests** : `tests/regles/test_foi_et_robots.py`.
 
 ## NBL-D445 — Part des convertis, arrondie vers le bas (acceptée le 26 décembre 2026)
 
@@ -978,13 +978,13 @@ le poids 14 (§ VIII.1 p. 47).
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : elles ne lui rapportent et ne lui coûtent rien.
-- **Tests** : `tests/regles/test_partie_complete_bareme.py`.
+- **Tests** : `tests/regles/test_points_des_destructions.py`.
 
 ## NBL-D462 — Jihad : les vaisseaux d'une flotte (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : points.
 - **Décision** (`complet/1`) : ils ne comptent pour le Jihad que si la flotte appartient à sa cible, quel que soit le monde.
-- **Tests** : `tests/regles/test_partie_complete_bareme.py`.
+- **Tests** : `tests/regles/test_points_des_destructions.py`.
 
 ## NBL-D473 — Conflit entre plusieurs Foi : les plus faibles d'abord écartées (acceptée le 26 décembre 2026)
 

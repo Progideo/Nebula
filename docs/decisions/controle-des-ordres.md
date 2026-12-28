@@ -424,7 +424,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   concernés : v1, v6, v7, `rapport-chargements-mp/1`, `missionnaire-penalites/1` et antérieurs.
 - **Différentiel des profils lançables** : un lot nouvellement accepté contient deux tirs sur les mêmes protections ;
   il était refusé, donc absent de toute partie jouée ; sa résolution est celle de NBL-D168, déjà en place.
-- **Lien** : `ConcentratedProtectionFireTests` ; `test_gardes_relachees.ConcentratedProtectionFireTests` adapté.
+- **Lien** : `ConcentratedProtectionFireTests` ; `test_depot_ordres_admis.ConcentratedProtectionFireTests` adapté.
 
 ## NBL-D257 — Lot Q, bloc E (Q36) : le brouillon web lit la classe et la CAR de la fiche (acceptée le 19 décembre 2026)
 
@@ -471,7 +471,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
   autres ordres se créeront sur l’écran de la carte.
 - **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`send_checks`).
-- **Lien** : `tests/ecrans/test_lot_q_interface.py` (`Q40InventoryTests`).
+- **Lien** : `tests/ecrans/test_inventaire_des_ordres.py` (`InventoryTests`).
 
 ## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
 
@@ -492,7 +492,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   (l’auteur ignore la posture adverse, lecture écartée de NBL-D160).
 - **Contrôle** : sous une flotte réellement en guerre, les ordres signalés sont exactement ceux que la résolution
   refuse (`budget_du_poids_1_insuffisant`) dans les galaxies des recettes de P7.
-- **Lien** : `Q41WeightOneTests`, `Q41DepositDialogTests`, `tests/browser/recette_lot_q_interface.test.cjs`.
+- **Lien** : `WeightOneTests`, `DepositDialogTests`, `tests/browser/recette_lot_q_interface.test.cjs`.
 
 ## NBL-D264 — Lot Q, bloc F (Q42) : formulaire d’alliances du brouillon (acceptée le 19 décembre 2026)
 
@@ -505,7 +505,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
 - **Maquette** : aucune. Selon la consigne du propriétaire du projet, l’interface reste fonctionnelle et sobre, dans
   le style du brouillon, en attendant la refonte de fin de projet ; la déclaration d’alliance, ordre général, pourra
   rester hors de l’écran de la carte.
-- **Lien** : `Q42AllianceFormTests`.
+- **Lien** : `AllianceFormTests`.
 
 ## NBL-D269 — Lot S1, PC2 : régime du dépôt de `complet/1` (acceptée le 19 décembre 2026)
 

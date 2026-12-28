@@ -1,3 +1,5 @@
+"""Une flotte qui fuit se défend moins bien (R02 § VII.1.6)."""
+
 from dataclasses import asdict, replace
 from fractions import Fraction
 from pathlib import Path
@@ -58,7 +60,7 @@ class FleeTurnTests(unittest.TestCase):
         self.assertEqual(record(baseline.final.fleets, "FB").vt, 2)
         for profile in (COMPLETE_PROFILE, COMPLETE_PROFILE):
             older = replace(STATE, profile=profile)
-            # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+            # Règles du combat au complet (NBL-D163 à NBL-D168).
             run(FIRE_A, MOVE, state=older)
             self.assertEqual(run(FIRE_A, FIRE_B, state=older).final, baseline.final)
 
@@ -68,18 +70,18 @@ class FleeTurnTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "deplacement_hors_saut_direct"):
             run(FIRE_A, replace(MOVE, target="N"))
         route = RouteOrder("a-fuite", "B", Action.ROUTE, "FB", path=("B0", "N"))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE_A, route)
         tiny = avec(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], vc=1, vt=0, cargo_mp=0)))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE_A, MOVE, state=tiny)
         extra = avec(STATE, fleets=(*STATE.fleets, Fleet("FA2", "A", "N", 3, 0, 0),
                                       Fleet("FB2", "B", "N", 3, 0, 0)))
         concentrated = Order("tir-double", "A", Action.FIRE, "FA2", "FB")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE_A, MOVE, concentrated, state=extra)
         chain = Order("tir-chaine", "B", Action.FIRE, "FB2", "FA")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE_A, MOVE, chain, state=extra)
 
     def test_disjoint_combat_and_attested_capture_at_a_fugitives_destination(self):

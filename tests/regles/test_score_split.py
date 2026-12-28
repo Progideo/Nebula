@@ -1,4 +1,4 @@
-"""Oracles de l'arrondi des prorata, décision NBL-D05."""
+"""Le partage d'un total de points entre plusieurs joueurs (NBL-D05)."""
 
 from unittest import TestCase
 from unittest.mock import Mock

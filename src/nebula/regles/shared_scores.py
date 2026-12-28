@@ -1,4 +1,4 @@
-"""Barèmes partagés isolés du tour (T09, NBL-D05)."""
+"""Barèmes partagés isolés du tour (NBL-D05)."""
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -44,8 +44,8 @@ def merchant_points(context: SplitContext, industries: int, eligible_mp: Mapping
 def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str, ...]) -> ExplorationAward:
     """Ajoute 100 PE à un départ, paie à parts égales les explorateurs éligibles puis solde.
 
-    D32 : chacun reçoit min(300, ⌊PE disponible / n⌋), sans tirage. Le reste
-    indivisible demeure au monde pour le tour suivant.
+    Chacun reçoit min(300, ⌊PE disponible / n⌋), sans tirage (NBL-D32). Le reste indivisible demeure au monde pour le
+    tour suivant.
     """
     if (type(context) is not SplitContext or type(context.turn) is not int or context.turn < 0
             or not all(_valid_id(v) for v in (context.game, context.phase, context.reason, context.world))):
@@ -64,9 +64,10 @@ def explorer_points(context: SplitContext, previous_pe: int, eligible: tuple[str
 def settle_starting_world_potential(
     game: str, turn: int, starts: Mapping[str, StartingWorldPotential], explorers: frozenset[str],
     *, worlds: Iterable[World], fleets: Iterable[Fleet]) -> tuple[tuple[str, ExplorationAward], ...]:
-    """Bilan privé du PE des départs, quel que soit leur propriétaire courant (D34).
+    """Bilan privé du PE des départs, quel que soit leur propriétaire courant (NBL-D34).
 
-    `protections` (`complet/1`, NBL-D454) : les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1)."""
+    Les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1, NBL-D454).
+    """
     if not _valid_id(game) or type(turn) is not int or turn < 1:
         raise ValueError("contexte_pe_invalide")
     if (not isinstance(starts, Mapping) or

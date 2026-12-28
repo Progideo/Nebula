@@ -1,4 +1,4 @@
-"""R02 VI.2.2 et VIII.1 : oracles de résolution du piratage, D18."""
+"""Le piratage automatique des flottes (R02 § VI.2.2 et VIII.1, NBL-D18)."""
 
 from dataclasses import replace
 import unittest

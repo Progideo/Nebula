@@ -1,16 +1,10 @@
-"""Sixième lot du Missionnaire : profil `missionnaire-penalites/1`.
+"""Les points perdus par le Missionnaire au combat, et ses martyrs (NBL-D59 à NBL-D61).
 
-R02 § VI.4 p. 29 (« Il perd un point par vaisseau, population ou par industrie
-qu'il détruit en combat sauf s'il a déclaré le Jihad à cet adversaire » ;
-« 2 points par martyr », « Un martyr est une population convertie tuée par un
-autre joueur »), § VII.1.1 p. 36 (cibles des tirs ; tir sélectif des VP sur
-convertis ou non-convertis), § VII.1.2 pp. 36–38 (résolution d'un tir),
-§ VII.1.3 p. 38 (tirs conditionnels), § VIII.1 pp. 46–47 (poids 14, résolution
-des combats). NBL-D11, NBL-D45 à NBL-D54, NBL-D56 à NBL-D61. Base
-`missionnaire-deconversion/1`.
-
-Le profil s'appelle `missionnaire-penalites/1` : aucune base ne tue de
-population, les martyrs restent hors tranche (NBL-D61).
+R02 § VI.4 p. 29 (« Il perd un point par vaisseau, population ou par industrie qu'il détruit en combat sauf s'il a
+déclaré le Jihad à cet adversaire » ; « 2 points par martyr », « Un martyr est une population convertie tuée par un
+autre joueur »), § VII.1.1 p. 36 (cibles des tirs ; tir sélectif des VP sur convertis ou non-convertis), § VII.1.2
+pp. 36–38 (résolution d'un tir), § VII.1.3 p. 38 (tirs conditionnels), § VIII.1 pp. 46–47 (poids 14, résolution des
+combats). NBL-D11, NBL-D45 à NBL-D54, NBL-D56 à NBL-D61.
 """
 
 from collections import Counter
@@ -57,7 +51,8 @@ PENALTY = "destructions_en_combat"
 
 
 def setup(*fleets, converts=(), state=STATE, **worlds):
-    """Carte de M3 (E0, J0, K0, M0, N, P0) sous le profil M6. M, J, K Missionnaires ; E, P Empereurs.
+    """Carte de `test_missionnaire_conversion` (E0, J0, K0, M0, N, P0) avec les règles de `test_missionnaire_martyrs`.
+    M, J, K Missionnaires ; E, P Empereurs.
 
     Tous les joueurs ont ATT 1 (CAtt 50) et DEF 1 (CDef 100) : un VC touche une
     demi-cible et chaque touche détruit un vaisseau sans cargaison.
@@ -89,7 +84,7 @@ class ProfileTests(unittest.TestCase):
 
 
 class PenaltyTests(unittest.TestCase):
-    """NBL-D59 : −1 point par vaisseau détruit par le Missionnaire, motif publié s'il n'est pas nul."""
+    """−1 point par vaisseau détruit par le Missionnaire, motif publié s'il n'est pas nul (NBL-D59)."""
 
     def scene(self, **worlds):
         # FM (4 VC de Miria, M) et FE (6 VC de Maxtor, E) en orbite d'E0, protégé par 2 VP.
@@ -121,7 +116,7 @@ class PenaltyTests(unittest.TestCase):
         self.assertEqual(penalty(result, "M"), -3)
 
     def test_fire_on_another_missionary_costs_points_too(self):
-        # Pas de Jihad dans ce profil : une autre Foi n'est pas une exception (M7).
+        # Sans Jihad déclaré, tirer sur une autre Foi coûte aussi des points.
         state = setup(war("FM", "M", "J0", 4), war("FJ", "J", "J0", 6))
         result = finish(Order("m-tir", "M", FIRE, "FM", "FJ"), Order("j-tir", "J", FIRE, "FJ", "FM"), state=state)
         self.assertEqual((penalty(result, "M"), penalty(result, "J")), (-2, -3))
@@ -138,7 +133,7 @@ class PenaltyTests(unittest.TestCase):
 
 
 class ConcentratedFireTests(unittest.TestCase):
-    """NBL-D60 : perte commune répartie au prorata des puissances exactes, plus forts restes."""
+    """Perte commune répartie au prorata des puissances exactes, plus forts restes (NBL-D60)."""
 
     def test_split_primitive(self):
         self.assertEqual(split_grouped_loss(4, (("FM", 200), ("FP", 150))), {"FM": 2, "FP": 2})
@@ -156,7 +151,7 @@ class ConcentratedFireTests(unittest.TestCase):
 
 
 class MartyrsOutsideTheSliceTests(unittest.TestCase):
-    """NBL-D61 : aucun ordre de la base ne tue de population ; martyrs et tir sélectif hors tranche."""
+    """Aucun ordre de la base ne tue de population ; martyrs et tir sélectif hors tranche (NBL-D61)."""
 
     def test_combat_never_changes_a_population(self):
         # Tous les tirs de la base sur un monde converti : populations et convertis intacts au poids 14.
@@ -212,8 +207,8 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual({p: penalty(first, p) for p in "MJKP"}, {"M": -4, "J": -2, "K": -2, "P": 0})
 
 
-class EqualityWithM5Tests(unittest.TestCase):
-    """Sans tir du Missionnaire (et sans mort de converti par un joueur) : mêmes dépôts, même résultat que M5."""
+class SameLotTwiceTests(unittest.TestCase):
+    """Le même lot tiré au sort, joué dans deux parties identiques : mêmes contrôles à l'envoi, même résultat."""
 
     def test_same_deposits_and_results(self):
         rng = random.Random(20261218)
@@ -245,7 +240,8 @@ class EqualityWithM5Tests(unittest.TestCase):
 
 
 def combat_state(rng, seed):
-    """`deconversion_state` de M5 sous le profil M6, avec une ou deux arènes.
+    """`deconversion_state` de `test_missionnaire_deconversion` avec les règles de `test_missionnaire_martyrs`, avec
+    une ou deux arènes.
 
     Dans une arène, deux à quatre joueurs parmi M, J, E et P ont une flotte en
     orbite du même monde, souvent assez grosse pour survivre aux tirs (la base
@@ -296,18 +292,9 @@ def outcome(state, orders, seed):
         return None, f"{type(error).__name__}:{error}"
 
 
-def submit_with_retry(app, ident, orders):
-    account = "compte-" + ident.lower()
-    if app.submit(account, 4, orders).receipt is not None:
-        return orders
-    flagged = {i for d in app.submit(account, 4, orders).review.diagnostics if d.severity == "erreur"
-               for i in d.orders}
-    kept = tuple(o for o in orders if o.id not in flagged)
-    return kept if kept and app.submit(account, 4, kept).receipt is not None else ()
-
-
 def seen_game(state):
-    """Comme `deposit_game` de M4, avec les flottes étrangères publiées (cibles de tir) et une horloge mobile."""
+    """Comme `deposit_game` de `test_missionnaire_emigration`, avec les flottes étrangères publiées (cibles de tir) et
+    une horloge mobile."""
     reports = []
     for p in state.players:
         view = prior_view(p.id, state)

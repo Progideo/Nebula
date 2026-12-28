@@ -1,4 +1,4 @@
-"""Oracles R02 § IV.3.6 p. 18 : ALI, rapports connus et contre-espionnage."""
+"""Ce que la technologie ALI cache à un adversaire dans son rapport (R02 § IV.3.6 p. 18)."""
 
 from dataclasses import asdict, replace
 import unittest
@@ -32,9 +32,6 @@ STATE = etat(
     plunder_grants=(), mp_loading_grants=(),
 )
 A_ALI = Order("a-ali", "A", Action.RESEARCH_ALI, "P", amount=15)
-B_ALI = Order("b-ali", "B", Action.RESEARCH_ALI, "N", amount=4)
-
-
 def with_levels(a, b, c=0, *, state=STATE):
     return avec(state, players=tuple(replace(p, ali=level) for p, level in zip(state.players, (a, b, c))))
 

@@ -1,3 +1,5 @@
+"""L'extraction de MP dans un tour entier."""
+
 import unittest
 from dataclasses import replace
 
@@ -50,7 +52,7 @@ class MiningRulesTests(unittest.TestCase):
 
 class MondeOffertTests(unittest.TestCase):
     def test_une_mine_offerte_repart_de_zero_sans_gagner_son_septieme_tour(self):
-        # NBL-D386 : elle extrait au tour du cadeau, mais ce tour ne compte pas pour l'ancienneté.
+        # Elle extrait au tour du cadeau, mais ce tour ne compte pas pour l'ancienneté (NBL-D386).
         self.assertEqual(settle_ordinary_mine(2, 6, 20), MineResult(3, 7, 3))
         self.assertEqual(settle_ordinary_mine(2, 6, 20, gifted=True), MineResult(2, 0, 2))
 

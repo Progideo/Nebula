@@ -1,14 +1,10 @@
-"""Premier lot du Robotron : profil `robotron-destructions/1`.
+"""Le Robotron marque deux points par vaisseau détruit (NBL-D67).
 
-R02 § VI.5 p. 31 (points du Robotron : « 2 points par vaisseau détruit »),
-§ IV.3.2–3 pp. 16–17 (ATT et DEF au plus 10 pour « les autres personnages »),
-§ VIII.1 p. 47 (combats au poids 14, points à la mise au point) ; NBL-D67.
-Base `trajet-ordinaire/1`.
+R02 § VI.5 p. 31 (points du Robotron : « 2 points par vaisseau détruit »), § IV.3.2–3 pp. 16–17 (ATT et DEF au plus
+10 pour « les autres personnages »), § VIII.1 p. 47 (combats au poids 14, points à la mise au point) ; NBL-D67.
 """
 
-from collections import Counter
 from dataclasses import asdict, replace
-import random
 import unittest
 
 from nebula.ecrans.report_html import _MOTIVES, _report
@@ -20,9 +16,8 @@ from nebula.partie.projection import project_report
 from nebula.partie.publication import PublishedReport
 from nebula.partie.turn_records import Mode
 from nebula.partie.turns import GameTurns
-from nebula.regles.errors import InvalidTurn, UnsupportedScenario
+from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from nebula.regles.result import following_snapshot
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import avec, etat, rapport, resoudre
 from tests.partie.test_turns import H, TICK
@@ -63,14 +58,6 @@ def finish(*orders, state=STATE, draw=fixed_draw):
 
 def motives(result, player):
     return dict(result.score(player).motives)
-
-
-def lost(result, fleet):
-    return {e.kind: e.amount for e in result.events if e.subject == fleet and e.kind.startswith("perte_")}
-
-
-def following(state, result, revision):
-    return following_snapshot(state, result, revision)
 
 
 def as_emperors(state):
@@ -182,117 +169,6 @@ def dossier():
 
 
 # --- Fuzz multi-tours -------------------------------------------------------------------------------
-
-def fuzz_state(rng, seed):
-    """Petite galaxie : deux Robotrons, un Empereur et un Antiquaire, flottes souvent en orbite commune."""
-    count = rng.randint(4, 7)
-    ids = [f"W{i}" for i in range(count)]
-    links = {w: set() for w in ids}
-    for i, w in enumerate(ids):
-        other = ids[(i + 1) % count]
-        links[w].add(other)
-        links[other].add(w)
-    for _ in range(rng.randint(0, count)):
-        a, b = rng.sample(ids, 2)
-        links[a].add(b)
-        links[b].add(a)
-    owners = ["R", "S", "E", "A"]
-    rng.shuffle(owners)
-    worlds = []
-    for i, w in enumerate(ids):
-        owner = owners[i] if i < len(owners) and rng.random() < 0.9 else None
-        population = rng.randint(2, 25) if owner else rng.choice((0, 0, rng.randint(1, 10)))
-        worlds.append(World(w, tuple(sorted(links[w])), (i, 2 * i), owner, population, 30,
-                            rng.randint(0, 6) if owner else 0, rng.randint(0, 12), 0, 0))
-    players = tuple(ObservationResearchPlayer(ident, role, 0, 1, 3, 1, rng.randint(0, 50), rng.randint(1, 10), rng.randint(1, 10))
-                    for ident, role in (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire")))
-    arenas = rng.sample(ids, min(len(ids), rng.randint(1, 3)))
-    fleet_list = []
-    for ident in ("R", "S", "E", "A"):
-        for n in range(rng.randint(1, 3)):
-            vc, vt = rng.randint(1, 30), rng.choice((0, 0, rng.randint(1, 3)))
-            fleet_list.append(Fleet(f"F{ident}{n}", ident, rng.choice(arenas) if rng.random() < 0.8
-                                    else rng.choice(ids), vc, vt, rng.randint(0, vc)))
-    return etat(f"robotrons-{seed}", 3, "v3", PROFILE, 30, players, tuple(worlds), tuple(fleet_list))
-
-
-def fuzz_orders(rng, state):
-    """Ordres de tous les joueurs, tirés ensemble pour rester le plus souvent dans la base.
-
-    La base `trajet-ordinaire/1` n'admet par orbite qu'un tir ou un échange entre deux flottes,
-    sans fuite de la cible ni flotte vidée (limites communes à toutes les classes). Une fois sur
-    dix, un monde reçoit des tirs sans ces précautions, pour recetter la parité de ces refus.
-
-    Biais assumé : le filtre `b.vc + b.vt > 3 * (a.vc + a.vt) + 2` ne garde, neuf fois sur dix,
-    que des cibles plus de trois fois plus grosses que le tireur, qui survivent au tir. Ce
-    générateur recette la parité avec la base, pas la fréquence des refus : sans ce filtre,
-    58 % à 72 % des lots contenant un tir accepté d'un Robotron lèvent à la résolution
-    (surtout `combat_flotte_detruite_hors_tranche`), à l'identique dans la base
-    (docs/archives/robotron.md, recette de R1).
-    """
-    worlds = {w.id: w for w in state.worlds}
-    orders, engaged = {p.id: [] for p in state.players}, set()
-    count = Counter()
-
-    def new(ident, action, subject, target=None, amount=None):
-        count[ident] += 1
-        orders[ident].append(Order(f"{ident.lower()}-{count[ident]}", ident, action, subject, target, amount))
-
-    live = [f for f in state.fleets if f.vc + f.vt]
-    for w in sorted({f.world for f in live}):
-        here = [f for f in live if f.world == w]
-        pairs = [(a, b) for a in here for b in here if a.owner != b.owner]
-        if not pairs or rng.random() < 0.3:
-            continue
-        careless = rng.random() < 0.1
-        if not careless:
-            pairs = [(a, b) for a, b in pairs if b.vc + b.vt > 3 * (a.vc + a.vt) + 2]
-            if not pairs:
-                continue
-        for shooter, target in rng.sample(pairs, 3 if careless and len(pairs) >= 3 else 1):
-            new(shooter.owner, rng.choice((FIRE, FIRE, CFIRE)), shooter.id, target.id)
-            engaged |= {shooter.id, target.id}
-            if rng.random() < 0.4 and (careless or shooter.vc + shooter.vt > 3 * (target.vc + target.vt) + 2):
-                new(target.owner, rng.choice((FIRE, CFIRE)), target.id, shooter.id)
-    for f in live:
-        if f.id in engaged:
-            continue
-        mates = [g for g in live if g.world == f.world and g.owner == f.owner and g.id != f.id
-                 and g.id not in engaged]
-        roll = rng.random()
-        if roll < 0.3:
-            new(f.owner, Action.MOVE, f.id, rng.choice(worlds[f.world].links))
-        elif mates and roll < 0.45 and f.vc:
-            new(f.owner, Action.TRANSFER_VC, f.id, rng.choice(mates).id, rng.randint(1, f.vc))
-    for w in state.worlds:
-        if w.owner is None:
-            continue
-        if w.population > 1 and rng.random() < 0.3:
-            new(w.owner, Action.EMIGRATE, w.id, rng.choice(w.links), rng.randint(1, w.population - 1))
-        docked = [f for f in state.fleets if f.owner == w.owner and f.world == w.id]
-        if docked and w.industries and rng.random() < 0.3:
-            new(w.owner, Action.BUILD_VC, w.id, rng.choice(docked).id, rng.randint(1, 3))
-    return {ident: tuple(items) for ident, items in orders.items()}
-
-
-def submit_with_retry(app, ident, orders, turn):
-    account = "compte-" + ident.lower()
-    first = app.submit(account, turn, orders)
-    if first.receipt is not None:
-        return orders
-    flagged = {i for d in first.review.diagnostics if d.severity == "erreur" for i in d.orders}
-    kept = tuple(o for o in orders if o.id not in flagged)
-    return kept if kept and app.submit(account, turn, kept).receipt is not None else ()
-
-
-def outcome(state, orders, seed):
-    def draw(key, bound):
-        return random.Random(repr((seed, key))).randrange(bound)
-    try:
-        return finish(*orders, state=state, draw=draw), None
-    except (UnsupportedScenario, InvalidTurn) as error:
-        return None, f"{type(error).__name__}:{error}"
-
 
 if __name__ == "__main__":
     unittest.main()

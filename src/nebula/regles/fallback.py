@@ -1,4 +1,4 @@
-"""Tour de `complet/1` qui se termine même sur un cas non prévu (NBL-D339).
+"""Tour qui se termine même sur un cas non prévu (NBL-D339).
 
 Le moteur (`resolution.resolve_turn`) lève encore sur une combinaison qu'aucune règle codée ne traite, sans résultat
 partiel. Ici, l'ordre qui bloque est retiré, publié « sans effet » avec le motif `cas_non_prevu:<code>`, et le tour est
@@ -38,7 +38,7 @@ def _attempt(state, batch, source, orders):
 
 
 def _smallest_blocking(orders, blocks):
-    """Sous-lot de `orders` qui bloque encore et dont aucun ordre ne peut être retiré (`ddmin`)."""
+    """Sous-lot de `orders` qui bloque encore et dont aucun ordre ne peut être retiré (méthode « delta debugging »)."""
     parts = 2
     while len(orders) > 1:
         size = max(1, len(orders) // parts)
@@ -55,7 +55,7 @@ def _smallest_blocking(orders, blocks):
 
 
 def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Resolution:
-    """`resolution.resolve_turn`, sauf dans `complet/1` où un ordre non prévu est sans effet au lieu de bloquer le tour.
+    """`resolution.resolve_turn`, mais un ordre non prévu est sans effet au lieu de bloquer le tour.
 
     Lève encore si le tour ne se résout pas même sans aucun ordre, ou si un tirage manque.
     """

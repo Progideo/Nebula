@@ -1,8 +1,7 @@
-"""Premier lot du Missionnaire : profil `missionnaire-possession/1`.
+"""Le Missionnaire marque des points pour chaque monde possédé (NBL-D45).
 
-R02 § VI.4 p. 29 (5 points par tour par monde possédé), § VIII.1
-pp. 46–47 (capture avant la mise au point), § IV.3.2–3 pp. 16–17
-(ATT et DEF au plus 10) ; NBL-D45.
+R02 § VI.4 p. 29 (5 points par tour par monde possédé), § VIII.1 pp. 46–47 (capture avant la mise au point), §
+IV.3.2–3 pp. 16–17 (ATT et DEF au plus 10) ; NBL-D45.
 """
 
 from dataclasses import replace

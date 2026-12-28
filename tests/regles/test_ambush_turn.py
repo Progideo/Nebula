@@ -1,4 +1,4 @@
-"""R02 VII.1.5 : une flotte en guerre et immobile au monde traversé."""
+"""Une flotte en guerre et immobile prend en embuscade celle qui traverse son monde (R02 § VII.1.5)."""
 
 from dataclasses import replace
 import unittest

@@ -18,7 +18,7 @@ def _trimmed(cargo, room):
 
 
 def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
-    """NBL-D376 : sondages (poids 2), cessions (11) et MEVA (12) d'une flotte dont la cargaison ne tiendrait plus.
+    """Sondages (poids 2), cessions (11) et MEVA (12) d'une flotte dont la cargaison ne tiendrait plus (NBL-D376).
 
     La résolution perd l'excédent ; le dépôt accepte et prévient le joueur par une condition sur ces ordres.
     Suit les poids : déchargements (5 à 9), puis place après les sondages et les transferts simultanés avec les apports du
@@ -40,7 +40,7 @@ def cargo_loss_diagnostics(fleets, orders, car, cargo_of):
                 found.append(("condition", CARGO_LOSS, tuple(sorted(ids))))
             return kept if ids else cargo
 
-        given = [o.id for o in mine if o.action is Action.PROBE_VC]  # NBL-D488 : perte au poids 11 seulement.
+        given = [o.id for o in mine if o.action is Action.PROBE_VC]  # Perte au poids 11 seulement (NBL-D488).
         ships["vc"] -= len(given)
         for action, kinds in UNLOADS.items():
             for o in mine:

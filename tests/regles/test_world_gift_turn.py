@@ -1,4 +1,4 @@
-"""R02 VII.3.6 / VIII.1 et A5 : cadeau d’un monde au poids 17."""
+"""Offrir un monde (R02 § VII.3.6 et VIII.1, poids 17)."""
 
 from dataclasses import replace
 from datetime import timedelta

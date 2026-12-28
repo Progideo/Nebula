@@ -1,4 +1,5 @@
-"""NBL-D370 à NBL-D375 : écran de jeu unique, carnet privé, trajets, suggestions, fichiers importés et messages anonymes."""
+"""Écran de jeu unique, carnet privé, trajets, suggestions, fichiers importés et messages anonymes (NBL-D370 à
+NBL-D375)."""
 
 from contextlib import closing
 from dataclasses import replace
@@ -362,7 +363,7 @@ class AnnexTests(unittest.TestCase):
 
 
 class OddsTests(unittest.TestCase):
-    """NBL-D475 : le calcul affiché suit la résolution."""
+    """Le calcul affiché suit la résolution (NBL-D475)."""
 
     def test_un_quart_par_unite(self):
         self.assertEqual(outcomes(20, ((10, 11), (0, 0))), {(0, 15): Fraction(3, 4), (0, 16): Fraction(1, 4)})
@@ -533,12 +534,12 @@ class BoardTests(unittest.TestCase):
 
     def test_une_flotte_en_paix_est_signalee_avant_de_partir(self):
         fleet, notice = self.home().knowledge.own_fleets[0], "En paix, cette flotte ne prendra aucun monde"
-        self.assertIs(fleet.peaceful, False)  # NBL-D429 : au départ, les flottes sont en guerre.
+        self.assertIs(fleet.peaceful, False)  # Au départ, les flottes sont en guerre (NBL-D429).
         self.assertNotIn(notice, self.call(f"/carte?trajet={fleet.id}")["body"])
         self.assertIn(notice, fleet_notice(replace(fleet, peaceful=True)))
 
     def test_une_page_relit_la_partie_seulement_apres_une_ecriture(self):
-        """NBL-D431 : l'empreinte n'est redemandée que si une autre connexion a écrit."""
+        """L'empreinte n'est redemandée que si une autre connexion a écrit (NBL-D431)."""
         from nebula.partie.durable import DurableGame
         source = GameSource(self.folder / "partie.sqlite3", self.clock)
         account = next(iter(self.accounts()))
@@ -916,7 +917,7 @@ class BoardTests(unittest.TestCase):
         self.assertNotIn('value="ajouter"', old)
 
     def test_un_tour_passe_garde_l_echeance_et_l_envoi_du_tour_en_cours(self):
-        """NBL-D491 : l'en-tête d'un ancien rapport parle du tour en cours, jamais du tour lu."""
+        """L'en-tête d'un ancien rapport parle du tour en cours, jamais du tour lu (NBL-D491)."""
         self.now = FIRST
         advance(self.folder, clock=self.clock)
         def header(path):

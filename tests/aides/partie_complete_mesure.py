@@ -1,88 +1,45 @@
-"""Générateur de partie 7 classes pour `complet/1` (lot S1, § 5.7 de `docs/archives/partie-complete.md`, NBL-D268 à NBL-D281).
+"""Générateur de parties à sept classes, pour chercher les tours que le moteur ne sait pas résoudre ou relire.
 
-Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`) ; la suite n'en joue qu'un
-échantillon (`test_partie_complete.GeneratorSampleTests`). Usage :
+`unittest` ne le lance pas : il n'en joue qu'un échantillon (`test_sept_classes.GeneratorSampleTests`). Usage :
 
     PYTHONPATH=src python3 -m tests.aides.partie_complete_mesure <graine> <parties> [tours_amorce] [tours_fuzz]
-        [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...]
-        [--jusqu-a-la-finale] [--moyen] [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms] [--sans-tactique]
-        [--foi]
+        [--reprise] [--contrefacons] [--traces] [--classes=empereur,robotron,...] [--jusqu-a-la-finale] [--moyen]
+        [--tresors=mondes|flottes] [--amorces-seules] [--sans-pillages] [--sans-noms] [--sans-tactique] [--foi]
 
-(`tours_amorce` -1 : 5 à 10 tirés au sort ; mesure du lot S1-a : `<graine> 300 -1 5`, petit format).
+`tours_amorce` à -1 : 5 à 10 tours, tirés au sort.
 
-Structure, sur le modèle de `tests/aides/robotron_mi_partie.py` :
+Déroulement :
 
-- départ réel : galaxie générée (`generate_galaxy`, trous noirs possibles), dossier de départ gelé (`freeze_start`),
-  instantané et rapports du tour zéro de `first_turn.pilot_snapshot` et `pilot_reports` (tous les registres amorcés),
-  de 7 à 10 joueurs, chaque classe présente au moins une fois, classes répétées tirées au sort ; mondes non possédés
-  retouchés (population, plafond, MP, mines neutres, parfois industries) ; le monde de départ d'un Robotron robotisé
-  une fois sur deux (instantané d'arbitre, NBL-D75) ; une flotte sur deux reçoit 25 à 35 VC (bombes possibles).
-  Petit format : 40 à 70 mondes (MIN_HOME_JUMPS = 6 sépare les départs : 20 à 40 mondes ne suffisent pas à
-  7 joueurs, voir `docs/archives/partie-complete.md` § 5.7) ;
-- tours d'amorce joués par des joueurs scriptés (ordres de `robotron_mi_partie.gen_orders` en mode « bot », avec
-  toutes les familles d'ordres, plus les ordres propres à chaque classe), chaque lot passant par le dépôt réel
-  (`GameTurns.submit`, aperçu et garde compris) ;
-- puis tours de fuzz tirés du seul rapport publié (mode « fuzz ») ;
-- mesures : chaque lot accepté est résolu seul, puis suivi de trois tours sans ordre (invariant NBL-D70) ; une levée
-  est classée « monde_non_observe » (ordres vers un monde non observé, ou lot réduit qui ne tient qu'à eux),
-  « sortie_de_trou_noir » (saut vers un trou noir connu : sortie tirée au sort, D14 ; jamais pour une levée de
-  cargaison vivante, que le dépôt refuse, NBL-D306), « information_cachee » (cargaison d'autrui non publiée,
-  déchargement chez autrui) ou « SEUL » ; avec `--amorces-seules` (revue de S1, NBL-D308), les lots des tours
-  d'amorce sont mesurés de même (`AMORCES_SEULES`, `bot|levee_reelle|…` pour une levée réelle) ; puis le tour
-  combiné (tous les lots) est résolu, et des lots sont retirés tant qu'il lève (information cachée entre joueurs) ;
-  rejeu (`resolve_turn` sur le lot gelé : même résultat) ; reprise (`--reprise` : capture et restauration de toute
-  la partie après chaque tour publié) ; fuites (motifs internes dans un rapport publié) ; oracle de points (lot S1-b,
-  NBL-D285 : `oracle_points` recalcule les motifs du barème des destructions de chaque joueur depuis les seuls
-  évènements publiés, sans le module `destruction_scores` ni ses traces, et compte `ok:<classe>`, `ECART:<classe>` et
-  `non_nul:<classe>` dans `ORACLE_POINTS`).
+- vrai départ de 7 à 10 joueurs, chaque classe au moins une fois, sur 40 à 70 mondes (moins ne suffit pas à séparer les
+  départs) ; mondes libres retouchés, départ d'un Robotron robotisé une fois sur deux, une flotte sur deux à 25 à 35 VC ;
+- tours d'amorce joués par des joueurs programmés, chaque envoi passant par le vrai dépôt ;
+- puis tours tirés au sort, à partir du seul rapport publié.
 
-Chaque levée est comptée par code et rangée dans l'une des catégories du classement de S1-a (`CATEGORIES`,
-`docs/archives/partie-complete.md` § 5.8) : « structurel », « interaction_S2 », « interaction_S3 », « information_cachee »
-ou « non_classe ». La sortie donne `STATS`, `SEULS` (levées des lots seuls), `COMBINES` (levées des tours
-combinés), `ARRETS` (tour sans lot qui lève), `PAR_CATEGORIE`, `REPRISES` et quelques échantillons.
+Mesures de chaque tour :
 
-Lot S1-d (NBL-D305) : `--jusqu-a-la-finale` fixe le dernier tour de la partie au dernier tour joué (amorce plus
-fuzz), pose des trésors sur des mondes, puis vérifie la finale (`FINALE`) : rien de lisible avant la publication du
-dernier tour, classement de l'archive de chaque joueur contre le cumul des scores publiés (place, total, ex æquo),
-reprise de la partie finie, tour suivant refusé, oracle des trésors et des bonus finaux (`oracle_treasures`) ;
-`--moyen` joue le format moyen (12 à 16 joueurs, 150 à 300 mondes) ; `--tresors=mondes` ou `--tresors=flottes` pose
-des trésors sans finale (les porteurs relèvent du lot S3, PC31) ; avec `--contrefacons`, les deux derniers tours
-d'une partie jouée jusqu'à la finale reçoivent aussi les contrefaçons de `final_forgeries` (classement, bonus,
-motifs, registres du Jihad et de l'Explorateur).
+- chaque envoi accepté est résolu seul, puis suivi de trois tours sans ordre (NBL-D70). Une erreur est classée
+  « monde_non_observe », « sortie_de_trou_noir » (NBL-D14, NBL-D306), « information_cachee » ou « SEUL » ;
+- le tour entier est résolu, et des envois sont retirés tant qu'il lève une erreur ; puis il est rejoué ;
+- des oracles recalculent, depuis les seuls évènements publiés et sans le moteur, les points des destructions
+  (`oracle_points`, NBL-D285), les pillages (`oracle_pillages`), les noms (`oracle_noms`), les morts et martyrs
+  (`oracle_foi`) et, à la finale, les trésors et les bonus (`oracle_treasures`, NBL-D305). Ils comptent `ok` ou `ECART`.
 
-Seconde revue de S1 (NBL-D317) : tant qu'une avance minière attend (`pending_mines`), l'horizon sans ordre de `chain` va jusqu'au tour qui suit l'ouverture
-de la mine ; une ouverture de mine qui lève est classée `avance_miniere_en_cours` (tour combiné, arrêt) et jamais
-`base_sans_ordre` ; excuse `avance_miniere_d_autrui` (information cachée) quand la levée d'un lot seul disparaît sans
-les avances des mondes d'autres propriétaires. Les pillages de mondes possédés (« M_m P ») manquaient aux ordres
-tirés (le Pirate n'y nommait qu'une flotte : refus du dépôt) ; ils mesurent aussi le rejeu des pillages à la reprise
-(NBL-D315).
+Options :
 
-Pillages (NBL-D319 à NBL-D322) : le pillage d'un monde possédé est tiré par défaut, pour toutes les classes ;
-`--sans-pillages` rend les tirages antérieurs (mesures des § 5.8.1 à 5.8.9 et des graines 501 à 603 du § 5.8.10) ;
-`--pillages`, devenu sans effet, reste accepté. `oracle_pillages` recalcule, depuis les seuls évènements publiés et
-les cadres du résultat, les points de chaque pillage (R02 § VI.2 p. 27 : 80, 50, 40, 30, puis 20 au Pirate selon le
-rang du pillage du monde ; § V.2 p. 23 : −40 aux autres classes), la perte (un tiers, D16 ; aucune sur un monde
-robotisé) et, quand seule la conversion touche les convertis du monde au tour, leur part au prorata N / C ; il compte
-`pillages_ok:<classe>`, `PILLAGES_ECART:<classe>` et les pillages par famille (`pillage:robotise`, `:convertis`,
-`:mine`, `:avance_miniere`, `:bombe`, `:tresor`, `:ordinaire`) dans `ORACLE_POINTS`.
+- `--reprise` : enregistre et relit la partie après chaque tour, puis la vérifie par rejeu (NBL-D329 à NBL-D331) ;
+- `--contrefacons` : fausse le résultat de chaque tour, un registre à la fois. Verdicts : `:refusee` à la reprise,
+  `:verification_seule` si seul le rejeu la voit, `:ACCEPTEE` si personne ne la voit ;
+- `--jusqu-a-la-finale` : le dernier tour joué est le dernier de la partie, avec des trésors posés ; contrôle le
+  classement et qu'il ne se lit pas avant la publication ;
+- `--moyen` : 12 à 16 joueurs, 150 à 300 mondes ; `--tresors` : pose des trésors sans finale ;
+- `--amorces-seules` : mesure aussi les envois des tours d'amorce (NBL-D308) ;
+- `--foi` : sème des convertis et dirige des ordres vers eux, car ces rencontres sont rares ;
+- `--sans-pillages`, `--sans-noms`, `--sans-tactique` : retirent ces ordres des tirages ;
+- `--classes=...` : restreint les classes tirées ;
+- `--traces` : écrit l'empreinte de chaque tour, pour comparer deux versions du moteur ; `--comparer a.json b.json`.
 
-Lot S2, bloc 0 (NBL-D329 à NBL-D331) : avec `--reprise`, chaque tour repris est vérifié par rejeu, puis chaque partie
-complète est installée dans un fichier SQLite, rouverte et vérifiée en entier par `verify_game` (`VERIFICATION`) ;
-avec `--contrefacons`, une contrefaçon que la reprise accepte passe par la même vérification : `:refusee` (reprise),
-`:verification_seule` (rejeu divergent) ou `:ACCEPTEE` (ni l'une ni l'autre) ; familles ajoutées : `limit_forgeries`
-(limites de NBL-D328) et `snapshot_forgeries` (instantané ouvert qui s'écarte du résultat précédent).
-
-Lot S2, bloc 1 (NBL-D333) : chaque joueur nomme parfois un de ses mondes, mines d'abord ; `--sans-noms` rend les tirages
-antérieurs. `oracle_noms` suit le nom de chaque monde (`nom:<famille>`, `nom_garde:<changement>`, `nom_publie:mine`,
-`noms_ok`, `NOMS_ECART`) ; `name_forgeries` ajoute les contrefaçons `nom:*`.
-Robots et Foi (NBL-D334, NBL-D335) : l'excuse `hidden_mission` est retirée, sa levée n'existe plus ; `oracle_foi`
-recalcule les convertis tués par des robots ou des bombes et les martyrs (`foi_ok`, `FOI_ECART`). Ces rencontres sont
-rares dans une partie tirée au sort : `--foi` sème des convertis au départ (`seed_faiths`) et dirige une partie des
-ordres vers elles (`faith_orders`), bombes comprises.
-
-`--traces` écrit, au lieu des compteurs, l'empreinte JSON de chaque tour résolu (différentiels entre deux moteurs
-lancés dans des processus séparés, `PYTHONPATH=<src d'une autre version>:.`) ; `--comparer a.json b.json`
-compare deux traces. `--classes=...` restreint les classes tirées (chaque classe nommée au moins une fois).
+La sortie donne `STATS`, `SEULS` (erreurs des envois seuls), `COMBINES` (erreurs du tour entier), `ARRETS` (tour qui
+lève sans aucun ordre), `PAR_CATEGORIE` (`CATEGORIES`), `REPRISES` et quelques échantillons.
 """
 from collections import Counter, defaultdict
 from dataclasses import asdict, fields, replace
@@ -114,19 +71,19 @@ from nebula.regles.published_names import NamesFreeze, PublishedNames
 from nebula.regles.resolution import resolve_turn
 from nebula.regles.state import Fleet, FrozenOrdersWithNames, MiningWorld, PlunderedWorld, World
 from nebula.regles.state_checks import _check_snapshot
-from tests.aides import robotron_mi_partie as rm
+from tests.aides import robotron_mi_partie as robots_mi_partie
 from tests.aides.galaxie_simple import generate_galaxy
 from tests.partie.test_turns import H, TICK
 
 
 CLASSES = ("empereur", "pirate", "antiquaire", "missionnaire", "robotron", "explorateur", "marchand")
-SAMPLES_PER_CODE = 3  # Lot S1-c : réductions (`ddmin`) imprimées par code levé SEUL.
+SAMPLES_PER_CODE = 3  # Réductions (`ddmin`) imprimées par code levé SEUL.
 INTERNAL = ("destruction_du_robotron", "destruction_du_missionnaire", "destruction_en_jihad", "bareme:")
 
-# Classement des codes `UnsupportedScenario` dans `complet/1` (lot S1-a, bloc 4 ; `docs/archives/partie-complete.md` § 5.8).
-# « structurel » : disparaît dans `complet/1` dès S1 (prédicat de tête, admission, règle native) ; « interaction_S2 »
-# et « interaction_S3 » : règle croisée à écrire (§ 2) ; « information_cachee » : levée que la garde du dépôt doit
-# refuser quand le joueur peut la prévoir (S1-c), le reste relevant de l'information cachée entre joueurs.
+# Classement des codes `UnsupportedScenario` (`docs/archives/partie-complete.md` § 5.8). « structurel » :
+# disparaît avec les sept classes réunies ; « interaction_S2 » et « interaction_S3 » : règle
+# croisée à écrire (§ 2) ; « information_cachee » : levée que la garde du dépôt doit refuser quand le joueur peut la
+# prévoir, le reste relevant de l'information cachée entre joueurs.
 CATEGORIES = {}
 
 
@@ -167,8 +124,8 @@ def code_of(err):
 
 FORMATS = {
     # nom : (joueurs min, max, largeur, hauteur, mondes de base, mondes par joueur au-delà du minimum, marge tirée)
-    "petit": (7, 10, 10, 9, 40, 7, 8),      # 40 à 70 mondes (lots S1-a à S1-c).
-    "moyen": (12, 16, 20, 18, 150, 30, 30),  # Lot S1-d : 12 à 16 joueurs, 150 à 300 mondes.
+    "petit": (7, 10, 10, 9, 40, 7, 8),      # 40 à 70 mondes.
+    "moyen": (12, 16, 20, 18, 150, 30, 30),  # 12 à 16 joueurs, 150 à 300 mondes.
 }
 
 
@@ -191,7 +148,7 @@ def make_cruel_start(seed):
 
 
 def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasures=False):
-    """Départ réel. Lot S1-d : `fmt` (FORMATS), `final_turn` (dernier tour de la partie, sinon 40) et `treasures`
+    """Départ réel. `fmt` (FORMATS), `final_turn` (dernier tour de la partie, sinon 40) et `treasures`
     (« mondes » ou « flottes » : inventaire tiré d'un aléa séparé, le tirage principal ne change pas)."""
     roles = draw_roles(rng, classes, fmt)
     n = len(roles)
@@ -258,7 +215,7 @@ def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasur
         state = replace(state, treasures=draw_treasures(random.Random(seed * 7919 + 17), state, home_of,
                                                           treasures == "flottes"))
     _check_snapshot(state)
-    # Comme `DurableGame.create` : rapports privés des trésors du tour zéro (inventaire vide en S1-a).
+    # Comme `DurableGame.create` : rapports privés des trésors du tour zéro (inventaire vide).
     reports = seed_treasure_reports(state, reports)
     return state, reports, dict(start.bindings)
 
@@ -270,7 +227,7 @@ ADJECTIVES = ("royal", "brillant", "sacré", "ancien", "noir", "perdu", "doré",
 
 
 def draw_treasures(rng, state, homes, carriers=False):
-    """Lot S1-d : inventaire privé tiré (R02 § III.6 pp. 11–13) : 20 à 60 trésors ordinaires de paires distinctes
+    """Inventaire privé tiré (R02 § III.6 pp. 11–13) : 20 à 60 trésors ordinaires de paires distinctes
     (14 noms, 13 adjectifs), 0 à 9 tomes, diamants et mangeurs ; support tiré, monde ordinaire ou flotte. Une fois
     sur deux, un Antiquaire réunit sur son monde de départ de quoi fonder un musée (12 trésors ou plus) et une
     famille ; une fois sur trois, un joueur tiré détient 3 tomes ou plus sur son monde de départ ; une fois sur trois,
@@ -384,14 +341,14 @@ def frozen(state, orders, binding=None):
 
 def run(state, orders, seed, binding=None):
     try:
-        return resolve_turn(state, frozen(state, orders, binding), rm.seeded_draws(seed)), None
+        return resolve_turn(state, frozen(state, orders, binding), robots_mi_partie.seeded_draws(seed)), None
     except (InvalidTurn, UnsupportedScenario) as e:
         return None, f"{type(e).__name__}:{e}"
 
 
 def pending_mines(state, owner=None):
-    """Seconde revue de S1 (M-1, NBL-D317) : mondes sans capacité minière dont une avance de MEVA CM attend au
-    registre (monde : avance), ceux de `owner` seulement s'il est donné."""
+    """Mondes sans capacité minière dont une avance de MEVA CM attend au registre (monde : avance), ceux de `owner`
+    seulement s'il est donné (NBL-D317)."""
     entries = getattr(getattr(state, "exploration", None), "mining", ()) or ()
     if not entries:
         return {}
@@ -403,17 +360,18 @@ def pending_mines(state, owner=None):
 def chain(state, orders, seed, binding=None, idle=3):
     """Lot seul puis `idle` tours sans ordre : None, ou (rang du tour, levée).
 
-    Seconde revue de S1 (M-1, NBL-D317) : une avance minière en cours ouvre sa mine quand son compteur atteint 7
-    (R02 § VI.6.2, exemple M_55 : un tour par mise au point), jusqu'à six tours après la MEVA ; l'horizon sans ordre
-    est étendu jusqu'au tour qui suit cette ouverture (invariants de la mine robotisée à la mise au point, de la mine
-    surpeuplée à l'ouverture suivante)."""
+    Une avance minière en cours ouvre sa mine quand son compteur atteint 7 (R02 § VI.6.2, exemple M_55 : un
+    tour par mise au point), jusqu'à six tours après la MEVA ; l'horizon sans ordre est étendu jusqu'au tour qui suit
+    cette ouverture (invariants de la mine robotisée à la mise au point, de la mine surpeuplée à l'ouverture
+    suivante) (NBL-D317).
+    """
     k = 0
     while k <= idle:
         res, err = run(state, orders if k == 0 else (), seed + k, binding if k == 0 else None)
         if err:
             return k, err
         if state.turn == state.final_turn:
-            return None  # Lot S1-d : la partie finit au dernier tour ; aucun tour sans ordre ne le suit.
+            return None  # La partie finit au dernier tour ; aucun tour sans ordre ne le suit.
         state = nxt(state, res)
         waiting = pending_mines(state)
         if waiting:
@@ -422,7 +380,7 @@ def chain(state, orders, seed, binding=None, idle=3):
     return None
 
 
-FORGE = None  # `--contrefacons` (lot S1-c, bloc 8) : compteurs des contrefaçons croisées, sinon aucune.
+FORGE = None  # `--contrefacons` : compteurs des contrefaçons croisées, sinon aucune.
 FORGE_SAMPLES = []
 
 
@@ -435,9 +393,9 @@ def _bump(entries, field="count", delta=1):
 
 
 def forgeries(result, extended=False):
-    """Lot S1-c (bloc 8, NBL-D297) : contrefaçons des registres de chaque chaîne, appliquées une à une à un résultat
-    réel. Rend {nom : résultat contrefait} pour celles qui s'appliquent au tour (registre non vide). Lot S1-d :
-    `extended` ajoute celles de `final_forgeries` (classement, bonus finaux, motifs, Jihad, Explorateur)."""
+    """Contrefaçons des registres de chaque chaîne, appliquées une à une à un résultat réel (NBL-D297). Rend {nom :
+    résultat contrefait} pour celles qui s'appliquent au tour (registre non vide). `extended` ajoute celles
+    de `final_forgeries` (classement, bonus finaux, motifs, Jihad, Explorateur)."""
     out = {}
     worlds = {w.id: w for w in result.final.worlds}
     if result.converts:
@@ -497,8 +455,8 @@ def forgeries(result, extended=False):
 
 
 def anchor_forgeries(result):
-    """Troisième revue de S1 (NBL-D324 à NBL-D326) : contrefaçons de l'historique de pillage, du stock de MP d'un
-    monde et de la cargaison de MP d'une flotte, sur les cadres seuls (ni évènement, ni motif)."""
+    """Contrefaçons de l'historique de pillage, du stock de MP d'un monde et de la cargaison de MP d'une flotte, sur
+    les cadres seuls (ni évènement, ni motif) (NBL-D324 à NBL-D326)."""
     out = {}
     labels = [p.phase for p in result.phases]
     last = len(labels) - 1
@@ -553,7 +511,7 @@ def anchor_forgeries(result):
 
 
 def name_forgeries(result):
-    """NBL-D333 : nom d'un monde changé, perdu ou inventé au cadre final ; évènement de nommage effacé."""
+    """Nom d'un monde changé, perdu ou inventé au cadre final ; évènement de nommage effacé (NBL-D333)."""
     from nebula.regles.state import retyped_world
     out = {}
     last = len(result.phases) - 1
@@ -576,8 +534,8 @@ def name_forgeries(result):
 
 
 def faith_forgeries(result):
-    """NBL-D334, NBL-D336 : convertis tués par des robots ou des bombes, martyrs et registre, une contrefaçon à la fois ;
-    les points des martyrs suivent les évènements contrefaits (contrefaçon cohérente avec le total)."""
+    """Convertis tués par des robots ou des bombes, martyrs et registre, une contrefaçon à la fois ; les points des
+    martyrs suivent les évènements contrefaits (contrefaçon cohérente avec le total) (NBL-D334, NBL-D336)."""
     deaths = [e for e in result.events if e.kind.startswith("convertis_tues_par_") and e.kind != "convertis_tues_par_tir"]
     if not deaths:
         return {}
@@ -614,7 +572,8 @@ def faith_forgeries(result):
 
 
 def bomb_forgeries(result):
-    """NBL-D274, NBL-D388 : capacité d'une mine bombée gardée ; pénalité de la bombe du Missionnaire retirée ou ajoutée."""
+    """Capacité d'une mine bombée gardée ; pénalité de la bombe du Missionnaire retirée ou ajoutée (NBL-D274,
+    NBL-D388)."""
     out, labels = {}, [p.phase for p in result.phases]
     hits = sorted({e.subject for e in result.events if e.kind == "monde_bombe"})
     mine, capacity = next(((w.id, w.mining_capacity) for w in result.phases[0].worlds
@@ -635,9 +594,9 @@ def bomb_forgeries(result):
 
 
 def limit_forgeries(result):
-    """Lot S2, bloc 0 (NBL-D328, NBL-D331) : deux familles que la reprise peut accepter, limite gardée que seule la
-    vérification par rejeu ferme. Population d'un monde d'arrivée d'une émigration augmentée depuis le cadre « 14 » ;
-    industrie construite retirée depuis le cadre « 6 », avec son motif."""
+    """Deux familles que la reprise peut accepter, limite gardée que seule la vérification par rejeu ferme (NBL-D328,
+    NBL-D331). Population d'un monde d'arrivée d'une émigration augmentée depuis le cadre « 14 » ; industrie
+    construite retirée depuis le cadre « 6 », avec son motif."""
     out = {}
     labels = [p.phase for p in result.phases]
 
@@ -668,7 +627,7 @@ def limit_forgeries(result):
 
 
 def snapshot_forgeries(state):
-    """Lot S2, bloc 0 (NBL-D330) : instantané ouvert qui s'écarte du résultat du tour précédent. Rend {nom : instantané}."""
+    """Instantané ouvert qui s'écarte du résultat du tour précédent (NBL-D330). Rend {nom : instantané}."""
     world = next(w for w in state.worlds if w.kind == "ordinaire" and w.owner)
     fleet, player = state.fleets[0], state.players[0]
 
@@ -692,8 +651,8 @@ def _rescored(result, score, motives):
 
 
 def final_forgeries(result):
-    """Lot S1-d (PC9, NBL-D304) : contrefaçons du classement, des bonus finaux et des registres des nouvelles classes,
-    le total de chaque score restant cohérent avec ses motifs (une contrefaçon du seul total est déjà refusée).
+    """Contrefaçons du classement, des bonus finaux et des registres des nouvelles classes, le total de chaque score
+    restant cohérent avec ses motifs (une contrefaçon du seul total est déjà refusée) (NBL-D304).
 
     - `motif+:<nom>` et `motif-:<nom>` : chaque motif publié du tour, augmenté d'un point ou retiré, une fois par nom ;
     - `bonus_invente:<nom>` : un bonus final absent, ajouté (au dernier tour comme avant) ; `motif_inconnu` et
@@ -701,7 +660,8 @@ def final_forgeries(result):
     - `classement` : totaux de deux joueurs échangés, motifs gardés ; `classement_decale` : tous les totaux
       augmentés de 1 000 (places inchangées, totaux faux) ;
     - `jihad_possession` : compteur de possession d'un monde du registre du Jihad augmenté ; `jihad_premier` :
-      premier propriétaire changé ; `explorateur_pe` : potentiel d'exploration du registre augmenté."""
+      premier propriétaire changé ; `explorateur_pe` : potentiel d'exploration du registre augmenté.
+    """
     out = {}
     seen = set()
     for score in result.scores:
@@ -754,8 +714,8 @@ def final_forgeries(result):
 
 RESTORE = None  # `--reprise` : compteurs des reprises, sinon aucune reprise.
 RESTORE_SAMPLES = []  # (partie, tour, cause) des reprises refusées.
-# Lot S2, bloc 0 (NBL-D331) : verdicts de la vérification par rejeu, avec `--reprise` : `tour:` après chaque reprise,
-# `partie:` une fois par partie complète, par `verify_game` sur une vraie partie SQLite rouverte.
+# Verdicts de la vérification par rejeu, avec `--reprise` : `tour:` après chaque reprise, `partie:` une fois par partie
+# complète, par `verify_game` sur une vraie partie SQLite rouverte (NBL-D331).
 VERIFY = Counter()
 
 
@@ -766,7 +726,7 @@ def verdict_of(turn):
     return turn.status.value
 
 
-class Game(rm.Game):
+class Game(robots_mi_partie.Game):
     """`robotron_mi_partie.Game` sur l'instantané complet ; le lot gelé porte la rubrique des noms."""
 
     def __init__(self, state, reports, bindings):
@@ -784,7 +744,7 @@ class Game(rm.Game):
         if FORGE is not None:
             closed = capture(self.app, self.__dict__.setdefault("plans", {}))
         try:
-            self.app.resolve(self.state.turn, rm.seeded_draws(seed))
+            self.app.resolve(self.state.turn, robots_mi_partie.seeded_draws(seed))
         except (InvalidTurn, UnsupportedScenario) as e:
             return f"{type(e).__name__}:{e}", None
         terminal = self.state.turn == self.state.final_turn
@@ -818,7 +778,7 @@ class Game(rm.Game):
                 RESTORE_SAMPLES.append((self.state.game, self.state.turn, f"{type(cause).__name__}:{cause}", where))
         if closed is not None:
             self.forge(closed, batch, result, seed)
-        replay = whole_turn(self.state, batch.engine_batch, rm.seeded_draws(seed))
+        replay = whole_turn(self.state, batch.engine_batch, robots_mi_partie.seeded_draws(seed))
         gaps = oracle_points(self.state, result)
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
@@ -839,7 +799,7 @@ class Game(rm.Game):
         if gaps and len(ORACLE_SAMPLES) < 20:
             ORACLE_SAMPLES.append((self.state.game, self.state.turn, gaps))
         if terminal:
-            # Lot S1-d (PC9) : la partie est finie ; aucun tour ne s'ouvre après le dernier.
+            # La partie est finie ; aucun tour ne s'ouvre après le dernier.
             beyond = nxt(self.state, result)
             try:
                 self.app.open(beyond, self.deadline + timedelta(days=7))
@@ -869,7 +829,7 @@ class Game(rm.Game):
         return None, (replay == result, result)
 
     def submit(self, pid, orders):
-        """Dépôt réel ; lot S1-c : chaque ordre refusé est compté une fois par code (`REFUS`, tours de fuzz)."""
+        """Dépôt réel ; chaque ordre refusé est compté une fois par code (`REFUS`, tours de fuzz)."""
         ok, errs = super().submit(pid, orders)
         refusals = getattr(self, "refusals", None)
         if refusals is not None:
@@ -881,11 +841,11 @@ class Game(rm.Game):
         return ok, errs
 
     def forge(self, closed, batch, result, seed):
-        """Lot S1-c (bloc 8) : chaque contrefaçon du tour, résolue sur une copie restaurée de la partie close, publiée,
-        puis reprise ; la reprise doit la refuser. Registres actifs du tour comptés (`chaines:<n>`)."""
+        """Chaque contrefaçon du tour, résolue sur une copie restaurée de la partie close, publiée, puis reprise ; la
+        reprise doit la refuser. Registres actifs du tour comptés (`chaines:<n>`)."""
         plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
             PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
-        # Lot S1-d : familles de la finale au dernier tour et à l'avant-dernier (bonus hors du dernier tour) ; chaque
+        # Familles de la finale au dernier tour et à l'avant-dernier (bonus hors du dernier tour) ; chaque
         # contrefaçon reprend toute la partie, d'où cette borne.
         forged = forgeries(result, self.state.turn >= self.state.final_turn - 1)
         chains = sum(bool(x) for x in (result.converts, result.robots, getattr(result.exploration, "counts", ()),
@@ -894,7 +854,7 @@ class Game(rm.Game):
                                         result.bombs and result.bombs.worlds))
         for name, fake in sorted(forged.items()):
             app, plans = restore(closed, lambda: self.deadline)
-            app.resolve(self.state.turn, rm.seeded_draws(seed))
+            app.resolve(self.state.turn, robots_mi_partie.seeded_draws(seed))
             stored = app._publication._resolved[self.state.turn]
             app._publication._resolved[self.state.turn] = replace(stored, result=fake)
             try:
@@ -919,7 +879,7 @@ class Game(rm.Game):
                     FORGE_SAMPLES.append((self.state.game, self.state.turn, name, chains))
 
     def forge_snapshot(self):
-        """NBL-D330 : l'instantané du tour qui vient de s'ouvrir, falsifié, doit être refusé à la reprise."""
+        """L'instantané du tour qui vient de s'ouvrir, falsifié, doit être refusé à la reprise (NBL-D330)."""
         turn = self.app._turns[self.state.turn]
         for name, fake in snapshot_forgeries(self.state).items():
             turn.initial = fake
@@ -960,7 +920,7 @@ class Game(rm.Game):
 
 # Pillage d'un monde possédé, tiré par défaut depuis NBL-D322 ; `--sans-pillages` rend les tirages antérieurs.
 PLUNDERS = True
-# NBL-D333 : noms des mondes possédés (« M_m = nom »), mines comprises ; `--sans-noms` rend les tirages antérieurs.
+# Noms des mondes possédés (« M_m = nom »), mines comprises ; `--sans-noms` rend les tirages antérieurs (NBL-D333).
 NAMES = True
 
 
@@ -1026,8 +986,8 @@ def class_orders(rng, report, me, role, orders, fuzz):
                                          name=f"Nom {rng.randint(1, 999)}"))
 
 
-# NBL-D359 à NBL-D364 : tirs des VI et des VP, tirs conditionnels sur un monde, « Z », espions ; `--sans-tactique` rend
-# les tirages antérieurs.
+# Tirs des VI et des VP, tirs conditionnels sur un monde, « Z », espions ; `--sans-tactique` rend les tirages antérieurs
+# (NBL-D359 à NBL-D364).
 TACTICS = True
 ANSWERS = {Action.FIRE_PROTECTIONS: Action.CONDITIONAL_PROTECTIONS,
            Action.FIRE_POPULATIONS: Action.CONDITIONAL_POPULATIONS,
@@ -1059,7 +1019,7 @@ def tactics_orders(rng, report, me, orders, fuzz):
 
 
 def gen_orders(rng, report, me, role, mode):
-    orders = list(rm.gen_orders(rng, report, me, mode, construction=True, attack=True, emigration=True, bomb=True,
+    orders = list(robots_mi_partie.gen_orders(rng, report, me, mode, construction=True, attack=True, emigration=True, bomb=True,
                                 cargo=True, rights=True, capture=True, robot_cargo=True, world_fire=True))
     class_orders(rng, report, me, role, orders, mode == "fuzz")
     if TACTICS:
@@ -1074,7 +1034,7 @@ FAITHS = False  # `--foi` : départs et ordres dirigés vers les rencontres de r
 def seed_faiths(rng, state, reports):
     """`--foi` : convertis semés sur des mondes peuplés et sur le départ de la moitié des joueurs, un monde robotisé par
     Missionnaire (comme pris ou reçu en cadeau). Les rapports du tour zéro des propriétaires publient leurs convertis."""
-    from tests.regles.test_partie_complete_revue import with_converts
+    from tests.regles.test_fraudes_et_cas_rares import with_converts
     roles = {p.id: p.role for p in state.players}
     preachers = sorted(p for p, r in roles.items() if r == "missionnaire")
     if not preachers:
@@ -1178,7 +1138,7 @@ def faith_orders(rng, state, me, role, orders, encounters=()):
     return tuple(out)
 
 
-# --------------------------------------------------------------------------- oracle de points (lot S1-b)
+# --------------------------------------------------------------------------- oracle de points
 
 ORACLE = Counter()  # Comptes de l'oracle de points, par classe : `ok:<classe>` ou `ECART:<classe>`.
 ORACLE_SAMPLES = []
@@ -1187,7 +1147,7 @@ ORACLE_MOTIVES = ("vaisseaux_detruits", "populations_detruites", "industries_det
 
 
 def oracle_points(state, result):
-    """Lot S1-b (NBL-D285) : points des destructions recalculés indépendamment du barème du moteur.
+    """Points des destructions recalculés indépendamment du barème du moteur (NBL-D285).
 
     Lit les seuls évènements publiés du résultat (jamais les traces `bareme:` ni le module `destruction_scores`),
     l'état qui précède le poids 14 et le registre du Jihad, et réécrit le barème de R02 (§ VI.1 à VI.7, NBL-D273,
@@ -1195,7 +1155,8 @@ def oracle_points(state, result):
     destruction (sauf à bord d'une flotte, NBL-D354), +2 contre la cible de son Jihad ou (vaisseaux et populations) sur un monde corrompu par elle, −100 par
     bombe hors d'un monde de sa cible ; autres classes −1 par population détruite et −100 par bombe. Les parts d'un
     tir concentré sont refaites au prorata de la puissance exacte des tireurs publiés. Rend
-    `{joueur: (motifs attendus, motifs publiés)}` pour chaque écart."""
+    `{joueur: (motifs attendus, motifs publiés)}` pour chaque écart.
+    """
     from nebula.regles.combat_turn import attack_power, jihad_bonus, split_grouped_loss
     from nebula.regles.jihad_turn import CORRUPTION_TURNS
     roles = {p.id: p.role for p in result.players}
@@ -1203,7 +1164,7 @@ def oracle_points(state, result):
     labels = [f.phase for f in result.phases]
     before = result.phases[labels.index("14") - 1] if "14" in labels[1:] else result.phases[0]
     fleets, worlds = {f.id: f for f in before.fleets}, {w.id: w for w in before.worlds}
-    # NBL-D359 : les VI et les VP qui tirent sur une flotte valent une flotte de VC.
+    # Les VI et les VP qui tirent sur une flotte valent une flotte de VC (NBL-D359).
     fleets |= {f"{kind.upper()} {w.id}": Fleet(f"{kind.upper()} {w.id}", w.owner, w.id, getattr(w, kind), 0, 0)
                for w in worlds.values() for kind in ("vi", "vp")}
     aims = {j.missionary: j.target for j in (result.jihad.jihads if result.jihad else ())}
@@ -1221,7 +1182,7 @@ def oracle_points(state, result):
         k = e.kind
         if k == "populations_tuees" and e.phase != "5" and e.player is not None:
             found.append((e.player, "populations", e.target, e.subject, e.amount))
-        if k == "populations_comptees":  # NBL-D465 : au poids 5, chacun ne compte que la part de ses robots.
+        if k == "populations_comptees":  # Au poids 5, chacun ne compte que la part de ses robots (NBL-D465).
             found.append((e.player, "populations", worlds[e.subject].owner, e.subject, e.amount))
         if e.phase != "14":
             continue
@@ -1246,7 +1207,7 @@ def oracle_points(state, result):
             step = e.target
         elif k in ("perte_vc_embuscade", "perte_vt_embuscade", "perte_n_embuscade", "perte_c_embuscade"):
             f = fleets.get(e.target)
-            # NBL-D436 : un monde vidé par un tir du même poids embusque encore pour son propriétaire.
+            # Un monde vidé par un tir du même poids embusque encore pour son propriétaire (NBL-D436).
             author = (f.owner if f is not None and f.world == step
                       else worlds[e.target].owner)
             found.append((author, "vaisseaux" if k[6] == "v" else "populations_a_bord", e.player, step, e.amount))
@@ -1261,12 +1222,12 @@ def oracle_points(state, result):
     expected = {p: Counter() for p in roles}
     for author, nature, victim, site, n in found:
         if author is None:
-            continue  # NBL-D347 : le neutre combat sans marquer.
+            continue  # Le neutre combat sans marquer (NBL-D347).
         role, c = roles[author], expected[author]
         if role == "missionnaire" and nature == "industries":
             continue  # NBL-D457.
         if nature == "populations_a_bord":
-            continue  # NBL-D354 et NBL-D441 : tuée à bord, elle ne coûte ni ne rapporte rien.
+            continue  # Tuée à bord, elle ne coûte ni ne rapporte rien (NBL-D354 et NBL-D441).
         if role == "robotron":
             c[{"vaisseaux": "vaisseaux_detruits", "populations": "populations_detruites",
                "industries": "industries_detruites"}[nature]] += 2 * n
@@ -1305,17 +1266,18 @@ def oracle_points(state, result):
 
 
 def oracle_pillages(state, result):
-    """NBL-D322 : points, pertes et convertis des pillages recalculés sans `world_phase` ni `conquest.plunder_worlds`.
+    """Points, pertes et convertis des pillages recalculés sans `world_phase` ni `conquest.plunder_worlds` (NBL-D322).
 
-    Lit les évènements publiés `pillage_monde`, les cadres qui encadrent « 16 » et les registres de l'instantané et
-    du résultat. Le rang d'un pillage est celui de l'instantané plus un (premier rang sur un monde bombé au tour,
+    Lit les évènements publiés `pillage_monde`, les cadres qui encadrent « 16 » et les registres de l'instantané et du
+    résultat. Le rang d'un pillage est celui de l'instantané plus un (premier rang sur un monde bombé au tour,
     NBL-D325) : il ne se lit pas des cadres du résultat. La population d'avant le pillage, elle, est celle du cadre
     qui précède « 16 ». Pirate : 80, 50, 40, 30, puis 20 points selon le rang du pillage du monde (R02 § VI.2 p. 27) ;
-    autre classe : la moitié, perdue (NBL-D459). Perte : un tiers de la population au plus proche, un habitant au moins restant
-    (D16) ; aucune sur un monde robotisé (§ VI.2.1 p. 27). Convertis : part de la perte au prorata, la demi-unité
-    aux non-convertis (NBL-D53), contrôlée quand seule la conversion du poids 15 touche les convertis du monde au tour.
-    Le motif `pillages` de chaque joueur vaut la somme de ses pillages, publié seulement s'il n'est pas nul. Rend
-    `{joueur ou monde: (attendu, publié)}` pour chaque écart."""
+    autre classe : la moitié, perdue (NBL-D459). Perte : un tiers de la population au plus proche, un habitant au
+    moins restant (NBL-D16) ; aucune sur un monde robotisé (§ VI.2.1 p. 27). Convertis : part de la perte au prorata,
+    la demi-unité aux non-convertis (NBL-D53), contrôlée quand seule la conversion du poids 15 touche les convertis du
+    monde au tour. Le motif `pillages` de chaque joueur vaut la somme de ses pillages, publié seulement s'il n'est pas
+    nul. Rend `{joueur ou monde: (attendu, publié)}` pour chaque écart.
+    """
     roles = {p.id: p.role for p in result.players}
     plunders = [e for e in result.events if e.kind == "pillage_monde"]
     want, gaps = Counter(), {}
@@ -1373,12 +1335,13 @@ def oracle_pillages(state, result):
 
 
 def oracle_noms(state, orders, result, reports):
-    """NBL-D333 : nom de chaque monde recalculé sans `conquest.name_worlds` ni les classes du moteur.
+    """Nom de chaque monde recalculé sans `conquest.name_worlds` ni les classes du moteur (NBL-D333).
 
     Le nom d'un monde est celui du dernier « M_m = nom » du lot gelé (ordre du dépôt) dont l'auteur possède le monde
     au cadre « capture », sinon celui de l'instantané (R02 § III.1.1). Chaque rapport publie ce nom avec les détails du
     monde, sauf sur un monde bombé (`M#`, NBL-D278). Compte dans `ORACLE_POINTS` : `nom:<famille>` (monde nommé au
-    tour), `nom_garde:<transition>` (monde déjà nommé qui change d'état et garde son nom), `nom_publie:mine`."""
+    tour), `nom_garde:<transition>` (monde déjà nommé qui change d'état et garde son nom), `nom_publie:mine`.
+    """
     owners = {w.id: w.owner for w in next(f for f in result.phases if f.phase == "capture").worlds}
     start = {w.id: w for w in state.worlds}
     want, given = {w.id: getattr(w, "name", None) for w in state.worlds}, set()
@@ -1425,11 +1388,12 @@ def oracle_noms(state, orders, result, reports):
 
 
 def oracle_bombes(state, result):
-    """NBL-D274, NBL-D336, NBL-D337 : mondes bombés et pénalité de 100 points (R02 § VI.4 p. 29, § VII.1.4 p. 39).
+    """Mondes bombés et pénalité de 100 points (R02 § VI.4 p. 29, § VII.1.4 p. 39, NBL-D274, NBL-D336, NBL-D337).
 
     Un monde bombé est neutre, vide, sans industrie, protection, MP ni limite de population au cadre « 14 », et garde sa
     capacité minière. Compte `bombe:mine`, `bombe:mine_possedee`, `bombe:convertis`, `bombe:plusieurs` et, pour le
-    Missionnaire, `bombe:jihad_cible` (sans pénalité), `bombe:jihad_tiers` ou `bombe:sans_jihad`."""
+    Missionnaire, `bombe:jihad_cible` (sans pénalité), `bombe:jihad_tiers` ou `bombe:sans_jihad`.
+    """
     hits = {e.subject: e for e in result.events if e.kind == "monde_bombe"}
     if not hits:
         return {}
@@ -1480,13 +1444,15 @@ def _prorata(lost, held):
 
 
 def oracle_foi(state, result):
-    """NBL-D334 à NBL-D336 : convertis tués par des robots ou des bombes, martyrs et conversion sur les mondes robotisés,
-    recalculés sans les fonctions du moteur, depuis les cadres et les évènements qui ne parlent pas de ces morts.
+    """Convertis tués par des robots ou des bombes, martyrs et conversion sur les mondes robotisés, recalculés sans
+    les fonctions du moteur, depuis les cadres et les évènements qui ne parlent pas de ces morts (NBL-D334 à
+    NBL-D336).
 
-    La population humaine d'un monde avant des tués est celle qui reste au cadre de l'étape, plus les tués. Compte dans
-    `ORACLE_POINTS` : `foi:<étape>` (étape qui tue des convertis), `foi:tues_sans_converti_perdu`, `foi:plusieurs_foi`,
-    `foi:arrives_avec_robots` (NBL-D235), `martyrs:<moyen>`, `sans_martyre:<raison>`, `foi:vc_sans_effet` (VC en guerre
-    d'un Missionnaire sur un monde robotisé), `robots_du_missionnaire:<barème>` (PC12)."""
+    La population humaine d'un monde avant des tués est celle qui reste au cadre de l'étape, plus les tués. Compte
+    dans `ORACLE_POINTS` : `foi:<étape>` (étape qui tue des convertis), `foi:tues_sans_converti_perdu`,
+    `foi:plusieurs_foi`, `foi:arrives_avec_robots` (NBL-D235), `martyrs:<moyen>`, `sans_martyre:<raison>`,
+    `foi:vc_sans_effet` (VC en guerre d'un Missionnaire sur un monde robotisé), `robots_du_missionnaire:<barème>`.
+    """
     labels = [f.phase for f in result.phases]
     frame = {name: {w.id: w for w in result.phases[labels.index(name)].worlds} for name in ("5", "14")}
     roles = {p.id: p.role for p in result.players}
@@ -1611,7 +1577,7 @@ def oracle_foi(state, result):
     return gaps
 
 
-# --------------------------------------------------------------------------- finale (lot S1-d, PC9)
+# --------------------------------------------------------------------------- finale
 
 FINALE = Counter()  # Comptes de la finale et de l'oracle des trésors.
 FINALE_SAMPLES = []
@@ -1627,13 +1593,13 @@ _FAMILY_END = {5: 100, 6: 150, 7: 250, 8: 400, 9: 600, 10: 850, 11: 1150, 12: 15
 
 
 def oracle_treasures(state, result):
-    """Lot S1-d (NBL-D302, NBL-D303) : points des trésors et bonus finaux recalculés sans `treasure_inventory` ni
-    `treasure_scores`, sur l'inventaire et l'état final du résultat (R02 § III.6 pp. 12–13, § VI.3 pp. 28–29, A11,
-    NBL-D22 à D25). Par tour : barème de chaque pièce au propriétaire de son support ; à l'Antiquaire, 100 par musée
-    (12 trésors sur un de ses mondes) et le dixième du bonus de chaque famille réunie sur un monde. Au dernier tour
-    seulement : 1 000 par musée, bonus des familles, 500 par tome à partir du troisième, 500 (1 500 à l'Antiquaire)
-    par catégorie recherchée entièrement possédée. Tout autre motif `bonus_final_*`, ou un bonus avant le dernier
-    tour, est un écart. Rend `{joueur: (attendu, publié)}`."""
+    """Points des trésors et bonus finaux recalculés sans `treasure_inventory` ni `treasure_scores`, sur l'inventaire
+    et l'état final du résultat (R02 § III.6 pp. 12–13, § VI.3 pp. 28–29, A11, NBL-D22 à NBL-D25, NBL-D302, NBL-D303).
+    Par tour : barème de chaque pièce au propriétaire de son support ; à l'Antiquaire, 100 par musée (12 trésors sur
+    un de ses mondes) et le dixième du bonus de chaque famille réunie sur un monde. Au dernier tour seulement : 1 000
+    par musée, bonus des familles, 500 par tome à partir du troisième, 500 (1 500 à l'Antiquaire) par catégorie
+    recherchée entièrement possédée. Tout autre motif `bonus_final_*`, ou un bonus avant le dernier tour, est un
+    écart. Rend `{joueur: (attendu, publié)}`."""
     final = state.turn == state.final_turn
     roles = {p.id: p.role for p in result.players}
     worlds = {w.id: w for w in result.final.worlds}
@@ -1695,11 +1661,12 @@ def oracle_treasures(state, result):
 
 
 def check_finale(g, totals):
-    """Lot S1-d (PC9, NBL-D302) : classement de la partie finie, recalculé depuis les seuls scores publiés.
+    """Classement de la partie finie, recalculé depuis les seuls scores publiés (NBL-D302).
 
     `totals` : cumul, tour après tour, des motifs du rapport publié de chaque joueur (voir `game`). Vérifie que
     l'archive privée de chacun (`own_archive`) donne ce total, la place « nombre de totaux strictement supérieurs
-    plus un », l'ex æquo, et rien d'autrui ; que le dernier rapport publié est celui du dernier tour."""
+    plus un », l'ex æquo, et rien d'autrui ; que le dernier rapport publié est celui du dernier tour.
+    """
     turn = g.state.final_turn
     for p in g.state.players:
         archive = g.app.own_archive("c-" + p.id)
@@ -1739,9 +1706,9 @@ def ddmin(state, orders, seed, code, binding):
 
 
 def piracy_secret(report, orders):
-    """Lot S1-c : ordres d'un Pirate qui peuvent déclencher le piratage (étape automatique) d'une flotte d'autrui
-    publiée sur le même monde : posture, arrivée, VC apportés, rupture d'alliance. La cargaison d'une flotte d'autrui n'est pas publiée
-    (`[?]`, R02 p. 52, NBL-D112) ; le piratage d'une flotte chargée de populations relève du lot S3 (PC24)."""
+    """Ordres d'un Pirate qui peuvent déclencher le piratage (étape automatique) d'une flotte d'autrui publiée sur le
+    même monde : posture, arrivée, VC apportés, rupture d'alliance. La cargaison d'une flotte d'autrui n'est pas
+    publiée (`[?]`, R02 p. 52, NBL-D112)."""
     k = report.knowledge
     own = {f.id: f.world for f in k.own_fleets}
     crowded = {f.world for f in report.foreign_fleets if f.owner is not None}
@@ -1760,34 +1727,34 @@ def piracy_secret(report, orders):
 
 
 def emigrating_unobserved(report, orders):
-    """Lot S1-d : émigrations propres aux classes réunies (« E x P », « E x C », robots) vers un monde que le rapport
-    n'observe pas ce tour, comme `rm.entering_unobserved` pour « E x N » : le dépôt n'y pose qu'une condition
+    """Émigrations propres aux classes réunies (« E x P », « E x C », robots) vers un monde que le rapport
+    n'observe pas ce tour, comme `robots_mi_partie.entering_unobserved` pour « E x N » : le dépôt n'y pose qu'une condition
     (`place_a_verifier_au_poids_5`), la population et le plafond du jour n'étant pas publiés."""
     k = report.knowledge
     fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn
              and getattr(w, "details", None) is not None}
-    fresh |= {w.id for w in k.worlds if isinstance(w, BlackHoleIntel)}  # NBL-D306 : un trou noir connu est connu.
+    fresh |= {w.id for w in k.worlds if isinstance(w, BlackHoleIntel)}  # Un trou noir connu est connu (NBL-D306).
     return {o.id for o in orders if o.action in (Action.EMIGRATE_POPULATIONS, Action.EMIGRATE_CONVERTS,
                                                  Action.EMIGRATE_ROBOTS) and o.target not in fresh}
 
 
 CARGO_LOSS = "cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
-# Seconde revue de S1 (M-1, NBL-D317) : levées d'une mine qui s'ouvre sur un monde qui ne peut pas la porter.
+# Levées d'une mine qui s'ouvre sur un monde qui ne peut pas la porter (NBL-D317).
 MINE_OPENING_CODES = ("mine_robotisee_main_d_oeuvre_hors_tranche", "surpopulation_et_mine_hors_tranche")
 
 
 def black_hole_exits(report, orders):
-    """Revue de S1 (B1, NBL-D306) : sauts directs vers un trou noir que la vue du joueur connaît. Le trou noir est
-    connu, mais la sortie est tirée parmi tous les mondes ordinaires (D14) : ce qui attend la flotte à l'arrivée reste
-    inconnu au dépôt. La perte de coques, elle, est prévisible : une levée de cargaison vivante n'est jamais excusée
-    par cette sortie (`classify_alone`)."""
+    """Sauts directs vers un trou noir que la vue du joueur connaît. Le trou noir est
+    connu, mais la sortie est tirée parmi tous les mondes ordinaires (NBL-D14) : ce qui attend la flotte à l'arrivée
+    reste inconnu au dépôt. La perte de coques, elle, est prévisible : une levée de cargaison vivante n'est jamais
+    excusée par cette sortie (`classify_alone`)."""
     holes = {w.id for w in report.knowledge.worlds if isinstance(w, BlackHoleIntel)}
     return {o.id for o in orders if o.action is Action.MOVE and o.target in holes}
 
 
 def classify_alone(g, report, orders, seedk, binding, bad):
-    # Revue de S1 (B1, NBL-D306) : un trou noir connu (`BlackHoleIntel`, sans `details`) n'est pas un monde non observé.
-    hidden = rm.entering_unobserved(report, orders, known_black_holes=True) | emigrating_unobserved(report, orders)
+    # Un trou noir connu (`BlackHoleIntel`, sans `details`) n'est pas un monde non observé.
+    hidden = robots_mi_partie.entering_unobserved(report, orders, known_black_holes=True) | emigrating_unobserved(report, orders)
     if hidden:
         rest = tuple(o for o in orders if o.id not in hidden)
         other = chain(g.state, rest, seedk, binding)
@@ -1795,7 +1762,7 @@ def classify_alone(g, report, orders, seedk, binding, bad):
             return "monde_non_observe"
         apart = chain(g.state, tuple(o for o in orders if o.id in hidden), seedk, binding)
         if code_of(other[1]) != code_of(bad[1]) and apart and code_of(apart[1]) == code_of(bad[1]):
-            # Revue de S1 (mesure de fin, graine 205, partie 2050023) : le lot lève pour deux causes indépendantes.
+            # Le lot lève pour deux causes indépendantes.
             # Les ordres vers un monde non observé lèvent à eux seuls le code mesuré ; le reste du lot lève un autre
             # code, classé à son tour : le lot n'est excusé que si ce reste l'est aussi (sinon « SEUL »).
             return "SEUL" if classify_alone(g, report, rest, seedk, binding, other) == "SEUL" else "monde_non_observe"
@@ -1813,8 +1780,8 @@ def classify_alone(g, report, orders, seedk, binding, bad):
         if secret and not chain(g.state, tuple(o for o in orders if o.id not in secret), seedk, binding):
             return "information_cachee"
     if any(code in bad[1] for code in MINE_OPENING_CODES):
-        # Seconde revue de S1 (M-1, NBL-D317) : avance minière d'un monde d'autrui, que le rapport ne publie pas
-        # (registre du propriétaire, NBL-D278, PC32) ; la levée disparaît sans ces avances.
+        # Avance minière d'un monde d'autrui, que le rapport ne publie pas (registre du propriétaire, NBL-D278) ; la
+        # levée disparaît sans ces avances (NBL-D317).
         foreign = {ident for ident in pending_mines(g.state)} - set(pending_mines(g.state, me))
         if foreign:
             ledger = g.state.exploration
@@ -1828,9 +1795,8 @@ def classify_alone(g, report, orders, seedk, binding, bad):
 
 
 def hidden_treasure(state, report, orders):
-    """Lot S1-d : le lot touche un support (monde ou flotte) d'un trésor que le rapport du joueur ne publie pas
-    (inventaire propre seulement, T09d) : monde neutre ou d'autrui pris par émigration, conversion ou robots
-    (PC31, lot S3)."""
+    """Le lot touche un support (monde ou flotte) d'un trésor que le rapport du joueur ne publie pas (inventaire
+    propre seulement) : monde neutre ou d'autrui pris par émigration, conversion ou robots."""
     own = {t.id for t in getattr(report, "own_treasures", ())}
     hidden = {t.holder for t in state.treasures or () if t.id not in own}
     position = {f.id: f.world for f in state.fleets}
@@ -1870,13 +1836,13 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
     for step in range(warm + fuzz_turns):
         mode = "bot" if step < warm else "fuzz"
         lots = {}
-        # Lot S1-c : refus du dépôt par code, aux tours de fuzz (garde comprise).
+        # Refus du dépôt par code, aux tours de fuzz (garde comprise).
         g.refusals, g.refused_once = (out["refusals"] if mode == "fuzz" else None), set()
         for p in g.state.players:
             report = g.report(p.id)
             orders = gen_orders(rng, report, p.id, roles[p.id], mode)
             if mode == "bot":
-                orders = rm.bot_raids(rng, g.state, p.id, orders, p.dep)
+                orders = robots_mi_partie.bot_raids(rng, g.state, p.id, orders, p.dep)
             if FAITHS:
                 orders = faith_orders(rng, g.state, p.id, roles[p.id], orders, report.knowledge.encounters)
             kept = g.deposit(p.id, orders, out["tally"] if mode == "fuzz" else None)
@@ -1908,7 +1874,7 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
         elif mode == "bot":
             stats["lots_amorce"] += len(lots)
             if warm_alone and lots and not base:
-                # Revue de S1 (M2, NBL-D308) : chaque lot d'amorce accepté est aussi résolu seul, puis suivi de trois
+                # Chaque lot d'amorce accepté est aussi résolu seul, puis suivi de trois
                 # tours sans ordre, comme un lot de fuzz (invariant NBL-D70) ; classé `bot|levee_reelle` ou
                 # `bot|<excuse>` dans `AMORCES_SEULES`.
                 for pid, (orders, report) in lots.items():
@@ -1934,9 +1900,9 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
             if err:
                 stats["tour_combine_leve:" + mode] += 1
                 combined_codes[(mode, code_of(err))] += 1
-                # Lot S1-c : levée réelle si un lot seul lève déjà ce tour avec le même code (garde en défaut), sinon
+                # Levée réelle si un lot seul lève déjà ce tour avec le même code (garde en défaut), sinon
                 # information cachée entre joueurs (ordres ou cargaisons d'autrui).
-                # Revue de S1 (M2, NBL-D308) : un lot seul qui lève n'est une levée réelle que si `classify_alone` ne
+                # Un lot seul qui lève n'est une levée réelle que si `classify_alone` ne
                 # l'excuse pas (monde non observé, sortie de trou noir, cargaison d'autrui) ; sinon son excuse est notée.
                 kinds = set()
                 for q in sorted(lots):
@@ -1948,10 +1914,9 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 idle = run(g.state, (), seedk, binding)[1]
                 if idle and code_of(idle) == code_of(err):
                     # La partie lève déjà ce tour sans aucun ordre : aucun lot n'en est la cause (limite de la base,
-                    # comptée aussi par `base_sans_ordre_leve` et, à l'avancée, par `ARRETS`).
-                    # Seconde revue de S1 (M-1, NBL-D317) : si une avance minière attend au registre et que la levée
-                    # est celle d'une ouverture de mine, la cause est un lot accepté à un tour précédent (MEVA CM,
-                    # robots retirés) : jamais `base_sans_ordre`.
+                    # comptée aussi par `base_sans_ordre_leve` et, à l'avancée, par `ARRETS`). Si une avance minière
+                    # attend au registre et que la levée est celle d'une ouverture de mine, la cause est un lot accepté
+                    # à un tour précédent (MEVA CM, robots retirés) : jamais `base_sans_ordre` (NBL-D317).
                     kind = ("avance_miniere_en_cours"
                             if pending_mines(g.state) and any(c in idle for c in MINE_OPENING_CODES)
                             else "base_sans_ordre")
@@ -1983,7 +1948,7 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 stats["FUITE"] += 1
             if not finale and "bonus_final" in pub:
                 stats["FUITE"] += 1  # Aucun bonus final hors du dernier tour.
-            # Lot S1-d : cumul du score publié (total = total précédent + somme des motifs publiés).
+            # Cumul du score publié (total = total précédent + somme des motifs publiés).
             score = report.score
             totals[p.id] += sum(points for _, points in score.motives)
             if (score.total, score.delta) != (totals[p.id], sum(points for _, points in score.motives)):
@@ -2068,7 +2033,7 @@ def main(argv):
             print("--- REPRISE_REFUSEE", *sample)
     if FORGE is not None:
         print("CONTREFACONS", dict(sorted(FORGE.items())))
-        # Lot S2 (NBL-D331) : la reprise refuse ; seule la vérification détecte ; ni l'une ni l'autre.
+        # La reprise refuse ; seule la vérification détecte ; ni l'une ni l'autre (NBL-D331).
         print("CONTREFACONS_PAR_CONTROLE", {end: sum(n for k, n in FORGE.items() if k.endswith(":" + end))
                                             for end in ("publication_refusee", "refusee", "verification_seule",
                                                         "ACCEPTEE")})

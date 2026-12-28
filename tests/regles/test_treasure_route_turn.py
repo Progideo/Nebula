@@ -3,7 +3,7 @@
 from dataclasses import replace
 import unittest
 
-from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder
+from nebula.regles.orders import COMPLETE_PROFILE, Action, RouteOrder
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet, World
 from nebula.regles.treasure_inventory import SpecialTreasurePiece, TreasureLocation
@@ -22,9 +22,6 @@ STATE = change(avec(
 ), "P", links=("N", "R"))
 CARRIER = record(STATE.fleets, "FB")
 ROUTE = RouteOrder("itineraire-diamant", "B", Action.ROUTE, "FB", path=("P", "R"))
-LOAD = Order("charger-diamant", "B", Action.LOAD_TREASURE, GROUND.id, "FB")
-
-
 def run(*orders, state=STATE):
     return resolve(state, orders)
 
@@ -73,7 +70,7 @@ class TreasureRouteTurn(unittest.TestCase):
         plain = run(ROUTE, state=replace(state, treasures=()))
         self.assertIn(Event("14", "embuscade", "FB", "B", "P"), plain.events)
         self.assertEqual(record(plain.final.fleets, "FB"), replace(CARRIER, vc=4, world="R"))
-        # Lot Q, bloc D (Q26, NBL-D247) : le porteur subit l'embuscade comme sans trésor ; la pièce reste à bord.
+        # Le porteur subit l'embuscade comme sans trésor ; la pièce reste à bord (NBL-D247).
         carried = run(ROUTE, state=state)
         self.assertEqual(record(carried.final.fleets, "FB"), record(plain.final.fleets, "FB"))
         self.assertEqual(carried.treasures, (ON_BOARD,))

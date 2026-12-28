@@ -1,4 +1,5 @@
-"""NBL-D468 à D472 : le mode CRUEL. Huit Empereurs, vingt tours connus, aucune diplomatie, des départs égaux, et toujours une partie proposée."""
+"""Le mode CRUEL (NBL-D468 à NBL-D472). Huit Empereurs, vingt tours connus, aucune diplomatie, des départs égaux, et
+toujours une partie proposée."""
 
 from contextlib import closing
 from collections import Counter

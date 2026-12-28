@@ -1,4 +1,4 @@
-"""Oracles du placement privé T09f, R02 § III.6 et FAQ U-3."""
+"""Le placement des trésors au départ (R02 § III.6 et FAQ U-3)."""
 
 from dataclasses import replace
 from itertools import product

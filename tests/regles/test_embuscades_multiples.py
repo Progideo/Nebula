@@ -1,12 +1,4 @@
-"""Lot O — mouvement croisant pris en embuscade (NBL-D214 à NBL-D216).
-
-Après M, un trajet croisé (NBL-D208) levait encore `interaction_en_trajet_hors_tranche` quand un des mouvements qui le
-croisent subissait lui-même une embuscade. Un mouvement croisant ne fait que passer (NBL-D208) : son embuscade se
-calcule sans le trajet croisé, et R02 § VII.1.5 p. 40 donne à chaque flotte prise en embuscade ses propres dégâts
-(« chacune se prendra les dégâts »). L'embuscade par plusieurs flottes lève toujours : aucun calcul existant ne la
-traitait (`embuscade_multiple_ou_neutre_hors_tranche`, NBL-D215) ; depuis le lot Q, bloc D (NBL-D243), elle se
-résout comme un tir concentré, et ses contrôles de reprise sont faits par `_valid_result_routes`.
-"""
+"""Deux trajets qui se croisent, dont l'un tombe dans une embuscade (NBL-D214 à NBL-D216, NBL-D243)."""
 
 from dataclasses import replace
 import unittest
@@ -31,7 +23,7 @@ def ambush_events(result, subject):
 
 
 class CrossingMoverAmbushTests(unittest.TestCase):
-    """NBL-D214 : chaque trajet pris en embuscade se résout comme seul."""
+    """Chaque trajet pris en embuscade se résout comme seul (NBL-D214)."""
 
     def test_both_ambushed_routes_equal_each_route_alone(self):
         both = run(ROUTE, CROSS, state=BOTH)
@@ -58,8 +50,8 @@ class CrossingMoverAmbushTests(unittest.TestCase):
                 self.assertLessEqual(authors, {"FB", "FH"})
 
     def test_route_emptied_by_fire_with_ambushed_crossing_mover_restores(self):
-        """Lot P : FA, vidé par le tir de FS (poids 14), ne traverse rien ; FV, qui le croise, est pris en embuscade
-        par FG sur N. La reprise exacte est acceptée, une contrefaçon de l'embuscade de FV est refusée."""
+        """FA, vidé par le tir de FS (poids 14), ne traverse rien ; FV, qui le croise, est pris en embuscade par FG
+        sur N. La reprise exacte est acceptée, une contrefaçon de l'embuscade de FV est refusée."""
         shooter = Fleet("FS", "B", "A0", 20, 0, 0, False)
         state = avec(BOTH, fleets=tuple(replace(f, vc=1, vt=0, cargo_mp=0) if f.id == "FA" else f
                                            for f in BOTH.fleets) + (shooter,))

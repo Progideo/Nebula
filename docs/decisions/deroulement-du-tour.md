@@ -184,7 +184,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p7-
   `neutral_protected_envelopes_supported`, `neutral_mines_supported`, `blockade_follow_supported`,
   `crossed_routes_supported` sont vrais : les replis de P3, P5 et P8 ne jouent plus que là où aucune règle native
   n’existe (NBL-D164 à D167, qui n’existent que sous forme de repli et s’appliquent donc dans `complet/1`).
-- **Lien** : `test_partie_complete.ProfileTests.test_native_rules`.
+- **Lien** : `test_sept_classes.ProfileTests.test_native_rules`.
 
 ## NBL-D275 — Lot S1, PC8 : classes répétées et nombre de joueurs (acceptée le 19 décembre 2026)
 
@@ -241,7 +241,7 @@ Voir [la parité dépôt-résolution](../archives/parite-depot-resolution.md#p7-
   8. le premier de deux ordres exclusifs gardé : le dépôt les refuse avant l'envoi ;
   9. le compteur affiché après une MEVA CM ;
   10. un tir des VP avant celui d'une flotte sur la même population.
-- **Tests** : `tests/regles/test_regles_trous_noirs_cargaisons.py`.
+- **Tests** : `tests/regles/test_trous_noirs_et_cargaisons.py`.
 
 ## NBL-D442 — Numéro non utilisé (acceptée le 26 décembre 2026)
 
@@ -251,7 +251,7 @@ Réservé pendant le travail, puis abandonné. Aucune règle ne porte ce numéro
 
 - **Origine** : NBL-D436. Unité lue : production, transferts.
 - **Décision** (`complet/1`) : construction, recherche, émigration, transfert, chargement, sondage et transformation prennent ce qui reste, dans l'ordre des phases puis de saisie. Sans reste, l'ordre est sans effet et le compte rendu le dit. Le dépôt continue d'avertir avant l'envoi de ce que le joueur peut prévoir.
-- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`), `tests/partie/test_partie_complete_garde.py`.
+- **Tests** : `tests/regles/test_regles_code_source.py` (`ProductionTests`), `tests/partie/test_depot_et_reprise_cargaisons.py`.
 
 ## NBL-D444 — Qui a travaillé peut partir ensuite (acceptée le 26 décembre 2026)
 

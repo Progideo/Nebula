@@ -1,4 +1,4 @@
-"""D33 : amorce du tour zéro de l'Explorateur par le lanceur, sans point ni compteur."""
+"""Au tour zéro, l'Explorateur n'a encore ni point ni compteur d'exploration (NBL-D33)."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -30,10 +30,6 @@ def dossier(fleet_vc=1):
     return draft, freeze_start(draft, settings, entries, tuple(zip(NAMES, draft.starts)))
 
 
-def no_draw(key, bound):
-    raise AssertionError((key, bound))
-
-
 class ExplorerTurnZeroTests(unittest.TestCase):
     def setUp(self):
         self.draft, self.start = dossier()
@@ -62,7 +58,7 @@ class ExplorerTurnZeroTests(unittest.TestCase):
 
 
     def test_start_without_fleet_is_still_observed(self):
-        # D33 : le départ ne rapporte jamais d'observation, même si les flottes de départ sont vides.
+        # Le départ ne rapporte jamais d'observation, même si les flottes de départ sont vides (NBL-D33).
         _, start = dossier(fleet_vc=0)
         self.assertTrue(all(not (f.vc or f.vt) for f in start.fleets))
         ledger = seed_exploration_ledger(start.players, start.worlds, start.fleets, start.reports)

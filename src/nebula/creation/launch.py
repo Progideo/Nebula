@@ -1,4 +1,4 @@
-"""Départ d'une partie à sept classes, avec le profil `complet/1` : univers tiré au hasard sur le modèle des parties d'origine.
+"""Départ d'une partie à sept classes : univers tiré au hasard sur le modèle des parties d'origine.
 
 Les valeurs viennent du tour 0 de 18 parties jouées de 1997 à 2003 (NBL-D402).
 """

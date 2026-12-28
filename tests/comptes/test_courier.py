@@ -1,4 +1,4 @@
-"""NBL-D343 : textes et file des avis, envoi SMTP et reprise sans doublon. Aucun serveur réel."""
+"""Textes et file des avis, envoi SMTP et reprise sans doublon (NBL-D343). Aucun serveur réel."""
 
 from datetime import timedelta
 import smtplib
@@ -19,7 +19,7 @@ from tests.aides.parties import rapport
 from tests.comptes.test_access import URL, AccessCase
 from tests.partie.test_publication import MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, H, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 import unittest
 
 

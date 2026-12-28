@@ -1,4 +1,4 @@
-"""Recette applicative V09, à partir de l'instantané vérifié du lot 5."""
+"""Le rapport publié à chaque joueur ne montre que ce qu'il a le droit de voir."""
 
 import unittest
 from dataclasses import replace
@@ -11,7 +11,7 @@ from nebula.partie.projection import project_report
 from nebula.partie.publication import GamePublication, PlayerAccessDenied, PublicationError
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
 from tests.aides.parties import avec, rapport, resoudre
-from tests.regles.test_coloniser_n import DRAWS, INITIAL, ORDERS, VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import DRAWS, INITIAL, ORDERS, VIEW_A, VIEW_B
 
 
 ACCOUNT_A, ACCOUNT_B, ACCOUNT_C = ("compte-prive-a", "compte-prive-b", "compte-prive-c")
@@ -47,7 +47,7 @@ class PublicationV09(unittest.TestCase):
             call(*args)
         self.assertEqual(error.exception.args, ("acces_indisponible",))
 
-    def test_V09_groupe_exige_une_rencontre_publiee_pour_chaque_paire(self):
+    def test_groupe_exige_une_rencontre_publiee_pour_chaque_paire(self):
         def from_encounters(encounters):
             reports = tuple(replace(r, knowledge=replace(r.knowledge, encounters=peers))
                             for r, peers in zip(self.initial_reports, encounters))

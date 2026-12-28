@@ -1,4 +1,4 @@
-"""Créneaux privés du scénario pilote, sans ouverture ni notification réelles."""
+"""Les rappels à ceux qui n'ont pas envoyé leurs ordres. Aucun envoi réel."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
@@ -18,7 +18,7 @@ from nebula.partie.turn_records import Mode
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, H, TICK, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 class OrderReminders(TestCase):

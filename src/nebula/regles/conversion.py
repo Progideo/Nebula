@@ -1,4 +1,4 @@
-"""Primitives de la conversion et des conflits entre robots (T07)."""
+"""Primitives de la conversion et des conflits entre robots."""
 
 from dataclasses import dataclass
 from fractions import Fraction
@@ -74,7 +74,7 @@ def faith_probabilities(potential: Mapping[str, int]) -> tuple[tuple[str, Fracti
 
 
 def standing_faiths(potential: Mapping[str, int]) -> dict[str, int]:
-    """NBL-D473 (`complet/1`) : les Foi qui participent au tirage, une fois les plus faibles écartées.
+    """Les Foi qui participent au tirage, une fois les plus faibles écartées (NBL-D473).
 
     Est écartée toute Foi qui n'a pas plus du tiers de la première, ou pas plus de la moitié de la moyenne. La moyenne
     change alors : on recommence tant qu'une Foi s'en va.

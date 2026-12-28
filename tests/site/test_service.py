@@ -1,4 +1,5 @@
-"""NBL-D344, NBL-D345 et NBL-D402 : départ à sept classes, dossier de partie, horloge, site et copie. Aucun courriel réel."""
+"""Départ à sept classes, dossier de partie, horloge, site et copie (NBL-D344, NBL-D345 et NBL-D402). Aucun courriel
+réel."""
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -84,7 +85,8 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(state.robots, (homes["robotron"].id,))
         self.assertEqual([(c.world, c.count) for c in state.converts], [(homes["missionnaire"].id, 50)])
         self.assertTrue(all(f.vc == f.vt == 0 for f in state.fleets))
-        self.assertFalse(any(f.peaceful for f in state.fleets))  # NBL-D429 : en guerre, comme dans les parties d'origine.
+        # En guerre, comme dans les parties d'origine (NBL-D429).
+        self.assertFalse(any(f.peaceful for f in state.fleets))
         neutral = [w for w in state.worlds if w.owner is None and w.kind == "ordinaire"]
         self.assertTrue(all(1 <= w.population <= w.cap <= 500 and w.mp <= 7 and w.mining_capacity <= 9
                             and w.industries <= 4 and (w.industries or not w.vi + w.vp) for w in neutral))

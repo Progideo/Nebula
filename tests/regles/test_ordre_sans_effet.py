@@ -1,4 +1,4 @@
-"""NBL-D339 : dans `complet/1`, un cas que les règles codées ne traitent pas rend un ordre sans effet, sans bloquer le tour.
+"""Un cas que les règles codées ne traitent pas rend un ordre sans effet, sans bloquer le tour (NBL-D339).
 
 - les autres ordres jouent comme si l'ordre retiré n'avait pas été donné ;
 - choix de l'ordre : déterministe, le plus tardif d'abord, une cause à la fois, indépendant du rang dans le lot ;
@@ -26,7 +26,7 @@ from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.fallback import UNFORESEEN, _smallest_blocking, resolve_turn, unforeseen_code
 from nebula.regles.orders import CATALOGUE, Action, Order
 from nebula.regles.resolution import resolve_turn as engine_turn
-from tests.aides import partie_complete_mesure as M
+from tests.aides import partie_complete_mesure as mesure
 from tests.partie.test_turns import H, TICK
 
 
@@ -59,12 +59,12 @@ class EngineDouble:
 class FallbackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.state, _, _ = M.make_start(random.Random(11), 11)
+        cls.state, _, _ = mesure.make_start(random.Random(11), 11)
         cls.empire = next(p.id for p in cls.state.players if p.role == "empereur")
         cls.home = next(w for w in cls.state.worlds if w.owner == cls.empire)
         cls.industry = Order("industrie", cls.empire, Action.BUILD_INDUSTRY, cls.home.id, None, 1)
         cls.move = cls.emigrate("emigrer", 1)
-        cls.draw = staticmethod(M.rm.seeded_draws(5))
+        cls.draw = staticmethod(mesure.robots_mi_partie.seeded_draws(5))
 
     @classmethod
     def emigrate(cls, ident, amount):
@@ -72,7 +72,7 @@ class FallbackTests(unittest.TestCase):
 
     def resolve(self, *orders, state=None):
         state = state or self.state
-        return resolve_turn(state, M.frozen(state, orders), self.draw)
+        return resolve_turn(state, mesure.frozen(state, orders), self.draw)
 
     def blocked(self, blocks, *orders, error=UnsupportedScenario):
         double = EngineDouble(blocks, error)
@@ -91,7 +91,7 @@ class FallbackTests(unittest.TestCase):
 
         result, double = self.blocked(blocks, self.industry, crowd)
         self.assertEqual(self.idle(result), {"foule": CODE})
-        alone = engine_turn(self.state, M.frozen(self.state, (self.industry,)), self.draw)
+        alone = engine_turn(self.state, mesure.frozen(self.state, (self.industry,)), self.draw)
         self.assertEqual(replace(result, outcomes=result.outcomes[:-1]), alone)
         refused = result.outcomes[-1]
         self.assertEqual((refused.id, refused.player, refused.applied, refused.reason),
@@ -102,7 +102,7 @@ class FallbackTests(unittest.TestCase):
         orders = (self.industry, self.move)
         result, double = self.blocked(lambda some: None, *orders)
         self.assertEqual((result, double.calls),
-                         (engine_turn(self.state, M.frozen(self.state, orders), self.draw), 1))
+                         (engine_turn(self.state, mesure.frozen(self.state, orders), self.draw), 1))
 
     def test_l_ordre_le_plus_tardif_est_retire(self):
         # Retirer l'un ou l'autre débloquerait ; l'industrie agit après l'émigration (poids plus élevé).
@@ -167,7 +167,7 @@ class GameTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def play(self, seed):
-        state, reports, bindings = M.make_start(random.Random(11), 11)
+        state, reports, bindings = mesure.make_start(random.Random(11), 11)
         empire = next(p.id for p in state.players if p.role == "empereur")
         home = next(w for w in state.worlds if w.owner == empire)
         self.account = next(a for a, p in bindings.items() if p == empire)
@@ -186,7 +186,7 @@ class GameTests(unittest.TestCase):
             else:
                 batch = game._read()[0]._turns[1].batch.engine_batch
                 kept = tuple(o for o in batch.orders if not o.id.endswith("e"))
-                keys = engine_turn(state, replace(batch, orders=kept), M.rm.seeded_draws(3)).draws
+                keys = engine_turn(state, replace(batch, orders=kept), mesure.robots_mi_partie.seeded_draws(3)).draws
                 game.prepare_draws(1, {d.key: (d.bound, d.value) for d in keys})
             game.resolve(1)
             game.publish(1)

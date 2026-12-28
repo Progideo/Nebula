@@ -1,9 +1,8 @@
-"""Deuxième lot du Missionnaire : profil `missionnaire-convertis/1`.
+"""Les convertis d'un monde : croissance, émigration, points et capture (NBL-D45 à NBL-D47).
 
-R02 § III.1.5 pp. 7–8 (population N / C, croissance), § IV.2 pp. 14–15
-(« E x N »), § VI.4 p. 29 (points), § VI.4.2 p. 30 (une seule Foi, capture
-d'un monde entièrement converti avec ses protections), § VIII.1 p. 47
-(étape « Capture ») ; NBL-D45, NBL-D46 et NBL-D47.
+R02 § III.1.5 pp. 7–8 (population N / C, croissance), § IV.2 pp. 14–15 (« E x N »), § VI.4 p. 29 (points), § VI.4.2
+p. 30 (une seule Foi, capture d'un monde entièrement converti avec ses protections), § VIII.1 p. 47 (étape « Capture
+») ; NBL-D45, NBL-D46 et NBL-D47.
 """
 
 from dataclasses import asdict, replace

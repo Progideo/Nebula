@@ -1,4 +1,4 @@
-"""Amorce durable d'un vrai dossier de départ sur une partie fictive."""
+"""Un vrai dossier de départ avec trésors ouvre une partie et se relit à l'identique."""
 
 from dataclasses import replace
 from pathlib import Path

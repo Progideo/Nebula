@@ -21,7 +21,7 @@ class OwnOutcome:
 
 @dataclass(frozen=True)
 class OwnUnforeseenOutcome(OwnOutcome):
-    """NBL-D339 : ordre sans effet parce qu'aucune règle codée ne traite son cas. Le code reste à l'arbitre : il
+    """Ordre sans effet parce qu'aucune règle codée ne traite son cas (NBL-D339). Le code reste à l'arbitre : il
     pourrait révéler au joueur un élément caché."""
 
     unforeseen: bool = True
@@ -66,7 +66,7 @@ class KnownMilitaryTechnology:
 
 @dataclass(frozen=True)
 class JihadIntel:
-    """Lot M7 : Jihad du lecteur et mondes vus ce tour corrompus par sa cible (NBL-D62, NBL-D65)."""
+    """Jihad du lecteur et mondes vus ce tour corrompus par sa cible (NBL-D62, NBL-D65)."""
 
     target: str
     declared: int
@@ -91,10 +91,10 @@ class PlayerReport:
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
-    # Lot M7. Python 3.9 n'a pas `kw_only` : ce champ précède ceux de
-    # `PlayerTreasureReport`, à passer par mot-clé (NBL-D65).
+    # Prévu pour le seul Missionnaire en Jihad (NBL-D65), mais `projection.project_report` ne le remplit pas
+    # encore. Il précède les champs de `PlayerTreasureReport` : le passer par mot-clé.
     jihad: Optional[JihadIntel] = None
-    # NBL-D363 à NBL-D365, `complet/1` seulement.
+    # Statistiques du joueur, relevés de ses espions et traces des flottes observées (NBL-D363 à NBL-D365).
     statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
     surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
     trails: tuple[FleetTrail, ...] = field(default=(), kw_only=True)
@@ -124,7 +124,6 @@ class PlayerTreasureReport(PlayerReport):
     museum_worlds: tuple[str, ...] = ()
 
     def __post_init__(self):
-        # Aucun profil à trésors n'a de Jihad : un inventaire passé par position
-        # dans `jihad` (champ hérité, NBL-D65) est refusé, jamais publié.
+        # Un inventaire passé par position tomberait dans le champ hérité `jihad` : il est refusé, jamais publié.
         if self.jihad is not None:
             raise ValueError("jihad_publie_hors_profil")

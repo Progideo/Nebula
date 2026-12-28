@@ -1,7 +1,5 @@
-"""T09z : découvertes et PE de l'Explorateur dans un profil résolu.
-
-R02 § VI.6 et VI.6.1 pp. 32–33, § VIII.1 p. 47 ; NBL-D30, D32 à D34, D36.
-"""
+"""Les découvertes de l'Explorateur et ses points dans un tour entier (R02 § VI.6 et VI.6.1 pp. 32–33 ; NBL-D30,
+NBL-D32 à NBL-D34, NBL-D36)."""
 
 from dataclasses import asdict, replace
 from datetime import timedelta
@@ -97,7 +95,7 @@ class ExplorerDiscoveryTurnTests(unittest.TestCase):
     def test_two_explorers_share_an_adverse_start_equally(self):
         both = finish(A_TO_W1, C_TO_B0, state=avec(STATE, fleets=(
             *STATE.fleets, Fleet("FA2", "A", "B0", 0, 1, 0))))
-        # D32 : 400 disponibles, 200 chacun, PE à 0.
+        # 400 disponibles, 200 chacun, PE à 0 (NBL-D32).
         self.assertEqual((motives(both, "A")["potentiel_exploration"], motives(both, "C")["potentiel_exploration"]),
                          (200, 200))
         self.assertEqual(both.exploration.starts[1], StartPotential("B0", "B", 0))

@@ -1,4 +1,4 @@
-"""NBL-D409 à NBL-D413 : compte rendu détaillé d'un tour, ce qu'il montre à chacun, et portée sur la carte."""
+"""Compte rendu détaillé d'un tour, ce qu'il montre à chacun, et portée sur la carte (NBL-D409 à NBL-D413)."""
 
 from dataclasses import replace
 from types import SimpleNamespace
@@ -20,7 +20,7 @@ from nebula.regles.fallback import UNFORESEEN
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder
 from nebula.regles.report_mentions import report_scope
 from nebula.regles.result import Event, Outcome
-from tests.aides import partie_complete_mesure as pm, parties_entieres_mesure as whole
+from tests.aides import partie_complete_mesure as mesure, parties_entieres_mesure as whole
 from tests.aides.parties import avec
 
 
@@ -29,14 +29,14 @@ class PlayedGameTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.games, played = [], pm.Game.advance
+        cls.games, played = [], mesure.Game.advance
 
         def advance(game, seed):
             if game not in cls.games:
                 cls.games.append(game)
             return played(game, seed)
 
-        with patch.object(pm.Game, "advance", advance):
+        with patch.object(mesure.Game, "advance", advance):
             stats, _, stops = whole.play(2, 1, turns=11)
         assert stats["completes"] == 1, stops
         cls.app = cls.games[0].app

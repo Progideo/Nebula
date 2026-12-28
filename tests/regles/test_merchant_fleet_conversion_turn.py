@@ -1,4 +1,4 @@
-"""M15c. VC transformés sur une autre flotte du même marchand."""
+"""Le Marchand change des VC en VT vers une autre de ses flottes."""
 
 from dataclasses import replace
 from pathlib import Path

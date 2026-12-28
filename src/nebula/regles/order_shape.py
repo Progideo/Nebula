@@ -63,7 +63,7 @@ def order_shape(order: Order) -> bool:
         rule = VESSEL_TRANSFERS[order.action]
         return order.target is None if rule.destination_world or rule.same_fleet else _label(order.target)
     if order.action in ROBOT_ACTIONS:
-        # Lot R4 : « M_m T x R F_f » vise une flotte ; les autres ordres de robots, le monde seul.
+        # « M_m T x R F_f » vise une flotte ; les autres ordres de robots, le monde seul.
         return (type(order) is Order and _natural(order.amount) and order.amount > 0
                 and (_label(order.target) if order.action is Action.ROBOTS_TO_VC else order.target is None))
     if (order.action in ALL_RESEARCH_ACTIONS or order.action in INDUSTRY_ACTIONS
@@ -80,9 +80,7 @@ def order_shape(order: Order) -> bool:
     if order.action is Action.MEVA:
         return (type(order) is Order and order.target in MEVA_EFFECTS
                 and _natural(order.amount) and order.amount > 0)
-    # Le profil de combat vérifie la cible flotte lors de ses gardes.
-    # Les anciens lots gardent leur diagnostic d'exclusivité avant le refus.
-    # Les autres actions ne sont reconnues que pour compter l'exclusivité.
+    # Les gardes du combat vérifient plus tard que la flotte visée existe.
     return True
 
 
@@ -126,8 +124,7 @@ def exclusive_conflicts(orders: tuple[Order, ...], *, by_author=False) -> tuple[
     """Au plus un ordre exclusif par flotte et, sur un monde, par groupe de vaisseaux de protection (VI, VP)."""
     by_fleet = defaultdict(list)
     for order in orders:
-        # NBL-D398 (`by_author`, `complet/1`) : une flotte prise ce tour peut porter un ordre de l'ancien et du nouveau
-        # propriétaire.
+        # Une flotte prise ce tour peut porter un ordre de l'ancien et du nouveau propriétaire (NBL-D398, `by_author`).
         author = order.player if by_author else None
         if order.action in BATTERY_FIRES:
             by_fleet[author, order.subject, BATTERY_FLEET_FIRES.get(order.action, "vp")].append(order.id)

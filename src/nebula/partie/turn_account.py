@@ -27,7 +27,7 @@ _DONE = {
     Action.LOAD_ROBOTS: ("chargement_robots",), Action.UNLOAD_ROBOTS: ("dechargement_robots",),
     Action.ROBOT_ATTACK: ("attaque_robots",),
 }
-# NBL-D443 : ordres exécutés au maximum possible.
+# Ordres exécutés au maximum possible (NBL-D443).
 _DONE.update({action: (action.value,) for action in (
     Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP, Action.ROBOTS_TO_INDUSTRY,
     Action.RAISE_POPULATION_CAP, Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY)})
@@ -127,7 +127,7 @@ def _orders(result: Resolution, player: str, sent: dict) -> tuple[OrderAccount, 
         reached = None
         if order.action in (Action.MOVE, Action.ROUTE):
             reached = next((e.target for e in reversed(own) if e.kind in _STEPS and e.subject == order.subject), None)
-        # NBL-D339 : le code d'un cas non prévu pourrait révéler un élément caché ; il ne sort pas d'ici.
+        # Le code d'un cas non prévu pourrait révéler un élément caché ; il ne sort pas d'ici (NBL-D339).
         reason = UNFORESEEN if unforeseen_code(outcome) else outcome.reason
         found.append(OrderAccount(
             order, outcome.phase, outcome.applied, reason, done, reached,

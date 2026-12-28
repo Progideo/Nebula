@@ -1,4 +1,4 @@
-"""M15b, R02 VI.7.1, V.4 et VIII.1. Conversion locale au poids 11."""
+"""Le Marchand change des VC en VT au transfert (R02 § VI.7.1, V.4 et VIII.1)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -56,7 +56,7 @@ class MerchantConversionTests(unittest.TestCase):
         self.assertEqual(record(neutral_orbit.phase("11").fleets, "A-port").vt, 3)
 
     def test_turn_one_merchant_is_known_from_the_deposit(self):
-        """NBL-D104 : au tour 1, le rapport ne publie pas la classe ; le dépôt la tient de la fiche."""
+        """Au tour 1, le rapport ne publie pas la classe ; le dépôt la tient de la fiche (NBL-D104)."""
         from dataclasses import asdict, fields
         from nebula.partie.known_worlds import WorldDetails
         names = {f.name for f in fields(WorldDetails)}

@@ -154,9 +154,9 @@ def _entries(settings, entries, wanted):
 def _duration(choices, original=False):
     total, count = sum(choice.final_turn for choice in choices), len(choices)
     if original:
-        return round(Fraction(total, count))  # NBL-D466 : au demi exact, le tour pair, comme l'outil d'origine.
+        return round(Fraction(total, count))  # Au demi exact, le tour pair, comme l'outil d'origine (NBL-D466).
     whole, remainder = divmod(total, count)
-    # NBL-D06 : en cas de demi exact, conserver le tour supérieur.
+    # En cas de demi exact, conserver le tour supérieur (NBL-D06).
     return whole + (2 * remainder >= count)
 
 
@@ -208,7 +208,7 @@ def freeze_start(
             r = replace(r, population=settings.home_robots, capacity=max(r.capacity, settings.home_robots))
         worlds.append(World(cell.id, cell.links, cell.position, owner, r.population, r.capacity,
                             r.industries, r.mp, r.mining, r.vp, r.vi))
-    # NBL-D429 : les flottes de départ des parties d'origine sont en guerre ; en paix, elles ne captureraient rien.
+    # Les flottes de départ des parties d'origine sont en guerre ; en paix, elles ne captureraient rien (NBL-D429).
     peaceful = type(settings) is not ArchiveStartSettings
     fleets = tuple(Fleet(f"{home}-{i}", name, home, settings.fleet_vc, settings.fleet_vt, 0, peaceful)
                    for name, home in assignments for i in range(1, 6))

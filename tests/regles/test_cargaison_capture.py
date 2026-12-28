@@ -1,13 +1,12 @@
-"""Lot C4 de la cargaison de populations : profil `cargaison-populations/3`, déchargement sur un monde sans population,
-qui le prend.
+"""Décharger des populations sur un monde sans habitant le capture (NBL-D125 à NBL-D128).
 
 R02 § V.3 p. 24 (pour décharger des populations, « soit être en présence d'un monde n'ayant aucune population (ni
 même un robot). Dans ce dernier cas, le monde sera capturé » ; « Le déchargement ne peut donc pas servir d'arme pour
 envahir quelqu'un »), § VIII.1 p. 46 (poids 5 : « Les populations et robots déchargés par les flottes sont comptées
-comme des populations émigrées », puis « Résolution des conflits issus de l'émigration »), § IV.2 p. 15 et § VII.4
-p. 44 (un monde neutre est pris par le seul arrivant ou le plus nombreux, avec ses protections ; égalité : il reste
-neutre ; « Un monde sans population est toujours neutre »), § IV.6 p. 21 (au plus 10 au-delà de la limite).
-NBL-D125 à NBL-D128.
+comme des populations émigrées », puis « Résolution des conflits issus de l'émigration »), § IV.2 p. 15 et § VII.4 p.
+44 (un monde neutre est pris par le seul arrivant ou le plus nombreux, avec ses protections ; égalité : il reste
+neutre ; « Un monde sans population est toujours neutre »), § IV.6 p. 21 (au plus 10 au-delà de la limite). NBL-D125
+à NBL-D128.
 """
 
 from collections import Counter
@@ -20,29 +19,28 @@ from nebula.partie.checkpoint_format import encode_record
 from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.partie.known_fleets import carried_population
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from tests.aides.parties import avec, resoudre
+from tests.aides.parties import resoudre
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_cargaison_declarations as c3, test_cargaison_populations as c1, test_robotron_combat as r2
+from tests.regles import test_cargaison_declarations as cargaison_declarations, test_cargaison_populations as cargaison_populations, test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
-LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
-# Carte de C3 (voir `test_cargaison_declarations`) : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10
-# habitants, plafond 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre, ici vidé (0 habitant,
-# plafond 20). Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0. CAR 1 pour tous.
-STATE = replace(c3.STATE, game="cargaison-capture", profile=PROFILE)
+# Carte de `test_cargaison_declarations` : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10 habitants, plafond
+# 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre, ici vidé (0 habitant, plafond 20). Liaisons : M0–E0,
+# M0–J0, M0–N, E0–N, E0–P0, N–K0. CAR 1 pour tous.
+STATE = replace(cargaison_declarations.STATE, game="cargaison-capture", profile=PROFILE)
 
 
 def setup(*fleets, cargo=(), cp=(), dp=(), state=STATE, **worlds):
     worlds = {"N": {"population": 0}, **worlds}
-    return c3.setup(*fleets, cargo=cargo, cp=cp, dp=dp, state=state, **worlds)
+    return cargaison_declarations.setup(*fleets, cargo=cargo, cp=cp, dp=dp, state=state, **worlds)
 
 
 finish, refusal, load, unload, cargo, population, kinds, reason = (
-    c1.finish, c1.refusal, c1.load, c1.unload, c1.cargo, c1.population, c1.kinds, c1.reason)
-deposit, conditions, report = c3.deposit, c3.conditions, c3.report
+    cargaison_populations.finish, cargaison_populations.refusal, cargaison_populations.load, cargaison_populations.unload, cargaison_populations.cargo, cargaison_populations.population, cargaison_populations.kinds, cargaison_populations.reason)
+deposit, conditions, report = cargaison_declarations.deposit, cargaison_declarations.conditions, cargaison_declarations.report
 
 
 def emigrate(ident, player, source, target, amount):
@@ -64,7 +62,7 @@ class ProfileTests(unittest.TestCase):
 
 
     def test_same_format_as_c3(self):
-        # NBL-D125 : aucun champ nouveau ; l'instantané et le point de reprise ont les champs de `/2`.
+        # Aucun champ nouveau ; l'instantané et le point de reprise ont les champs de `/2` (NBL-D125).
         fe = war("FE", "E", "N", 4)
         here, there = setup(fe, cargo=(("FE", 4),)), setup(fe, cargo=(("FE", 4),), state=replace(STATE, profile=BASE))
         self.assertEqual(set(encode_record(here)), set(encode_record(there)))
@@ -174,7 +172,7 @@ class FlowTests(unittest.TestCase):
         fe, fk = war("FE", "E", "N", 4), replace(war("FK", "K", "N", 1), peaceful=True)
         state = setup(replace(fe, peaceful=True), fk, cargo=(("FE", 4),))
         now = [H - TICK]
-        app = c3.open_game(state, clock=lambda: now[0])
+        app = cargaison_declarations.open_game(state, clock=lambda: now[0])
         self.assertIsNotNone(app.submit("compte-e", 4, (unload("d", "E", "FE"),)).receipt)
         now[0] = H
         batch = app.close(4)
@@ -198,7 +196,7 @@ class FlowTests(unittest.TestCase):
         restored, plans = restore(payload, lambda: H)
         self.assertEqual(capture(restored, plans), payload)
         self.assertEqual(restored._publication._resolved[4].result, result)
-        restored.open(r2.following(state, result, "v5"), H + timedelta(days=7))
+        restored.open(robotron_combat.following(state, result, "v5"), H + timedelta(days=7))
 
     def test_pilot_carries_the_profile(self):
         from pathlib import Path
@@ -226,82 +224,7 @@ class FlowTests(unittest.TestCase):
                 game.open(nxt, H + timedelta(days=7))
 
 
-# --- Tirage : générateurs de C1 à C3 étendus aux mondes vides ------------------------------------------------
-
-
-def capture_state(rng, seed):
-    """Départ de `rights_state` (C3) dans `cargaison-populations/3`, où des mondes neutres sont vidés (deux sur
-    trois) ou laissés à quelques habitants sous un plafond nul (que l'ouverture peut vider)."""
-    state = c3.rights_state(rng, seed)
-    worlds = []
-    for w in state.worlds:
-        if w.owner is None and not w.mining_capacity and w.kind == "ordinaire" and rng.random() < 0.67:
-            w = (replace(w, population=0) if rng.random() < 0.75
-                 else replace(w, population=rng.randint(1, 4), cap=0))
-        worlds.append(w)
-    return avec(state, game=f"c4-{seed}", profile=PROFILE, worlds=tuple(worlds))
-
-
-def capture_orders(rng, state, ident):
-    """Lot de `rights_orders` (C3), plus des déchargements de ses flottes chargées sur les mondes neutres (vides ou
-    non), parfois avec une émigration vers le même monde, et des chargements sur le monde pris."""
-    orders = list(c3.rights_orders(rng, state, ident))
-    busy = {(o.action, o.subject) for o in orders}
-    worlds = {w.id: w for w in state.worlds}
-    carried = {e.fleet: e.count for e in state.population_cargo or ()}
-    out = []
-    for f in state.fleets:
-        here = worlds.get(f.world)
-        if f.owner != ident or here is None or here.owner is not None or not carried.get(f.id):
-            continue
-        if (UNLOAD, f.id) not in busy and rng.random() < 0.7:
-            out.append(unload(f"{ident.lower()}-v{len(out)}", ident, f.id,
-                              None if rng.random() < 0.6 else rng.randint(1, carried[f.id])))
-            if (LOAD, f.id) not in busy and rng.random() < 0.3:
-                out.append(load(f"{ident.lower()}-v{len(out)}", ident, f.id, rng.randint(1, 4)))
-            sources = [w for w in state.worlds if w.owner == ident and f.world in w.links and w.population > 2]
-            if sources and rng.random() < 0.3:
-                out.append(emigrate(f"{ident.lower()}-v{len(out)}", ident, sources[0].id, f.world, 1))
-    orders += out
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de C1 à C3 (`test_cargaison_declarations.check_turn`), puis ceux de C4.
-
-    Chaque déchargement sur un monde neutre se fait sur un monde vide au poids 4 ; un monde vide qui reçoit des
-    arrivants au poids 5 est pris par le plus nombreux d'entre eux (égalité : neutre) ; un monde neutre peuplé ne
-    reçoit aucun déchargement.
-    """
-    c3.check_turn(stats, state, result, app)
-    labels = [frame.phase for frame in result.phases]
-    before = {w.id: w for w in result.phases[labels.index("5") - 1].worlds}
-    after = {w.id: w for w in result.phase("5").worlds}
-    unloads = Counter()
-    for e in result.events:
-        if e.kind == "dechargement_populations" and before[e.target].owner is None:
-            stats["dechargements_monde_vide"] += 1
-            stats["depot_monde_neutre_peuple"] += bool(before[e.target].population)
-            unloads[e.target, e.player] += e.amount
-    arrivals = Counter()
-    for o in app._publication._resolved[result.turn].batch.orders:
-        if o.action is Action.EMIGRATE and before.get(o.target) is not None and before[o.target].owner is None:
-            arrivals[o.target, o.player] += o.amount
-    arrivals.update(unloads)
-    # Robots émigrés au même poids 5 sur ce monde : la résolution applique les règles des robots contre les humains
-    # (populations tuées, `capture_robots`), hors de l'oracle de C4. Cas atteint par ce fuzz depuis le lot Q, bloc E,
-    # dont le dépôt change les parties tirées.
-    robots = {e.target for e in result.events if e.phase == "5" and e.kind == "emigration_robots"}
-    stats["prises_avec_robots"] += len({w for w, _ in unloads} & robots)
-    for ident in {w for w, _ in unloads} - robots:
-        claims = {p: n for (w, p), n in arrivals.items() if w == ident}
-        top = max(claims.values())
-        leaders = [p for p, n in claims.items() if n == top]
-        expected = leaders[0] if len(leaders) == 1 else None
-        stats["prise_incoherente"] += after[ident].owner != expected
-        stats["prises_par_dechargement"] += expected is not None and ident in {w for w, p in unloads if p == expected}
-        stats["egalites_au_poids_5"] += expected is None
+# --- Tirage : générateurs de `test_cargaison_populations` à `test_cargaison_declarations` étendus aux mondes vides
 
 
 if __name__ == "__main__":

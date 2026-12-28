@@ -1,4 +1,4 @@
-"""R02 VI.2.2 p. 28 et VIII.1 p. 47, D18 et D19 : prise avec trésors embarqués."""
+"""R02 VI.2.2 p. 28 et VIII.1 p. 47, NBL-D18 et NBL-D19 : prise avec trésors embarqués."""
 
 from dataclasses import replace
 from unittest import TestCase
@@ -17,8 +17,8 @@ from tests.regles.test_treasure_route_turn import CARRIER, ON_BOARD, ROUTE, STAT
 
 A, B, C = "compte-A", "compte-B", "compte-C"
 FLEET, WORLD = TreasureLocation.FLEET, TreasureLocation.WORLD
-# La flotte et le monde N sont homonymes mais indépendants. Les deux VI
-# étrangers maintiennent B au sol et comptent, avec 10 coques, dans D18.
+# La flotte et le monde N sont homonymes mais indépendants. Les deux VI étrangers maintiennent B au sol et comptent,
+# avec 10 coques, dans NBL-D18.
 CARRIER_N = replace(VICTIM, id="N")
 SWORD = OrdinaryTreasure("epee-captee-privee", FLEET, "N", "épée", "brillant")
 DIAMOND = SpecialTreasurePiece("diamant-capte-prive", FLEET, "N", SpecialTreasure.SMALL_DIAMOND)

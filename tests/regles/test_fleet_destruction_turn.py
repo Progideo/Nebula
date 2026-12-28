@@ -1,4 +1,4 @@
-"""R02 III.4 / VII.1.6 / VII.4 : les vaisseaux, pas l'enveloppe, disparaissent."""
+"""Une flotte détruite perd ses vaisseaux mais continue d'exister, vide (R02 § III.4, VII.1.6 et VII.4)."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -59,8 +59,8 @@ class FleetDestructionTurn(unittest.TestCase):
                  (changed, "enveloppe_tierce_sur_monde_protege_hors_tranche", "A", "A"))
         for state, code, world_owner, envelope_owner in cases:
             with self.subTest(code=code):
-                # NBL-D105 (lot P3) : D15 là où la base refusait. A, seul camp en guerre (sa flotte, ou
-                # le VI de son monde), prend l'enveloppe de B, qui passe en guerre ; N inhabité reste neutre.
+                # NBL-D15 là où la base refusait (NBL-D105). A, seul camp en guerre (sa flotte, ou le VI de son monde),
+                # prend l'enveloppe de B, qui passe en guerre ; N inhabité reste neutre.
                 result = run(FIRE_A, state=state)
                 self.assertEqual(record(result.final.worlds, "N").owner, world_owner)
                 self.assertEqual(record(result.final.fleets, "FB"), Fleet("FB", envelope_owner, "N", 0, 0, 0, False))
@@ -82,16 +82,16 @@ class FleetDestructionTurn(unittest.TestCase):
                          [("tir_concentre", None, 2), ("perte_vc_combat", None, 1),
                           ("perte_mp_combat", None, 1), ("neutralisation_flotte_vide", "N", None)])
         leave = Order("fuite", "B", Action.MOVE, "FB", "S")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         volley(A_TO_B, C_TO_B, leave, state=state)
 
     def test_previous_profiles_keep_their_guards_and_surviving_fleets_are_unchanged(self):
         for profile in (COMPLETE_PROFILE, COMPLETE_PROFILE, COMPLETE_PROFILE, COMPLETE_PROFILE):
             state = replace(STATE, profile=profile)
             with self.subTest(profile=profile.slice):
-                # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+                # Règles du combat au complet (NBL-D163 à NBL-D168).
                 run(FIRE_A, state=state)
-                # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+                # Règles du combat au complet (NBL-D163 à NBL-D168).
                 run(FIRE_A, MOVE, state=state)
                 before = run(FIRE_A, MOVE, state=replace(BASE, profile=profile))
                 after = run(FIRE_A, MOVE, state=replace(BASE, profile=COMPLETE_PROFILE))
@@ -143,15 +143,15 @@ class FleetDestructionTurn(unittest.TestCase):
                 now = H
                 frozen = db.close(4)
                 db.prepare_draws(4, {})
-                # Avant le lot P3 (NBL-D105), la base refusait l'enveloppe d'un monde inhabité.
+                # L'enveloppe vide d'un monde inhabité ne bloque pas le tour (NBL-D105).
             with DurableGame.reopen(path, clock=clock) as db:
                 self.assertEqual(db.close(4), frozen)
                 self.assertEqual(db.report("compte-A"), reports[0])
                 self.assertEqual(db.report("compte-B"), reports[1])
                 with self.assertRaises(PublicationError):
                     db.publish(4)
-            # Reprise par le moteur corrigé : le même tour gelé se résout (D15 : A prend l'enveloppe FB)
-            # puis se publie, sans doublon.
+            # Reprise par le moteur corrigé : le même tour gelé se résout (NBL-D15 : A prend l'enveloppe FB) puis se
+            # publie, sans doublon.
             with DurableGame.reopen(path, clock=clock) as db:
                 self.assertEqual(db.close(4), frozen)
                 db.resolve(4)

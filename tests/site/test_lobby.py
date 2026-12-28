@@ -1,4 +1,5 @@
-"""NBL-D404 à D408 : comptes ouverts, inscriptions anonymes, départ, parties privées, administration. Aucun courriel réel."""
+"""Comptes ouverts, inscriptions anonymes, départ, parties privées, administration (NBL-D404 à NBL-D408). Aucun
+courriel réel."""
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
@@ -547,7 +548,7 @@ class GamesTests(SiteCase):
             self.site.advance()
         self.assertEqual([(g.id, g.turn) for g in self.lobby.games()], [(4, None), (3, 2), (2, None), (1, 1)])
         mails = self.mails()
-        # NBL-D417 : l'administrateur apprend la panne par courriel, sans attendre de lire le journal.
+        # L'administrateur apprend la panne par courriel, sans attendre de lire le journal (NBL-D417).
         alert = [m for m in mails if m.address == ADMIN]
         self.assertEqual([m.subject for m in alert], ["Nebula, administration : le tour 1 de « Partie n° 1 » ne passe pas"])
         self.assertIn(f"{URL}/admin", alert[0].body)
@@ -690,7 +691,7 @@ class GamesTests(SiteCase):
         self.assertEqual(sum(r.account is None for r in late), 1)
         self.assertTrue(all(r.played for r in late))  # Joué, même sans compte aujourd'hui.  # Le compte supprimé entre-temps ne se rattache pas.
         self.assertNotIn(gone, {r.account for r in late})
-        results = self.lobby.results(1)  # NBL-D419 : le classement complet est gardé, montré et envoyé.
+        results = self.lobby.results(1)  # Le classement complet est gardé, montré et envoyé (NBL-D419).
         self.assertEqual(len(results), 7)
         self.assertEqual([r.position for r in results], sorted(r.position for r in results))
         self.assertEqual({r.account for r in results}, {self.account(f"j{i}") for i in range(6)} | {None})
@@ -722,7 +723,8 @@ class GamesTests(SiteCase):
             self.assertIn(f">{r.player}{' (vous)' if r is player else ''}</th><td>{r.role.capitalize()}</td>", page["body"])
         self.assertIn(f"{first.player} remporte la partie", page["body"])
         self.assertIn("Points tour après tour", page["body"])
-        last = get("/partie/1/revoir", player.account)  # NBL-D421 : l'univers entier, tour par tour, après la fin seulement.
+        # L'univers entier, tour par tour, après la fin seulement (NBL-D421).
+        last = get("/partie/1/revoir", player.account)
         self.assertEqual(last["status"], "200")
         self.assertIn("Fin du tour 10", last["body"])
         self.assertIn('aria-label="Carte de l’univers à la fin du tour 10"', last["body"])
@@ -814,7 +816,7 @@ class GamesTests(SiteCase):
 
 
 class ShelfTests(SiteCase):
-    """NBL-D428 : une partie terminée se range sans rien perdre, ou s'efface après confirmation."""
+    """Une partie terminée se range sans rien perdre, ou s'efface après confirmation (NBL-D428)."""
 
     def setUp(self):
         super().setUp()

@@ -1,4 +1,4 @@
-"""Échéances fournies par un opérateur fictif, sans déclencheur ni transport."""
+"""Un tour se ferme à son échéance, se résout et se publie."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -16,9 +16,9 @@ from tests.aides.parties import avec, rapport
 from tests.partie.test_durable import PLAN
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, B_ORDERS, H, REFEREE, TICK, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 from tests.regles.test_research_turn import MEMBERS as FINAL_MEMBERS
-from tests.regles.test_terminal_combat_pilot import STATE as FINAL, previous_reports
+from tests.aides.situation_dernier_tour_de_combat import STATE as FINAL, previous_reports
 
 
 class ScheduledCycleTests(TestCase):

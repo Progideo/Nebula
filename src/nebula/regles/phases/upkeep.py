@@ -132,7 +132,7 @@ def settle_converted_growth(turn, world, population) -> None:
 
 
 def free_workers(turn, world) -> int:
-    """Habitants libres pour extraire des MP. Un monde pillé n'extrait rien, mais son compteur avance (D17).
+    """Habitants libres pour extraire des MP. Un monde pillé n'extrait rien, mais son compteur avance (NBL-D17).
 
     Qui naît ce tour n'extrait pas encore (NBL-D387), ni les robots construits ce tour (NBL-D79).
     """

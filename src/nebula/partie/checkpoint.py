@@ -145,7 +145,7 @@ def _restore_turn(app, plans, record):
     require((result.game, result.turn, result.revision, result.profile) ==
             (initial.game, number, initial.revision, initial.profile)
             and tuple(sorted(player.id for player in result.players)) == app._players)
-    # NBL-D340 : l'empreinte du fichier (`durable._digest`) atteste le contenu. La reprise ne recalcule aucune règle du
+    # L'empreinte du fichier (`durable._digest`) atteste le contenu (NBL-D340). La reprise ne recalcule aucune règle du
     # jeu ; la vérification par rejeu (NBL-D329) refait la partie à la demande.
     require(len({draw.key for draw in result.draws}) == len(result.draws))
     for draw in result.draws:
@@ -169,7 +169,7 @@ _JSON = json.JSONDecoder(object_pairs_hook=unique_fields)
 
 
 def _read_checkpoint(payload: str) -> Checkpoint:
-    """NBL-D403 : relit le point de reprise, sauf les tours dont le texte n'a pas changé d'un caractère.
+    """Relit le point de reprise, sauf les tours dont le texte n'a pas changé d'un caractère (NBL-D403).
 
     Un tour joué ne change plus, or chaque dépôt et chaque étape relisent toute la partie. La comparaison porte sur le
     texte entier : la moindre différence fait relire le tour, avec tous ses contrôles.

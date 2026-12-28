@@ -1,4 +1,4 @@
-"""R02 VII.3.6 et VIII.1 : cadeau raccordé au poids 17."""
+"""Offrir une flotte (R02 § VII.3.6, poids 17)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -16,8 +16,6 @@ from tests.regles.test_published_names_turn import MEMBERS
 from tests.regles.test_research_turn import record
 
 
-MOVE = Order("approche", "A", Action.MOVE, "FA", "N")
-GIFT = Order("cadeau", "A", Action.GIFT_FLEET, "FA", "B")
 REVERSE = Order("retour", "B", Action.GIFT_FLEET, "FB", "A")
 
 

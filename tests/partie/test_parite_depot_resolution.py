@@ -1,50 +1,5 @@
-"""Lots P1, P4, P2, P3, P5, P6, P7 et P8 de la parité dépôt-résolution : NBL-D55, NBL-D89, NBL-D103, NBL-D105,
-NBL-D106, NBL-D107, NBL-D156 à NBL-D159, NBL-D160 à NBL-D162 et NBL-D163 à NBL-D169.
-
-R02 § IV.7 pp. 21–22 (blocage par les VC adverses en guerre, sans distinction
-des mines ; une industrie bloquée « ne peut pas produire »), § VIII.1 pp. 46–47
-(production aux poids 6 et 7, capture après le poids 15, extraction puis
-activité à la mise au point) ; NBL-D07, NBL-D50, NBL-D51 et NBL-D55.
-
-Dans `blocage-industriel/1` et ses successeurs, une mine industrielle bloquée
-est relevée comme un monde ordinaire, et un monde qui change de propriétaire ou
-d'orbite à l'étape de capture ou de piratage reprend son relevé, au lieu des refus
-`blocage_industriel_minier_hors_tranche` et `blocage_industriel_variable_hors_tranche`.
-
-P4 (NBL-D89, NBL-D13) : dans ces mêmes profils, la mise au point d'une mine compte
-sa main-d'œuvre selon D13 (population nette, naissances comprises ; ouvriers des
-autres tâches et extraction retirés des industries actives), au lieu des refus
-`industrie_et_main_d_oeuvre_miniere_hors_tranche`, `emigration_et_mine_hors_tranche`
-et `croissance_et_main_d_oeuvre_miniere_hors_tranche`.
-
-P2 (NBL-D103) : le budget reste engagé au poids 1 ; le relevé est repris après
-chaque phase où l'orbite, le propriétaire, la défense ou la population d'un site
-change (arrivée, départ, tir, sondage, construction, transfert, émigration), pour
-la seule activité de la mise au point, au lieu des refus
-`blocage_industriel_variable_hors_tranche` et `emigration_et_blocage_hors_tranche`.
-
-P3 (NBL-D105) : dans tout profil de la capture ordinaire, un monde que la base refuse à
-l'étape de capture suit les règles complètes déjà retenues : enveloppes selon D15,
-protections du neutre comptées comme un camp, mine disputée neutralisée.
-
-P5 (NBL-D106, NBL-D107) : dans les profils anciens, là où la base refuse, D09 pour la prise d'une mine,
-blocage IV.7 de `blocage-industriel/1`, main-d'œuvre minière selon NBL-D89, et D15 pour une enveloppe sur un
-monde protégé hors capture.
-
-P6 (NBL-D156 à NBL-D159) : le dépôt refuse, avec le code de la résolution, un trajet par un monde protégé
-ou occupé connu d'un autre camp, un chargement de MP au-delà de la place et du stock connus, et une
-émigration dont la surpopulation est certaine par les seuls ordres de l'auteur. La résolution n'est pas touchée.
-
-P7 (NBL-D160 à NBL-D162) : quand le budget du poids 1 (blocage, surpopulation d'ouverture) ne couvre plus un lot
-qui tient dans le budget publié, les ordres de production s'exécutent par poids puis dans l'ordre de saisie, et
-ceux qui ne tiennent plus sont refusés (`budget_du_poids_1_insuffisant`) au lieu du tour entier.
-
-P8 (NBL-D163 à NBL-D169) : au poids 14, là où le profil refusait, les règles complètes du combat (chaînes, D11,
-flotte vidée, fuite, D12), un tir sans effet quand la flotte tireuse ou la cible est vide, la fuite par un trajet ou
-sous plusieurs tirs, la traversée d'un monde visé lue après les tirs, la flotte vidée par une embuscade immobilisée et
-plusieurs tirs sur les mêmes protections.
-Voir docs/archives/parite-depot-resolution.md.
-"""
+"""Ce que le dépôt accepte, la résolution sait le jouer : blocage industriel, main-d'œuvre des mines, captures, budget
+d'un monde et combats (NBL-D55, NBL-D89, NBL-D103 à NBL-D107, NBL-D156 à NBL-D169)."""
 
 from dataclasses import asdict, replace
 import unittest
@@ -57,7 +12,7 @@ from nebula.regles.result import Event, following_snapshot
 from nebula.regles.state import Fleet, FrozenOrders, MiningWorld, World
 from tests.aides import parties
 from tests.aides.parties import avec, etat, rapport, resoudre
-from tests.regles.test_blockade_turn import RESEARCH, STATE, a0, run, set_fleet
+from tests.aides.situation_blocage_industriel import RESEARCH, STATE, a0, run, set_fleet
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import record
 
@@ -67,13 +22,13 @@ def mine_of(state, ident="A0", capacity=1, turns=1):
     return avec(state, worlds=tuple(mine if w.id == ident else w for w in state.worlds))
 
 
-# Oracle R02 p. 22 sur une mine : A0, mine d'A de capacité 1 au compteur 1, 30 industries,
-# 100 habitants, 25 MP, 3 VI, 1 VP ; FA, 2 VC d'A en paix (D07) ; FB, 10 VC de B en guerre.
+# Oracle R02 p. 22 sur une mine : A0, mine d'A de capacité 1 au compteur 1, 30 industries, 100 habitants, 25 MP, 3 VI, 1
+# VP ; FA, 2 VC d'A en paix (NBL-D07) ; FB, 10 VC de B en guerre.
 MINE = mine_of(STATE)
 
 
 def refused(result, ident="investir"):
-    """NBL-D160 (lot P7) : motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué."""
+    """Motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué (NBL-D160)."""
     outcome = next(o for o in result.outcomes if o.id == ident)
     return None if outcome.applied else outcome.reason
 
@@ -83,7 +38,7 @@ def following(state, result, revision):
 
 
 class MineBlockadeTests(unittest.TestCase):
-    """NBL-D55 (1) : la mine bloquée suit le monde ordinaire, sans D13 dans `blocage-industriel/1`."""
+    """La mine bloquée suit le monde ordinaire, sans NBL-D13 dans `blocage-industriel/1` (NBL-D55, 1)."""
 
     def test_extraction_ignores_the_blockade_and_active_industries_lose_it(self):
         result = run(state=MINE)
@@ -105,9 +60,9 @@ class MineBlockadeTests(unittest.TestCase):
         result = run(state=replace(MINE, profile=COMPLETE_PROFILE))
         self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
 
-    def test_a_change_of_the_survey_during_the_turn_is_resumed_since_p2(self):
-        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1 ; refus avant P2,
-        # relevé repris depuis NBL-D103 (voir `VariableBlockadeTests`).
+    def test_a_change_of_the_survey_during_the_turn_is_resumed(self):
+        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1, qui est repris
+        # (NBL-D103, voir `VariableBlockadeTests`).
         arriving = set_fleet(set_fleet(MINE, "FB", world="N"), "FA", world="A0")
         arrival = Order("arrivee", "B", Action.MOVE, "FB", "A0")
         departure = Order("depart", "A", Action.EMIGRATE, "A0", "N", amount=1)
@@ -125,22 +80,22 @@ def idle_turns(state, result, count, play=None):
 
 
 class MineWorkforceTests(unittest.TestCase):
-    """NBL-D89 (lot P4) : D13 à la mise au point dans les profils du blocage qui ne l'avaient pas."""
+    """NBL-D13 à la mise au point dans les profils du blocage qui ne l'avaient pas (NBL-D89)."""
 
     def test_a_besieged_mine_no_longer_refuses_the_next_turn(self):
-        # Limite de NBL-D55 levée : A0, mine d'A de capacité 1 au compteur 1, 10 industries,
+        # A0, mine d'A de capacité 1 au compteur 1, 10 industries,
         # 5 habitants (plafond 5), 3 MP, 1 VI ; 10 VC de B en guerre. Le siège ramène
-        # l'activité à 0 et A0 extrait 1 MP (4 MP), avant comme après P4.
+        # l'activité à 0 et A0 extrait 1 MP (4 MP).
         state = avec(MINE, fleets=tuple(f for f in MINE.fleets if f.id != "FA"),
                         worlds=tuple(replace(w, industries=10, population=5, cap=5, mp=3, vi=1, vp=0)
                                      if w.id == "A0" else w for w in MINE.worlds))
         first = run(state=state)
         self.assertEqual((a0(first).mp, a0(first).active), (4, 0))
-        # Depuis P4 : 5 habitants, 1 à l'extraction ; 4 industries possibles, toutes bloquées.
+        # 5 habitants, 1 à l'extraction ; 4 industries possibles, toutes bloquées.
         second = idle_turns(state, first, 1)
         self.assertIn(Event("1", "blocage_industriel", "A0", "A", amount=4), second.events)
         self.assertEqual((a0(second).population, a0(second).mp, a0(second).active), (5, 5, 0))
-        # Mêmes valeurs qu'avec D13 de `mines-population-locale/1`, et les tours suivants se résolvent.
+        # Mêmes valeurs qu'avec NBL-D13 de `mines-population-locale/1`, et les tours suivants se résolvent.
         workforce = replace(state, profile=COMPLETE_PROFILE)
         self.assertEqual(a0(idle_turns(workforce, run(state=workforce), 1)), a0(second))
         later = idle_turns(state, first, 3)
@@ -166,7 +121,7 @@ def settle(state, *orders):
 
 
 class CaptureRetakeTests(unittest.TestCase):
-    """NBL-D55 (2) : le relevé est repris à l'étape de capture, comme NBL-D50."""
+    """Le relevé est repris à l'étape de capture, comme NBL-D50 (NBL-D55, 2)."""
 
     def test_a_contested_neutralization_retakes_the_survey_too(self):
         # Deux camps en guerre sur E0 non protégé : neutre à la capture, plus de relevé.
@@ -197,7 +152,7 @@ def besieged_by_pirate(profile, mine=False):
 
 
 class PiracyRetakeTests(unittest.TestCase):
-    """NBL-D55 (2) : le relevé est repris de même à l'étape du piratage automatique."""
+    """Le relevé est repris de même à l'étape du piratage automatique (NBL-D55, 2)."""
 
     PROFILES = (COMPLETE_PROFILE, COMPLETE_PROFILE, COMPLETE_PROFILE)
 
@@ -207,17 +162,16 @@ class PiracyRetakeTests(unittest.TestCase):
                 result = settle(besieged_by_pirate(profile, mine=True))
                 self.assertIn(Event("1", "blocage_industriel", "E0", "E", amount=4), result.events)
                 e0 = record(result.final.worlds, "E0")
-                # D13 : croissance à 11 et 2 MP extraites ; les 4 industries sont bloquées.
+                # Croissance à 11 et 2 MP extraites ; les 4 industries sont bloquées (NBL-D13).
                 self.assertEqual((e0.possession_turns, e0.mp, e0.active), (4, 22, 0))
 
 
 class VariableBlockadeTests(unittest.TestCase):
-    """NBL-D103 (lot P2) : budget du poids 1 engagé, relevé repris après chaque phase.
+    """Budget du poids 1 engagé, relevé repris après chaque phase (NBL-D103).
 
-    Oracle R02 p. 22 (`test_blockade_turn.STATE`, `blocage-industriel/1`) : A0, monde d'A de
+    Oracle R02 p. 22 (`situation_blocage_industriel.STATE`, `blocage-industriel/1`) : A0, monde d'A de
     30 industries, 100 habitants, 25 MP, 3 VI et 1 VP ; FA, 2 VC d'A en paix ; FB, 10 VC de B
     en guerre. Défense 9 : 1 UP bloquée au poids 1, budget 24 UP, 24 industries actives sans ordre.
-    Chaque cas est refusé avant P2 (`before_p2`) et résolu depuis.
     """
 
     def outcome(self, *orders, state=STATE, code="blocage_industriel_variable_hors_tranche"):
@@ -267,10 +221,10 @@ class VariableBlockadeTests(unittest.TestCase):
         self.assertEqual((world.owner, world.active), ("B", 25))
 
 
-# -- Lot P3 (NBL-D105) : règles complètes de capture là seulement où la base refuse. ---------------------
+# -- NBL-D105 : règles complètes de capture là seulement où la base refuse. ---------------------
 
 V6, V7 = COMPLETE_PROFILE, COMPLETE_PROFILE
-# Profil qui porte toutes ces règles (D15, protections du neutre, `neutralisation-mines/1`).
+# Profil qui porte toutes ces règles (NBL-D15, protections du neutre, `neutralisation-mines/1`).
 COMPLETE = COMPLETE_PROFILE
 
 
@@ -314,11 +268,10 @@ def armed(ident, owner, vc, world="N", peaceful=False):
     return Fleet(ident, owner, world, vc, 0, 0, peaceful)
 
 
-class P3CaptureTests(unittest.TestCase):
-    """NBL-D105 : chaque refus de capture du lot P3, refusé sous `before_p3`, puis résolu.
+class CaptureTests(unittest.TestCase):
+    """Les captures disputées se résolvent, mondes et flottes compris (NBL-D105).
 
-    L'issue est celle du profil qui porte la règle (`enveloppes-protections-neutres/1`) pour le monde et
-    les flottes ; les tours suivants sans ordre se résolvent. R02 § VII.4 p. 44 (« le monde est capturé
+    Les tours suivants sans ordre se résolvent. R02 § VII.4 p. 44 (« le monde est capturé
     ainsi que toutes les flottes vides qui s'y trouvent », « un monde sans population est toujours
     neutre »), § VII.2 p. 41 (le joueur neutre « est en guerre avec tout le monde »), § III.1.6 p. 8 et
     § III.1.5 p. 7 (mine neutre : ni MP ni croissance au tour) ; NBL-D15, NBL-D52.
@@ -358,8 +311,8 @@ class P3CaptureTests(unittest.TestCase):
                          (None, 10))
 
     def test_a_captured_envelope_is_at_war_for_its_new_owner(self):
-        # N, à E, sans protection ni flotte d'E en guerre ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E en
-        # paix. A prend N et FV ; FV ne reprend pas la paix de l'ancien propriétaire (D15).
+        # N, à E, sans protection ni flotte d'E en guerre ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E en paix. A prend
+        # N et FV ; FV ne reprend pas la paix de l'ancien propriétaire (NBL-D15).
         result = self.check((V6, COMPLETE_PROFILE, COMPLETE_PROFILE),
                             "posture_enveloppe_capturee_hors_tranche",
                             {"owner": "E"}, armed("FA", "A", 4), envelope("FV", "E"))
@@ -376,9 +329,8 @@ class P3CaptureTests(unittest.TestCase):
                          (None, 0))
 
     def test_neutral_protections_are_a_war_camp(self):
-        # N neutre, sans population, 1 VI ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E. Le VI du neutre et
-        # FA font deux camps : FV devient neutre, en guerre ; N garde son VI. v7 porte D15, pas les
-        # protections du neutre ; `neutralisation-mines/1` non plus.
+        # N neutre, sans population, 1 VI ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E. Le VI du neutre et FA font deux
+        # camps : FV devient neutre, en guerre ; N garde son VI.
         result = self.check((V7, COMPLETE_PROFILE, V6), "enveloppe_protection_neutre_hors_tranche",
                             {"population": 0, "vi": 1}, armed("FA", "A", 4), envelope("FV", "E"))
         self.assertEqual(self.fleet(result, "FV"), envelope("FV", None, peaceful=False))
@@ -397,7 +349,7 @@ class P3CaptureTests(unittest.TestCase):
         self.assertFalse(any(e.subject == "N" and e.kind in ("croissance", "extraction_mp") for e in result.events))
 
 
-# -- Lot P5 (NBL-D106, NBL-D107) : profils anciens, là seulement où la base refuse. ---------------------
+# -- NBL-D106, NBL-D107 : profils anciens, là seulement où la base refuse. ---------------------
 
 
 def played(state, *orders):
@@ -407,7 +359,7 @@ def played(state, *orders):
     return result
 
 
-# -- Lot P6 (NBL-D156 à NBL-D159) : refus au dépôt des levées certaines par les seuls ordres de l'auteur. -------
+# -- NBL-D156 à NBL-D159 : refus au dépôt des levées certaines par les seuls ordres de l'auteur. -------
 
 V1 = COMPLETE_PROFILE
 
@@ -420,18 +372,6 @@ def deposit_codes(state, *orders, player="A", car=True):
     return {d.code: d.orders for d in review.diagnostics if d.severity == "erreur"}, review
 
 
-def submitted(state, player, *orders):
-    """Erreurs du dépôt réel (`GameTurns.submit`), qui lit la CAR de la fiche du joueur."""
-    from nebula.partie.turn_records import Mode
-    from nebula.partie.turns import GameTurns
-    from tests.partie.test_turns import H, TICK
-    reports = tuple(rapport(*parties.vue(state, p.id)) for p in state.players)
-    app = GameTurns({"c-" + p.id: p.id for p in state.players}, reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
-    app.open(state, H)
-    review = app.submit("c-" + player, state.turn, orders).review
-    return {d.code for d in review.diagnostics if d.severity == "erreur"}
-
-
 def p6_galaxy(profile, n, *fleets):
     """`galaxy`, avec 10 industries sur A0 : A dispose de 5 UP (5 MP) pour émigrer."""
     state = galaxy(profile, n, *fleets)
@@ -441,10 +381,10 @@ def p6_galaxy(profile, n, *fleets):
 ROUTE_PROFILES = (COMPLETE_PROFILE, V1, COMPLETE_PROFILE, COMPLETE_PROFILE)
 
 
-class P6TransitTests(unittest.TestCase):
-    """NBL-D156 : un trajet par un monde observé, protégé et qui n'est pas à l'auteur, ou, sans embuscade, par un
-    monde où une flotte d'un autre camp est publiée, lève toujours (`transit_outside_slice`, `plan_fleet_ambushes`).
-    R02 § VIII.1 p. 47 (déplacements au poids 14) ; NBL-D70 (même contrôle dans la garde du Robotron)."""
+class TransitTests(unittest.TestCase):
+    """Un trajet par un monde observé, protégé et qui n'est pas à l'auteur, ou, sans embuscade, par un monde où une
+    flotte d'un autre camp est publiée, lève toujours (`transit_outside_slice`, `plan_fleet_ambushes`) (NBL-D156). R02
+    § VIII.1 p. 47 (déplacements au poids 14) ; NBL-D70 (même contrôle dans la garde du Robotron)."""
 
     ROUTE = RouteOrder("r", "A", Action.ROUTE, "FA", path=("N", "E0"))
 
@@ -482,9 +422,10 @@ class P6TransitTests(unittest.TestCase):
         self.assertEqual(record(played(state, self.ROUTE, give).final.fleets, "FA").world, "A0")
 
 
-class P6CrowdingTests(unittest.TestCase):
-    """NBL-D158 : émigration qui surpeuple à coup sûr un monde observé (`surpopulation_a_l_arrivee`,
-    `surpopulation_et_mine_hors_tranche`). R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5) ; NBL-D53."""
+class CrowdingTests(unittest.TestCase):
+    """Émigration qui surpeuple à coup sûr un monde observé (`surpopulation_a_l_arrivee`,
+    `surpopulation_et_mine_hors_tranche`) (NBL-D158). R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5) ;
+    NBL-D53."""
 
     MIGRATE = Order("e", "A", Action.EMIGRATE, "A0", "N", amount=1)
 
@@ -496,7 +437,7 @@ class P6CrowdingTests(unittest.TestCase):
         self.assertNotIn("e", {i for ids in errors.values() for i in ids})
 
 
-# --- Lot P7 (NBL-D160 à NBL-D162) : budget du poids 1 plus bas que le budget publié ---------------------------------
+# --- NBL-D160 à NBL-D162 : budget du poids 1 plus bas que le budget publié ---------------------------------
 
 P7_PROFILES = (COMPLETE_PROFILE, V6, V7, COMPLETE_PROFILE)
 # N, à E : 10 habitants (plafond 12), 10 industries, 20 MP, 2 VI ; FA, 8 VC d'A en guerre (posture cachée au dépôt).
@@ -522,10 +463,10 @@ def applied(result, *idents):
     return [refused(result, ident) for ident in idents]
 
 
-class P7BudgetTests(unittest.TestCase):
-    """NBL-D160 : un lot dans le budget publié s'exécute dans le budget du poids 1, par poids (R02 § VIII.1 p. 46 :
-    constructions et recherche au poids 3, plafond au poids 4, émigration au poids 5, industries au poids 6), puis
-    dans l'ordre de saisie (NBL-D40) ; un ordre qui dépasse le reste est refusé en entier, sans dépense
+class BudgetTests(unittest.TestCase):
+    """Un lot dans le budget publié s'exécute dans le budget du poids 1, par poids (R02 § VIII.1 p. 46 : constructions
+    et recherche au poids 3, plafond au poids 4, émigration au poids 5, industries au poids 6), puis dans l'ordre de
+    saisie (NBL-D40, NBL-D160) ; un ordre qui dépasse le reste est refusé en entier, sans dépense
     (`budget_du_poids_1_insuffisant`), et les suivants sont encore examinés. R02 § IV.7 pp. 21–22 ; NBL-D103."""
 
     def test_weight_comes_before_entry_order(self):
@@ -548,14 +489,14 @@ class P7BudgetTests(unittest.TestCase):
                 self.assertEqual((outcome.player, outcome.phase), ("E", "6"))
 
 
-# -- Lot P8 (NBL-D163 à NBL-D169) : règles complètes du combat là où le profil refusait. --------------------------
+# -- NBL-D163 à NBL-D169 : règles complètes du combat là où le profil refusait. --------------------------
 
 def fire(ident, player, shooter, target, conditional=False):
     return Order(ident, player, Action.CONDITIONAL_FIRE if conditional else Action.FIRE, shooter, target)
 
 
 def p8_check(test, state, orders, code, idle=3):
-    """Refusé sous `before_p8` avec `code`, résolu ensuite, et les `idle` tours suivants sans ordre aussi."""
+    """Le lot est résolu, et les `idle` tours suivants sans ordre aussi."""
     result = played(state, *orders)
     p3_idle_turns(state, result, idle)
     return result
@@ -571,7 +512,7 @@ def losses(result, fleet):
             and e.kind.startswith("perte_")}
 
 
-class P8CombatTests(unittest.TestCase):
+class CombatTests(unittest.TestCase):
     """NBL-D163 (classe (a)) : les règles des profils plus récents, là où le profil refusait. R02 § VII.1.2 p. 37
     (n arrondi au supérieur, pertes ⌈n × CD⌉), § VII.1.6 p. 41 (CDef de fuite divisé par deux ; « Si pendant sa fuite
     une flotte perd tous ses vaisseaux, […] son déplacement n'a donc pas lieu »), § VIII.1 p. 47 ; NBL-D11, NBL-D12,
@@ -610,7 +551,7 @@ class P8CombatTests(unittest.TestCase):
         self.assertEqual(where(record(result.phase("14").fleets, "FE")), ("N", 0))
 
 
-class P8EmptyFleetTests(unittest.TestCase):
+class EmptyFleetTests(unittest.TestCase):
     """NBL-D164 (classe (c)) : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet
     sur sa cible, motivé (`flotte_vide`, `cible_vide`). Le tir d'une flotte armée sur une cible vide reste une agression
     (R02 § VII.1.3 p. 39, « Est considéré comme une agression tout tir » ; § VIII.1 p. 47, chaque acte de combat est noté
@@ -659,10 +600,10 @@ class P8EmptyFleetTests(unittest.TestCase):
         self.assertEqual(record(result.phase("14").fleets, "FE").vc, 3)
 
 
-class P8FleeTests(unittest.TestCase):
+class FleeTests(unittest.TestCase):
     """NBL-D165 (classe (c)) : « Toute flotte qui était présente sur un monde et qui le quitte au tour suivant est
-    considérée comme étant en fuite. La flotte n'est en fuite que sur le monde d'où elle part » (R02 § VII.1.6 p. 40) :
-    un trajet fuit comme un saut direct, et la défense de fuite vaut aussi sous plusieurs tirs (D11)."""
+    considérée comme étant en fuite. La flotte n'est en fuite que sur le monde d'où elle part » (R02 § VII.1.6 p. 40)
+    : un trajet fuit comme un saut direct, et la défense de fuite vaut aussi sous plusieurs tirs (NBL-D11)."""
 
     def test_a_route_flees_from_its_origin(self):
         # 10 VC (n = 5) sur 10 VC qui partent par N → E0 → A0 : 3 pertes ; 7 VC arrivent à A0.
@@ -675,7 +616,7 @@ class P8FleeTests(unittest.TestCase):
                 self.assertEqual(where(record(result.phase("14").fleets, "FE")), ("A0", 7))
 
     def test_a_fleeing_target_under_several_shots_keeps_its_flight_defence(self):
-        # 4 + 4 VC : D11, n = 4 ; CD 1/2 : 2 pertes (4 sans la fuite).
+        # 4 + 4 VC : NBL-D11, n = 4 ; CD 1/2 : 2 pertes (4 sans la fuite).
         for profile in (V7, COMPLETE_PROFILE):
             state = galaxy(profile, {}, armed("FA", "A", 4), armed("FP", "P", 4), armed("FE", "E", 10))
             orders = (fire("a", "A", "FA", "FE"), fire("p", "P", "FP", "FE"), Order("e", "E", Action.MOVE, "FE", "E0"))
@@ -685,13 +626,13 @@ class P8FleeTests(unittest.TestCase):
                 self.assertEqual(where(record(result.final.fleets, "FE")), ("E0", 8))
 
 
-class P8TraversalTests(unittest.TestCase):
+class TraversalTests(unittest.TestCase):
     """NBL-D166 (classe (c)) : R02 § VIII.1 p. 47, au poids 14, applique les dégâts (« phase 1 : on détruit les
     vaisseaux de protection »), puis la « Résolution des déplacements (Reste-t-il des vaisseaux à la flotte ?
     Embuscades) » : un trajet par un monde dont les protections sont visées lit l'état d'après ces tirs."""
 
     def test_a_route_through_a_world_whose_protections_are_destroyed_passes(self):
-        # N, monde d'E à 1 VI : FA (4 VC) le détruit ; FB passe par N vers E0. Le dépôt de P6 l'admet (tir de l'auteur).
+        # N, monde d'E à 1 VI : FA (4 VC) le détruit ; FB passe par N vers E0. Le dépôt l'admet : l'auteur tire lui-même.
         for profile in (V7, COMPLETE_PROFILE, COMPLETE_PROFILE):
             state = galaxy(profile, {"owner": "E", "vi": 1}, armed("FA", "A", 4),
                            armed("FB", "A", 3, world="A0"))
@@ -707,13 +648,13 @@ class P8TraversalTests(unittest.TestCase):
         state = galaxy(V7, {"owner": "E", "vi": 9}, armed("FA", "A", 4), armed("FB", "A", 3, world="A0"))
         orders = (Order("a", "A", Action.FIRE_PROTECTIONS, "FA"),
                   RouteOrder("b", "A", Action.ROUTE, "FB", path=("N", "E0")))
-        # Lot Q, bloc D (NBL-D244) : les VI restants d'E embusquent FB à N.
+        # Les VI restants d'E embusquent FB à N (NBL-D244).
         result, refusal = parties.issue(state, orders, 0)
         self.assertIsNone(refusal)
         self.assertIn(("embuscade", "N"), {(e.kind, e.target) for e in result.events if e.subject == "FB"})
 
 
-class P8AmbushTests(unittest.TestCase):
+class AmbushTests(unittest.TestCase):
     """NBL-D167 (classe (c)) : « Si suite à une embuscade une flotte devient vide, elle est immobilisée et reste sur le
     monde où elle a subi l'embuscade. Elle devient alors soit neutre ou est capturée selon la situation » (R02 § VII.1.5
     p. 40)."""
@@ -729,13 +670,13 @@ class P8AmbushTests(unittest.TestCase):
                 self.assertEqual(where(record(result.phase("14").fleets, "FB"), "vt"), ("N", 0, 0))
                 self.assertEqual([e.kind for e in result.events if e.subject == "FB" and e.phase == "14"],
                                  ["saut_trajet", "embuscade", "perte_vc_embuscade"])
-                # À la capture, l'enveloppe suit le seul camp en guerre de N (D15).
+                # À la capture, l'enveloppe suit le seul camp en guerre de N (NBL-D15).
                 self.assertEqual(record(result.final.fleets, "FB").owner, "E")
 
 
-class P8CheckpointTests(unittest.TestCase):
-    """NBL-D169 : le point de reprise recalcule les tirs sans effet et vérifie le trajet arrêté par une embuscade
-    (`_valid_result_combat_fallback`) ; le dossier de rejeu d'arbitrage redonne le même résultat."""
+class CheckpointTests(unittest.TestCase):
+    """Le point de reprise recalcule les tirs sans effet et vérifie le trajet arrêté par une embuscade
+    (`_valid_result_combat_fallback`) ; le dossier de rejeu d'arbitrage redonne le même résultat (NBL-D169)."""
 
     def test_restore_recomputes_the_idle_shots_and_replay_matches(self):
         from pathlib import Path

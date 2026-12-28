@@ -1,3 +1,5 @@
+"""Le pillage et le nom d'un monde en fin de tour, sans tour complet."""
+
 import unittest
 
 from nebula.regles.world_phase import WorldAtWeight16

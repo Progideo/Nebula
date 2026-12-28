@@ -28,7 +28,8 @@ class DurabilityError(ValueError):
     """Point de reprise absent, incohérent ou incompatible, ou écriture échouée."""
 
 
-# NBL-D434 : une seule partie entière en texte à la fois dans le processus. Toujours pris avant le verrou de SQLite, jamais après.
+# Une seule partie entière en texte à la fois dans le processus (NBL-D434). Toujours pris avant le verrou de SQLite,
+# jamais après.
 _heavy = RLock()
 
 

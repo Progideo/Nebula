@@ -1,4 +1,4 @@
-"""R02 V.2, VI.2 et VIII.1 : pillage d'un monde contrôlé par le Pirate."""
+"""Le Pirate pille un monde qu'il contrôle (R02 § V.2, VI.2 et VIII.1)."""
 
 from dataclasses import replace
 import unittest

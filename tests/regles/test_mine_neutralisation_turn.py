@@ -1,4 +1,4 @@
-"""R02 III.1.5–6 et VII.4 : une mine neutre n'a pas de compteur ni d'extraction."""
+"""Une mine disputée devient neutre, sans compteur ni extraction (R02 § III.1.5, III.1.6 et VII.4)."""
 
 from dataclasses import fields, replace
 import unittest
@@ -26,11 +26,6 @@ STATE = avec(BASE, profile=COMPLETE_PROFILE, plunder_grants=(),
                         Fleet("FB", "B", "N", 0, 1, 0, peaceful=False),
                         Fleet("FC", "C", "N", 0, 1, 0, peaceful=False)))
 MEMBERS = {f"compte-{player}": player for player in "ABC"}
-
-
-def next_state(state, result):
-    return avec(state, turn=state.turn + 1, worlds=result.final.worlds, fleets=result.final.fleets,
-                   plunder_grants=result.plunder_grants)
 
 
 def initial_reports(state=STATE):
@@ -64,8 +59,8 @@ class MineNeutralisationTests(unittest.TestCase):
         for profile in (COMPLETE_PROFILE, COMPLETE_PROFILE):
             old = replace(STATE, profile=profile)
             with self.subTest(profile=profile.slice):
-                # NBL-D105 (lot P3) : là où la base refusait, la mine est neutralisée comme ici
-                # (30 habitants, 7 MP, capacité 4, sans compteur ni extraction).
+                # Là où la base refusait, la mine est neutralisée comme ici (30 habitants, 7 MP, capacité 4, sans
+                # compteur ni extraction) (NBL-D105).
                 fallback = finish(old, ())
                 self.assertEqual((fallback.final.worlds, fallback.final.fleets, fallback.events),
                                  (first.final.worlds, first.final.fleets, first.events))

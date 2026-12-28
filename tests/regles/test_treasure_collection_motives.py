@@ -1,4 +1,5 @@
-"""Oracles R02 §§ III.6, VI.3–3.1 et conventions D22–D25 pour l'inventaire statique."""
+"""Les points des trésors par motif : pièces, familles et musées (R02 § III.6, VI.3 et VI.3.1 ; NBL-D22 à NBL-D25).
+"""
 
 from types import SimpleNamespace
 import unittest

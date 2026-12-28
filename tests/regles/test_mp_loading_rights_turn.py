@@ -1,4 +1,4 @@
-"""R02 V.3 et VII.3.2 : C/N et chargement des matières premières au poids 13."""
+"""Charger des MP chez un autre joueur, avec son autorisation (R02 § V.3 et VII.3.2)."""
 
 from dataclasses import replace
 from datetime import timedelta

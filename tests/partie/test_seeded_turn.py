@@ -1,4 +1,4 @@
-"""T11 : même graine plus même lot signifie mêmes tirages, sans plan manuel."""
+"""Même graine et mêmes ordres donnent les mêmes tirages au sort."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,7 +14,7 @@ from tests.aides.parties import rapport
 from tests.partie.test_durable import PLAN
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, B_ORDERS, H, TICK, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 SEED = "ab" * 32
 

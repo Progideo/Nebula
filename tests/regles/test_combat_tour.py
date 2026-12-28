@@ -1,4 +1,4 @@
-"""Oracles T06b pour le tour et la confidentialité, distincts du calcul du duel."""
+"""Un duel entre flottes dans un tour entier : pertes, ripostes et ce que chacun en apprend."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -36,9 +36,6 @@ FIRE_A = Order("z-tir-A", "A", Action.FIRE, "FA", "FB")
 FIRE_B = Order("a-tir-B", "B", Action.FIRE, "FB", "FA")
 IF_A = replace(FIRE_A, action=Action.CONDITIONAL_FIRE)
 IF_B = replace(FIRE_B, action=Action.CONDITIONAL_FIRE)
-MOVE_B = Order("b-fuite", "B", Action.MOVE, "FB", "A0")
-
-
 def resolve(orders, state=STATE):
     draw = Mock(side_effect=AssertionError("le duel ne consomme pas de tirage"))
     result = resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), draw)

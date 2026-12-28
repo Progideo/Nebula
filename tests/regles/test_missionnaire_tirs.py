@@ -1,47 +1,42 @@
-"""Lot « Martyrs » : profil `missionnaire-tirs/1`, tirs sur les populations et les industries dans la chaîne du
-Missionnaire, convertis d'un monde tués, martyrs et points.
+"""Tirer sur un monde à convertis : pertes, martyrs et points (NBL-D179 à NBL-D185).
 
 R02 § VII.1.1 p. 36 (« Les populations (sans distinction de convertis et de non-convertis) Les VP seront détruits
 avant les populations » ; « F_f * P », « F_f * I »), § VI.4 p. 29 (« 2 points par martyr », « Un martyr est une
 population convertie tuée par un autre joueur », « Sauf si la personne tuant le converti est celle à qui le
 missionnaire a déclaré le Jihad » ; « Il perd un point par vaisseau, population ou par industrie qu'il détruit en
-combat sauf s'il a déclaré le Jihad à cet adversaire »), § VI.4.1 p. 29 (Jihad, monde corrompu), § VI.4.2 p. 30
-(une flotte ne tire pas sélectivement), § VI.1 p. 27 et § VI.3 p. 28 (−1 par population détruite), § VII.4 p. 44
-(« Un monde sans population est toujours neutre »), § VIII.1 p. 47 (poids 14). NBL-D179 à NBL-D185.
+combat sauf s'il a déclaré le Jihad à cet adversaire »), § VI.4.1 p. 29 (Jihad, monde corrompu), § VI.4.2 p. 30 (une
+flotte ne tire pas sélectivement), § VI.1 p. 27 et § VI.3 p. 28 (−1 par population détruite), § VII.4 p. 44 (« Un
+monde sans population est toujours neutre »), § VIII.1 p. 47 (poids 14). NBL-D179 à NBL-D185.
 """
 
-from collections import Counter
 from dataclasses import replace
 import re
 import unittest
 
 from nebula.partie.checkpoint import capture, restore
 from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
-from nebula.regles.combat_turn import split_cargo_loss
-from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import Jihad
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Converts
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_missionnaire_cargaison as c5
+from tests.regles import test_missionnaire_cargaison as missionnaire_cargaison
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
-BASE = COMPLETE_PROFILE
 FP, FI = Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES
 NEW_KINDS = ("convertis_avant_tir", "convertis_tues_par_tir", "martyrs_tir_populations")
-# Carte de M3 sous C5 : E0 (E), J0 (J), K0 (K), M0 (M), P0 (P), 10 habitants ; N neutre. M, J, K Missionnaires ;
-# E, P Empereurs ; ATT, DEF et CAR 1 : 10 VC tuent 5 populations.
-STATE = replace(c5.STATE, game="missionnaire-tirs", profile=PROFILE)
+# Carte de `test_missionnaire_conversion` sous `test_missionnaire_cargaison` : E0 (E), J0 (J), K0 (K), M0 (M), P0 (P),
+# 10 habitants ; N neutre. M, J, K Missionnaires ; E, P Empereurs ; ATT, DEF et CAR 1 : 10 VC tuent 5 populations.
+STATE = replace(missionnaire_cargaison.STATE, game="missionnaire-tirs", profile=PROFILE)
 
 
 def scene(*fleets, state=STATE, **kwargs):
-    return c5.scene(*fleets, state=state, **kwargs)
+    return missionnaire_cargaison.scene(*fleets, state=state, **kwargs)
 
 
 def finish(*orders, state=STATE, draws=None):
-    return c5.finish(*orders, state=state, draws=draws)
+    return missionnaire_cargaison.finish(*orders, state=state, draws=draws)
 
 
 def fire(ident, player, fleet, action=FP):
@@ -56,18 +51,10 @@ def motives(result, ident):
     return dict(result.score(ident).motives)
 
 
-def refusal(state, *orders):
-    try:
-        finish(*orders, state=state)
-    except (InvalidTurn, UnsupportedScenario) as error:
-        return str(error)
-    return None
-
-
 def played(state, lots, seed=4):
     """Un tour joué par `GameTurns` (dépôt, `close`, `resolve`, `publish`) puis capturé ; rend (résultat, texte)."""
     now = [H - TICK]
-    app = c5.open_game(state, clock=lambda: now[0])
+    app = missionnaire_cargaison.open_game(state, clock=lambda: now[0])
     for player, orders in lots.items():
         submitted = app.submit("compte-" + player.lower(), state.turn, orders)
         assert submitted.receipt is not None, submitted.review
@@ -102,8 +89,8 @@ class MartyrTests(unittest.TestCase):
             ("convertis_tues_par_tir", "J0", "E", "M", 2), ("martyrs_tir_populations", "J0", "M", "E", 2)])
         self.assertEqual(motives(result, "M")["martyrs"], 4)
         self.assertEqual(motives(result, "E")["populations_detruites"], -5)
-        self.assertEqual(c5.faiths(result)["J0"], ("M", 2))
-        self.assertEqual(c5.world(result, "J0", "14").population, 5)
+        self.assertEqual(missionnaire_cargaison.faiths(result)["J0"], ("M", 2))
+        self.assertEqual(missionnaire_cargaison.world(result, "J0", "14").population, 5)
 
     def test_half_unit_goes_to_the_non_converts(self):
         # 5 tués sur 10 habitants dont 5 convertis : 2,5 convertis, la demi-unité aux non-convertis (NBL-D53).
@@ -151,8 +138,8 @@ class MartyrTests(unittest.TestCase):
         state = scene(war("FE", "E", "J0", 40), converts=(Converts("J0", "M", 4),))
         result = finish(fire("e", "E", "FE"), state=state)
         self.assertIn(("monde_vide_apres_tir", "J0", None, "J", None), kinds(result, "monde_vide_apres_tir"))
-        self.assertNotIn("J0", c5.faiths(result))
-        self.assertIsNone(c5.world(result, "J0").owner)
+        self.assertNotIn("J0", missionnaire_cargaison.faiths(result))
+        self.assertIsNone(missionnaire_cargaison.world(result, "J0").owner)
         self.assertEqual(motives(result, "M")["martyrs"], 8)
 
     def test_world_left_fully_converted_passes_to_the_faith(self):
@@ -162,7 +149,7 @@ class MartyrTests(unittest.TestCase):
         lost = kinds(result, "convertis_tues_par_tir")[0][-1]
         self.assertEqual(lost, 4)
         # 5 convertis pour 5 habitants : le monde entièrement converti passe à M à l'étape de capture.
-        self.assertEqual(c5.world(result, "J0").owner, "M")
+        self.assertEqual(missionnaire_cargaison.world(result, "J0").owner, "M")
 
 
 # --- Point de reprise -----------------------------------------------------------------------------------------
@@ -199,89 +186,6 @@ class FlowTests(unittest.TestCase):
 # tours sans ordre ; une levée est classée « information cachée », « limite de la base » (le même lot sans ses tirs
 # sur un monde lève aussi) ou « seul », réduite par ddmin. Chaque tour publié est capturé et restauré : le point de
 # reprise recalcule les pertes N / C, les martyrs et les points.
-
-
-def fire_state(rng, seed):
-    """`cargo_state` de C5 sous ce profil, avec des convertis sur des mondes d'autrui où se tiennent des flottes."""
-    state = c5.cargo_state(rng, seed)
-    roles = {p.id: p.role for p in state.players}
-    faiths = sorted(i for i, r in roles.items() if r == "missionnaire")
-    converts = {c.world: c for c in state.converts or ()}
-    for w in state.worlds:
-        if (w.owner is not None and w.kind == "ordinaire" and w.population > 1 and w.id not in converts
-                and rng.random() < 0.6):
-            faith = rng.choice(faiths)
-            converts[w.id] = Converts(w.id, faith, rng.randint(1, w.population - 1))
-    return replace(state, game=f"mt-{seed}", profile=PROFILE,
-                   converts=tuple(converts[k] for k in sorted(converts)))
-
-
-def chain(state, orders, seed, idle):
-    for k in range(1 + idle):
-        try:
-            result = finish(*(orders if k == 0 else ()), state=state, draws=seeded_draws(seed + k))
-        except (InvalidTurn, UnsupportedScenario) as error:
-            return k, str(error)
-        state = c5.following(state, result, f"v{state.turn + 1}")
-    return None
-
-
-def ddmin(orders, fails):
-    """Réduction delta (Zeller) : plus petit sous-lot qui lève encore."""
-    n = 2
-    while len(orders) >= 2:
-        size = max(1, len(orders) // n)
-        chunks = [orders[i:i + size] for i in range(0, len(orders), size)]
-        for i, _ in enumerate(chunks):
-            rest = tuple(o for j, c in enumerate(chunks) if j != i for o in c)
-            if rest and fails(rest):
-                orders, n = rest, max(n - 1, 2)
-                break
-        else:
-            if n >= len(orders):
-                break
-            n = min(len(orders), 2 * n)
-    return orders
-
-
-def check_turn(stats, result):
-    """Partage N / C, martyrs, points et monde vidé, recalculés depuis les évènements publiés et le cadre du poids
-    14 (NBL-D179 à NBL-D182)."""
-    before = {w.id: w for w in result.phases[[f.phase for f in result.phases].index("14") - 1].worlds}
-    held, killed, lost_c, martyred, destroyed, cargo_martyrs = {}, Counter(), Counter(), Counter(), Counter(), Counter()
-    for e in result.events:
-        if e.kind == "convertis_avant_tir":
-            held[e.subject] = (e.player, e.amount)
-        elif e.kind == "populations_tuees_par_tir":
-            killed[e.subject] += e.amount
-            destroyed[e.player] += e.amount
-        elif e.kind == "populations_detruites_en_cargaison":
-            destroyed[e.player] += e.amount
-        elif e.kind == "convertis_tues_par_tir":
-            lost_c[e.subject] += e.amount
-        elif e.kind == "martyrs_tir_populations":
-            martyred[e.player] += e.amount
-            stats["martyrs_tir"] += e.amount
-        elif e.kind == "martyrs_en_cargaison":
-            cargo_martyrs[e.player] += e.amount
-        elif e.kind == "monde_vide_apres_tir":
-            stats["mondes_vides"] += 1
-            stats["monde_vide_avec_convertis"] += e.subject in c5.faiths(result) and c5.world(result, e.subject).population == 0
-    for ident, total in killed.items():
-        faith, count = held.get(ident, (None, 0))
-        expected = split_cargo_loss(total, before[ident].population - count, count)[1] if count else 0
-        stats["partage_incoherent"] += expected != lost_c[ident]
-        stats["populations_tuees"] += total
-        stats["convertis_tues"] += lost_c[ident]
-    roles = {p.id: p.role for p in result.players}
-    for p in result.players:
-        got = motives(result, p.id)
-        stats["points_martyrs_incoherents"] += got.get("martyrs", 0) != 2 * (martyred[p.id] + cargo_martyrs[p.id])
-        if roles[p.id] in ("empereur", "antiquaire"):
-            stats["points_populations_incoherents"] += got.get("populations_detruites", 0) != -destroyed[p.id]
-    for e in result.events:
-        if e.kind in ("tir_populations", "tir_industries"):
-            stats["tirs_appliques:" + e.kind] += 1
 
 
 if __name__ == "__main__":

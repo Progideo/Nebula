@@ -1,4 +1,4 @@
-"""Recette du stockage des brouillons seuls, sans partie ni dépôt réel."""
+"""Les brouillons d'ordres enregistrés."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -13,7 +13,7 @@ from nebula.partie.drafts import DraftRevisionConflict, DraftStorageError, Draft
 from nebula.partie.durable_drafts import DurableDraftStore
 from nebula.regles.orders import Action, Order, RouteOrder
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 MOVE = Order("en-attente", VIEW_A.player, Action.MOVE, "FA", "N")

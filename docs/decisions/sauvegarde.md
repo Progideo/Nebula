@@ -26,7 +26,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Limites** : le verdict vaut pour le moteur qui vérifie. Un tour résolu par une version dont une règle a été corrigée
   sur place (NBL-D55) sortira divergent sans fraude ; le fichier ne garde pas la version du code. Une vérification lit
   toute la partie. Un état que la reprise refuse lève `DurabilityError`, sans compte rendu. Le reste : NBL-D331.
-- **Tests** : `test_partie_complete_rejeu.CompleteGameTests` (partie réelle, lecture seule, absence d'appel, contrefaçon,
+- **Tests** : `test_verification_par_rejeu.CompleteGameTests` (partie réelle, lecture seule, absence d'appel, contrefaçon,
   ordre, levée du moteur, état refusé), `OtherProfileTests.test_plan_injecte_et_graine`.
 
 ## NBL-D330 — Lot S2, bloc 0 : l'instantané suivant est celui que le résultat dérive (acceptée le 23 décembre 2026)
@@ -68,7 +68,7 @@ Fichiers de partie, rejeu, mémoire, copies. [Toutes les décisions](README.md).
 - **Remplace** les parties « point de reprise » des décisions antérieures qui citent une fonction `_valid_*` de
   `partie/checkpoint.py`, dont NBL-D162, NBL-D186 à D190, NBL-D225 à D232, NBL-D249, NBL-D267, NBL-D297, NBL-D309 à D312, NBL-D324
   à D328, NBL-D331 et NBL-D332, et la part « reprise » de NBL-D333, NBL-D334 et NBL-D337. Leurs règles de jeu ne changent pas.
-- **Tests** : `tests/partie/test_durable.py`, `tests/partie/test_partie_complete_rejeu.py`, `tests/partie/test_partie_complete_garde.py`.
+- **Tests** : `tests/partie/test_durable.py`, `tests/partie/test_verification_par_rejeu.py`, `tests/partie/test_depot_et_reprise_cargaisons.py`.
 
 ## NBL-D403 — Une partie rouverte ne relit que ce qui a changé (acceptée le 24 décembre 2026)
 

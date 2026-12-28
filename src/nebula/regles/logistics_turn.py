@@ -22,7 +22,8 @@ def ownership_cargo_overflow(fleet: "Fleet", recipient_car: int, people: int = 0
                              shared: bool = False) -> int:
     """MP excédentaires pour les VC, VT et le CAR du nouveau propriétaire, à côté de `people` populations à bord.
 
-    `shared` (NBL-D464, `complet/1`) : les MP ne perdent que leur part de l'excédent, au prorata."""
+    `shared` (NBL-D464) : les MP ne perdent que leur part de l'excédent, au prorata.
+    """
     if shared:
         excess = max(0, fleet.cargo_mp + people - (fleet.vc + fleet.vt * recipient_car))
         return split_mixed_loss(excess, (fleet.cargo_mp, people))[0] if excess else 0
@@ -81,7 +82,7 @@ def fleet_rank(ident: str) -> tuple[int, str]:
 
 
 def _share_mp_one_by_one(plans, worlds, shortages, pick):
-    """NBL-D479 (`complet/1`) : partage d'un stock de MP insuffisant, comme le code d'origine.
+    """Partage d'un stock de MP insuffisant, comme le code d'origine (NBL-D479).
 
     Les flottes du propriétaire du monde chargent d'abord, dans l'ordre de leurs numéros, chacune tout ce qu'elle
     demande tant qu'il en reste. Les flottes des autres joueurs se partagent le reste une MP à la fois ; chaque MP va

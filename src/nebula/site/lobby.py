@@ -1,4 +1,4 @@
-"""Le hall : inscriptions, réglages, départs et fins des parties (NBL-D404 à D408).
+"""Le hall : inscriptions, réglages, départs et fins des parties (NBL-D404 à NBL-D408).
 
 Tout tient dans la base des comptes : une inscription, un départ et leurs courriels sont enregistrés ensemble, ou pas du
 tout. Le hall décide qui joue et quand ; `nebula.site.site` crée ensuite les fichiers de la partie.

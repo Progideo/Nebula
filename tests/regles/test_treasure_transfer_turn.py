@@ -1,4 +1,4 @@
-"""T09c.10 : transferts de trésors par R02 V.3, VIII.1 et choix interclasses."""
+"""Passer un trésor d'une flotte à une autre (R02 § V.3 et VIII.1)."""
 
 from dataclasses import replace
 import unittest

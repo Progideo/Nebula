@@ -1,4 +1,4 @@
-"""T09z-a : mondes mentionnés par le rapport, partagés avec le moteur (R02 § VI.6.1 p. 33)."""
+"""Les mondes cités par un rapport, qui comptent comme découverts (R02 § VI.6.1 p. 33)."""
 
 from dataclasses import replace
 import unittest

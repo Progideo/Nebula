@@ -1,4 +1,4 @@
-"""NBL-D30 : le compteur d'avant les observations est commun au lot du tour."""
+"""Le compteur d'avant les observations est commun au lot du tour (NBL-D30)."""
 
 from itertools import permutations
 from types import MappingProxyType

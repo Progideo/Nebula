@@ -1,3 +1,5 @@
+"""Une capture de mine interrompue par une panne d'écriture ne laisse aucune trace."""
+
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,19 +16,10 @@ from tests.partie.test_turns import H, TICK
 from tests.regles.test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE, prior_view
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import MEMBERS, record
-from tests.regles.test_route_turn import finish, no_draw
 
 
 STATE = change(replace(BASE, profile=COMPLETE_PROFILE), "N", population=4, cap=8, mining_capacity=3, mp=9)
 MIGRATE = Order("émigrer-vers-mine", "A", Action.EMIGRATE, "A0", "N", amount=1)
-WAR = Order("en-guerre", "A", Action.SET_WAR, "FA")
-MOVE = Order("arriver", "A", Action.MOVE, "FA", "B0")
-
-
-def run(*orders, state=STATE, draw=no_draw):
-    return finish(state, orders, draw)
-
-
 def mine_at(state, ident, *, possession, **changes):
     w = record(state.worlds, ident)
     mine = MiningWorld(**{**asdict(w), **changes}, possession_turns=possession)
@@ -36,10 +29,8 @@ def mine_at(state, ident, *, possession, **changes):
 class MiningConventionsTurnTests(unittest.TestCase):
 
 
-    def test_sqlite_failure_after_tentative_mine_capture_remains_atomic(self):
-        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13), et depuis NBL-D106
-        # (lot P5) `capture-ordinaire/1` aussi : le refus après la prise provisoire de N est celui du moteur
-        # antérieur à P5 (`before_p5`), qui refusait la prise sans D09.
+    def test_reopened_game_keeps_the_closed_lot_and_refuses_to_publish_it_unresolved(self):
+        # La partie est fermée entre la clôture et la résolution : le lot clos est retrouvé, rien n'est publié.
         source = replace(mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5,
                                  mining_capacity=5), profile=COMPLETE_PROFILE)
         prior = prior_view(A_REPORT, source, "empereur")

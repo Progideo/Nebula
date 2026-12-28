@@ -1,3 +1,5 @@
+"""Charger et décharger des MP : quantités, place à bord et ordre des étapes."""
+
 import unittest
 from dataclasses import asdict, replace
 
@@ -25,9 +27,6 @@ STATE = etat("logistique", 4, "r02", COMPLETE_PROFILE, 12,
                  (A0, B0, N), (FA, FB, FC))
 UNLOAD = Order("a-prive-decharge", "A", Action.UNLOAD_MP, "FA", amount=3)
 LOAD = Order("b-prive-charge", "B", Action.LOAD_MP, "FB")
-MOVE = Order("b-prive-mouvement", "B", Action.MOVE, "FB", "N")
-
-
 def intel(world):
     detail = WorldDetails(world.owner, world.population, world.cap, world.industries, world.mp,
                           world.mining_capacity, world.vp, world.vi)

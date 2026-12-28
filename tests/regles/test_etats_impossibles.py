@@ -89,7 +89,7 @@ class EtatsImpossiblesTests(unittest.TestCase):
 
 
 class RobotsDePlusieursJoueursTests(unittest.TestCase):
-    """NBL-D201 : sur un monde déjà robotisé, les robots de son propriétaire se battent avec ceux des attaquants."""
+    """Sur un monde déjà robotisé, les robots de son propriétaire se battent avec ceux des attaquants (NBL-D201)."""
 
     def combat(self, forces, garnison):
         turn = Turn(None, None, None, worlds={"A": replace(A, population=garnison)}, robotized={"A"})

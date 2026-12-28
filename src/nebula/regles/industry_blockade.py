@@ -39,12 +39,12 @@ def industry_blockade(
             raise ValueError("flotte_de_blocage_invalide")
         fleet_owner: Optional[str] = fleet.owner
         if fleet_owner is None:
-            # NBL-D346 : le neutre « est en guerre avec tout le monde » (R02 § VII.2 p. 41) ; ses VC bloquent (§ IV.7).
+            # Le neutre « est en guerre avec tout le monde » (R02 § VII.2 p. 41) ; ses VC bloquent (§ IV.7, NBL-D346).
             hostile += fleet.vc
         elif not _label(fleet_owner):
             raise ValueError("flotte_de_blocage_invalide")
         elif fleet_owner == owner:
-            # NBL-D07 : un VC propre défend même si sa flotte est en paix.
+            # Un VC propre défend même si sa flotte est en paix (NBL-D07).
             own_vc += fleet.vc
         elif not fleet.peaceful and (fleet_owner, owner) not in alliances:
             hostile += fleet.vc

@@ -51,8 +51,8 @@ def _attack_strength(force: NavalForce) -> Fraction:
 
 def _damage_for_strength(strength: Fraction, target: NavalForce, *, fleeing: bool = False,
                          shots: tuple[Fraction, ...] = ()) -> Damage:
-    """`shots` (NBL-D383, `complet/1`) : puissance de chaque tir ; chacun est arrondi au supérieur, puis les pertes
-    s'ajoutent. Sans lui, `strength` est la puissance commune, arrondie une fois (NBL-D11)."""
+    """`shots` (NBL-D383) : puissance de chaque tir ; chacun est arrondi au supérieur, puis les pertes s'ajoutent.
+    Sans lui, `strength` est la puissance commune, arrondie une fois (NBL-D11)."""
     count = target.vc + target.vt
     if not count:
         return Damage(0, Fraction(0), 0, 0, 0)
@@ -105,10 +105,9 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
 
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
                          fleeing: bool = False) -> tuple[NavalForce, Damage]:
-    """NBL-D11 : la somme exacte subit un seul arrondi et une seule défense.
+    """Plusieurs tirs sur une même cible : chacun est arrondi au supérieur, puis les pertes s'ajoutent (NBL-D383).
 
-    `fleeing` (lot P8, NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
-    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi au supérieur, puis les pertes s'ajoutent, comme l'original.
+    `fleeing` (NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
     """
     if type(shooters) is not tuple or len(shooters) < 2:
         raise ValueError("tirs_concentres_invalides")
@@ -140,7 +139,7 @@ def triggered_counterfires(
     valid_orders: tuple[Attempt, ...], allies: Mapping[str, tuple[str, ...]]) -> tuple[str, ...]:
     """Ne considère que les agressions initiales validées par l'appelant.
 
-    `bombs` (NBL-D353) : le largage d'une bombe en est une aussi (FAQ I05 et J02)."""
+    Le largage d'une bombe en est une aussi (FAQ I05 et J02, NBL-D353)."""
     kinds = (Fire.DIRECT, Fire.ROBOTS, Fire.BOMB)
     aggressive = {(o.actor, o.target, o.site) for o in valid_orders if o.kind in kinds}
     ready = []

@@ -1,4 +1,4 @@
-"""Les écrans autour de la carte : envoi, joueurs, messages, simulateur et fichiers importés (NBL-D370 à D375)."""
+"""Les écrans autour de la carte : envoi, joueurs, messages, simulateur et fichiers importés (NBL-D370 à NBL-D375)."""
 
 from datetime import timezone
 from html import escape

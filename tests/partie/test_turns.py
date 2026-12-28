@@ -1,4 +1,4 @@
-"""T12/T14 : oracle de la clôture et de l'autorisation, hors moteur."""
+"""La clôture d'un tour : qui peut déposer, jusqu'à quand, et quel dépôt compte."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
@@ -14,7 +14,7 @@ from nebula.partie.turns import GameTurns
 from nebula.regles.resolution import resolve_turn
 from tests.aides.parties import avec, rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
-from tests.regles.test_coloniser_n import DRAWS, ORDERS, PROFILE, VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import DRAWS, ORDERS, PROFILE, VIEW_A, VIEW_B
 
 
 H = datetime(2026, 12, 7, 20, 0, tzinfo=timezone.utc)
@@ -39,7 +39,7 @@ class ClotureONR(unittest.TestCase):
         app.open(initial, H)
         return app
 
-    def test_T12_derniere_revision_acceptee_refus_vide_et_brouillon(self):
+    def test_derniere_revision_acceptee_refus_vide_et_brouillon(self):
         app = self.service()
         first = app.submit(ACCOUNT_A, TURN, (A_MOVE,)).receipt
         self.assertEqual((first.turn, first.revision, first.registered_at, first.order_count),
@@ -87,7 +87,7 @@ class ClotureONR(unittest.TestCase):
             app.submit(ACCOUNT_A, TURN, ())
         self.assertIs(app.close(TURN), frozen)
 
-    def test_T12_course_validation_et_cloture_enregistre_a_l_observation_finale(self):
+    def test_course_validation_et_cloture_enregistre_a_l_observation_finale(self):
         app = self.service()
         first = app.submit(ACCOUNT_A, TURN, A_ORDERS).receipt
         validation_started, validatable, close_attempted = Event(), Event(), Event()
@@ -122,7 +122,7 @@ class ClotureONR(unittest.TestCase):
         self.assertIs(frozen.accepted[0].receipt, first)
         self.assertEqual(frozen.accepted[0].orders, A_ORDERS)
 
-    def test_T12_franchissement_observe_survit_au_recul_horloge_avant_gel(self):
+    def test_franchissement_observe_survit_au_recul_horloge_avant_gel(self):
         for at_validation in (False, True):
             with self.subTest(at_validation=at_validation):
                 self.now = H - 2 * TICK
@@ -156,7 +156,7 @@ class ClotureONR(unittest.TestCase):
                 self.now = H + 10 * TICK
                 self.assertIs(app.close(TURN), frozen)
 
-    def test_T14_six_cases_jusqu_aux_rapports_publics(self):
+    def test_six_cases_jusqu_aux_rapports_publics(self):
         matrix = (
             (Mode.AUTOMATED, False, None),
             (Mode.AUTOMATED, True, None),

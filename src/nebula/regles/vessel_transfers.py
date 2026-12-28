@@ -38,10 +38,10 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
     """Seuls les stocks du début du poids 11 peuvent être réservés.
 
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
-    La possession du monde source, elle, peut avoir changé au poids 5. `accept_neutral` (NBL-D392) : des vaisseaux
-    se versent aussi aux protections d'un monde neutre, qui reste neutre, au lieu de lever.
-    `overflow` (NBL-D376) : la cargaison peut dépasser la place restante, l'appelant retire l'excédent. Aussi, NBL-D443 :
-    chaque ordre prend au plus ce que les précédents ont laissé (`amount` de sa tentative).
+    La possession du monde source, elle, peut avoir changé au poids 5. Des vaisseaux se versent
+    aussi aux protections d'un monde neutre, qui reste neutre (NBL-D392). La cargaison peut dépasser la place
+    restante : l'appelant retire l'excédent (NBL-D376). Chaque ordre prend au plus ce que les précédents ont laissé
+    (NBL-D443).
     """
     original = {True: worlds, False: fleets}
     withdrawals, deliveries = defaultdict(Counter), defaultdict(Counter)
@@ -68,7 +68,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
         deliveries[(rule.destination_world, target)][rule.destination_ship] += amount
         attempts.append(TransferAttempt(order, target, amount=amount))
 
-    # Le registre réel n'est pas modifié, même si une autre source est hors tranche.
+    # Le registre réel n'est pas modifié, même si une autre source est refusée.
     after = {True: dict(worlds), False: dict(fleets)}
     for (is_world, ident), quantities in sorted(withdrawals.items()):
         source = after[is_world][ident]

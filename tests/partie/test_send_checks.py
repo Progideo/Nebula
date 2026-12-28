@@ -1,4 +1,4 @@
-"""Rappels d'interface sur connaissance publiée, indépendants de l'arbitrage."""
+"""Les rappels montrés avant l'envoi des ordres, calculés sur le seul rapport publié."""
 
 from types import SimpleNamespace
 import unittest
@@ -8,7 +8,7 @@ from nebula.partie.known_worlds import WorldDetails, WorldIntel
 from nebula.partie.send_checks import reminders_of
 from nebula.regles.orders import Action, Order
 from tests.aides.parties import avec
-from tests.regles.test_coloniser_n import VIEW_A
+from tests.regles.test_tour_de_colonisation import VIEW_A
 
 
 class SendChecksTests(unittest.TestCase):

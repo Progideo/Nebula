@@ -1,3 +1,5 @@
+"""Transférer des vaisseaux entre flottes et protections, dans un tour entier (R02 § V.4)."""
+
 import unittest
 from dataclasses import asdict, replace
 

@@ -1,4 +1,4 @@
-"""Oracles de la convention D10 avant recherche ou construction."""
+"""Sonder avec un vaisseau d'une flotte pleine fait perdre l'excédent (NBL-D10)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -8,7 +8,7 @@ import unittest
 from nebula.partie.arbitration_replay import capture_replay, replay
 from nebula.partie.durable import DurableGame
 from nebula.partie.turn_records import Mode
-from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.orders import COMPLETE_PROFILE
 from tests.aides.parties import avec, rapport
 from tests.partie.test_turns import H, TICK
 from tests.regles.test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE
@@ -22,10 +22,6 @@ STATE = avec(BASE, profile=COMPLETE_PROFILE,
 A = replace(A_REPORT, own_fleets=tuple(replace(f, vc=2, vt=1, cargo_mp=4) if f.id == "SONDE" else f
                                      for f in A_REPORT.own_fleets))
 SECOND = replace(PROBE, id="sonde-n", target="N")
-CAR = Order("car", "A", Action.RESEARCH_CAR, "A0", amount=10)
-BUILD = Order("vc", "A", Action.BUILD_VC, "A0", "SONDE", 1)
-
-
 def fleet(result, phase):
     return record(result.phase(phase).fleets, "SONDE")
 

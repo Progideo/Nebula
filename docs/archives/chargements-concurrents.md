@@ -26,7 +26,7 @@ sans utiliser la demande initiale. Les rapports restent individuels.
 L’aperçu ne connaît ni les demandes adverses ni le tirage à venir.
 Les anciens profils conservent leur comportement.
 
-La [recette](../../tests/regles/test_mp_contention_turn.py) vérifie le
+La [recette](../../tests/aides/situation_mp_disputes.py) vérifie le
 partage, la conservation des MP, les droits, les classements
 du Marchand et le rejeu hors base.
 

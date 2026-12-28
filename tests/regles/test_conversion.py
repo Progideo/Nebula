@@ -1,4 +1,4 @@
-"""T07, oracles de conversion et conflits entre forces robotisées."""
+"""Le tirage des conversions et les combats entre robots."""
 
 from unittest import TestCase
 from unittest.mock import Mock
@@ -7,7 +7,7 @@ from nebula.regles.conversion import FaithResult, RobotResult, clash_robots, res
 from nebula.regles.result import Draw
 
 
-class T07(TestCase):
+class ConversionTests(TestCase):
     def test_15_unites_tirage_de_part_et_d_autre_de_75_pourcent(self):
         key = ("jeu", 9, "conversion", "arrondi_conversion", "N", 0)
         self.assertEqual(round_converts(15, key, lambda k, n: 2), (4, (Draw(key, 4, 2),)))

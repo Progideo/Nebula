@@ -1,4 +1,4 @@
-"""D15. Le classement d'une enveloppe n'est pas celui du monde."""
+"""Qui prend une flotte vide ? La réponse peut différer de celle du monde (NBL-D15)."""
 
 from dataclasses import replace
 from itertools import product
@@ -11,8 +11,8 @@ from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.ordinary_capture import CaptureSite, OrbitFleet, classify_ordinary_capture
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec, rapport
-from tests.regles.test_black_hole_emigration import B, change
-from tests.regles.test_black_hole_traversal import A, JUMP, STATE as BASE, draws, run
+from tests.aides.situation_trou_noir_emigration import B, change
+from tests.aides.situation_trou_noir_traversee import A, JUMP, STATE as BASE, draws, run
 from tests.regles.test_research_turn import record
 
 
@@ -49,7 +49,7 @@ class EmptyFleetCaptureTests(unittest.TestCase):
                          [("neutralisation_flotte_vide", B_EMPTY.id)])
         for profile in (COMPLETE_PROFILE, COMPLETE_PROFILE):
             with self.subTest(profile=profile.slice):
-                # NBL-D105 (lot P3) : là où la base refusait, l'issue est celle de D15.
+                # Là où la base refusait, l'issue est celle de NBL-D15 (NBL-D105).
                 fallback = run(state=replace(state, profile=profile))
                 self.assertEqual((fallback.final.worlds, fallback.final.fleets),
                                  (result.final.worlds, result.final.fleets))
@@ -75,7 +75,7 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, A_EMPTY.id), A_EMPTY)
         self.assertEqual(tuple((e.subject, e.player) for e in result.events if e.kind == "capture_flotte_vide"),
                          ((B_EMPTY.id, "A"), (NEUTRAL.id, "A")))
-        # NBL-D105 (lot P3) : v6 prend les deux enveloppes pour A comme D15, le monde reste neutre.
+        # A prend les deux enveloppes (NBL-D15) ; le monde, lui, reste neutre (NBL-D105).
         fallback = run(state=replace(initial, profile=COMPLETE_PROFILE))
         self.assertEqual((fallback.final.worlds, fallback.final.fleets), (result.final.worlds, result.final.fleets))
 
@@ -84,7 +84,7 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, B_EMPTY.id), replace(B_EMPTY, owner=None, peaceful=False))
         self.assertEqual(record(result.final.fleets, NEUTRAL.id), NEUTRAL)
         shielded = with_fleets(A_VT, B_EMPTY, state=change(STATE, "T", vi=1))
-        # NBL-D105 (lot P3) : le VI du neutre et la VT d'A sont deux camps ; l'enveloppe de B devient neutre.
+        # Le VI du neutre et la VT d'A sont deux camps ; l'enveloppe de B devient neutre (NBL-D105).
         self.assertEqual(record(run(state=shielded).final.fleets, B_EMPTY.id),
                          replace(B_EMPTY, owner=None, peaceful=False))
 

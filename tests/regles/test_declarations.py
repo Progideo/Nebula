@@ -1,3 +1,5 @@
+"""Les déclarations entre joueurs, applicables dès le début du tour (R02 § VII.3)."""
+
 from dataclasses import asdict, replace
 import unittest
 

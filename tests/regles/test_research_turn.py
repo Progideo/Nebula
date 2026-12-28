@@ -1,3 +1,5 @@
+"""Les recherches dans un tour entier."""
+
 from dataclasses import asdict, replace
 from datetime import timedelta
 from pathlib import Path

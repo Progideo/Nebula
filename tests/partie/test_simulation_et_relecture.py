@@ -1,4 +1,5 @@
-"""NBL-D425 à NBL-D427 : simulation du tour suivant, relecture avec ordres et combats, cartes réunies ; sur une partie fictive jouée."""
+"""Simulation du tour suivant, relecture avec ordres et combats, cartes réunies ; sur une partie fictive jouée
+(NBL-D425 à NBL-D427)."""
 
 from collections import Counter
 from dataclasses import replace
@@ -154,7 +155,8 @@ class ForecastTests(PlayedGame):
             visited = replace(report, foreign_fleets=(*report.foreign_fleets, guest))
             gift = (Order("t", player, Action.LOAD_TREASURE, piece.id, guest.id),)
             found = forecast(visited, profile, fiche, gift, {})
-            generous = fiche.player.role == "antiquaire"  # NBL-D450 : il donne à qui il veut, le receveur ne change rien.
+            # Il donne à qui il veut, le receveur ne change rien (NBL-D450).
+            generous = fiche.player.role == "antiquaire"
             if generous:
                 self.assertEqual([o.applied for o in found.account.orders], [True])
             else:

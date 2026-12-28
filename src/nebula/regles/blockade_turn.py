@@ -16,7 +16,7 @@ class _Site:
     vi: int
     vp: int
     orbit: tuple[OrbitFleet, ...]
-    # Lot « Alliances » (NBL-D172) : paires (déclarant, allié) qui visent le propriétaire, vide hors `alliances/1`.
+    # Paires (déclarant, allié) qui visent le propriétaire (NBL-D172).
     allies: frozenset = frozenset()
 
 
@@ -28,9 +28,8 @@ def _orbits(fleets):
 
 
 def _site(world, by_world, alliances=frozenset()):
-    # NBL-D51 et NBL-D55 : une mine industrielle est relevée comme un monde
-    # ordinaire (budget du poids 1, industries actives de la mise au point).
-    # Un trou noir n'a ni propriétaire ni industrie : seul un monde ordinaire passe.
+    # Une mine industrielle est relevée comme un monde ordinaire (budget du poids 1, industries actives de la mise au
+    # point) (NBL-D51 et NBL-D55). Un trou noir n'a ni propriétaire ni industrie : seul un monde ordinaire passe.
     if world.owner is None or not world.industries:
         return None
     orbit = tuple(sorted(by_world.get(world.id, ()), key=lambda f: f.id))
@@ -67,14 +66,12 @@ class BlockadeWindow:
                                  site.vi, site.vp, site.orbit, alliances=site.allies).available
 
     def restrict(self, world, available):
-        """NBL-D51 et NBL-D55 : retire le blocage relevé d'une activité déjà calculée.
+        """Retire le blocage relevé d'une activité déjà calculée (NBL-D51 et NBL-D55).
 
-        `available` est l'activité d'une mine à la mise au point : celle de D13
-        là où D13 s'applique, sinon `min(industries, population, MP)` après
-        l'extraction. Elle ne dépasse ni la population ni le stock ; le blocage
-        porte sur elle comme sur `min(industries, population, MP)` d'un monde
-        ordinaire : les UP adverses au-delà de la défense (2 VI + VP + VC du
-        propriétaire, NBL-D07) en sont retirées, sans descendre sous 0. Sans
+        `available` est l'activité d'une mine à la mise au point : celle de NBL-D13 là où NBL-D13 s'applique, sinon
+        `min(industries, population, MP)` après l'extraction. Elle ne dépasse ni la population ni le stock ; le
+        blocage porte sur elle comme sur `min(industries, population, MP)` d'un monde ordinaire : les UP adverses
+        au-delà de la défense (2 VI + VP + VC du propriétaire, NBL-D07) en sont retirées, sans descendre sous 0. Sans
         blocage sur ce monde, `available` est rendu tel quel.
         """
         site = self._sites.get(world.id)

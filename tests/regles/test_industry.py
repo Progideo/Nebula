@@ -1,3 +1,5 @@
+"""Construire des industries et produire, sans tour complet."""
+
 import unittest
 
 from nebula.regles.industry import IndustrialPlan, industrial_plan

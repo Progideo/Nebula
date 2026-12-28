@@ -1,4 +1,4 @@
-"""Oracles du dossier initial (T01/T13, R02 II, III et VIII)."""
+"""Le dossier de départ d'une partie : mondes, flottes et tour final (R02 § II, III et VIII)."""
 
 from dataclasses import asdict, replace
 from unittest import TestCase

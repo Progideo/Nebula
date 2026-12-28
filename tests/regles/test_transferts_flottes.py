@@ -1,4 +1,4 @@
-"""Oracles T05 (R02 V.4, VIII.1, H99, décision A1)."""
+"""Passer des vaisseaux d'une flotte à une autre (R02 § V.4 et VIII.1)."""
 
 from dataclasses import replace
 from itertools import permutations
@@ -29,8 +29,6 @@ B_TO_C = Order("a-b-c", "B", Action.TRANSFER_VC, "FB", "FC", 1)
 A_TO_C = Order("m-a-c", "A", Action.TRANSFER_VC, "FA", "FC", 1)
 A_VT_TO_B = Order("a-vt", "A", Action.TRANSFER_VT, "FA", "FB", 2)
 PROBE = Order("a-sonde", "A", Action.PROBE_VC, "FA", "X")
-MOVE_B = Order("b-dep", "B", Action.MOVE, "FB", "X")
-MEMBERS = {"compte-a": "A", "compte-b": "B", "compte-c": "C"}
 DETAILS = WorldDetails("A", 4, 4, 1, 2, 0, 0, 0)
 
 
@@ -55,7 +53,7 @@ def stock(frame):
     return tuple((fleet.vc, fleet.vt) for fleet in frame.fleets)
 
 
-class TransfertsT05(unittest.TestCase):
+class TransferTests(unittest.TestCase):
     def test_transfert_a_b_c_pas_de_retransfert_ni_de_priorite(self):
         self.assertEqual((CATALOGUE[Action.TRANSFER_VC].phase, CATALOGUE[Action.TRANSFER_VC].historical),
                          ("11", "F_f T x VC F_g"))

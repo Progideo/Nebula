@@ -123,7 +123,7 @@ def resolve_declarations_v1(state: DeclarationState, batch: DeclarationBatch,
 
 
 def resolve_declarations_among_players(state: DeclarationState, batch: DeclarationBatch) -> DeclarationResult:
-    """Même résolution, pour un profil sans rubrique des noms officiels (lot C3, NBL-D120).
+    """Même résolution, quand le rapport n'a pas de rubrique des noms officiels (NBL-D120).
 
     La cible doit être un autre participant ; le dépôt a déjà exigé qu'elle figure parmi les rencontres
     publiées de l'auteur (comme « J:j », NBL-D62). Un pseudonyme inconnu ou le sien reçoivent le même refus.

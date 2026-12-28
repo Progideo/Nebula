@@ -39,7 +39,7 @@ def published_recipients(view: Knowledge, names: Optional[PublishedNames],
                          profile: Optional[Profile] = None) -> tuple[str, ...]:
     if names is None:
         if profile is not None:
-            # Lot C3 (NBL-D120) : sans rubrique des noms, les rencontres publiées, comme « J:j » (NBL-D62).
+            # Sans rubrique des noms officiels : les joueurs déjà rencontrés (NBL-D62, NBL-D120).
             return tuple(sorted(set(view.encounters) - {view.player}))
         return ()
     if (type(names) is not PublishedNames
@@ -50,7 +50,7 @@ def published_recipients(view: Knowledge, names: Optional[PublishedNames],
 
 
 def meva_places(view: Knowledge, world: str) -> Optional[int]:
-    """Places restantes `max(0, 8 − E)` (D31) d'après le seul indicateur du dernier rapport."""
+    """Places restantes `max(0, 8 − E)` (NBL-D31) d'après le seul indicateur du dernier rapport."""
     intel = next((item for item in view.worlds if item.id == world), None)
     if intel is None or intel.seen_turn != view.turn or not isinstance(intel.details, MevaWorldDetails):
         return None

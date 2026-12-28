@@ -38,7 +38,7 @@ def settle_meva(
     game: str, turn: int, world: str, available: int,
     sacrifices: tuple[MevaSacrifice, ...], draw: DrawSource,
 ) -> MevaAward:
-    """R02 § VI.6.2, D05 et D35, sans valider d'ordre ni modifier l'état du monde."""
+    """R02 § VI.6.2, NBL-D05 et NBL-D35, sans valider d'ordre ni modifier l'état du monde."""
     if not _valid_id(game) or not _valid_id(world) or type(turn) is not int or turn < 1 or not callable(draw):
         raise ValueError("contexte_meva_invalide")
     if type(available) is not int or not 0 <= available <= 8:
@@ -61,8 +61,8 @@ def settle_meva(
 
     spent = sum(contributions.values())
     applied = min(spent, available)
-    # D35 : au-delà des places, seul ou à plusieurs, tous les VC engagés
-    # sont perdus. Sans place, aucun point ni effet.
+    # Au-delà des places, seul ou à plusieurs, tous les VC engagés sont perdus (NBL-D35). Sans place, aucun point ni
+    # effet.
     scores = split_points(SplitContext(game, turn, "12", "points-meva", world), 20 * applied, contributions, draw)
 
     trace = list(scores.draws)
@@ -98,7 +98,7 @@ def settle_meva_from_exploration_count(
     game: str, turn: int, world: str, count_before_meva: int,
     sacrifices: tuple[MevaSacrifice, ...], draw: DrawSource,
 ) -> CountedMeva:
-    """D31 : places au poids 12 depuis le compteur brut, avant les observations du tour."""
+    """Places au poids 12 depuis le compteur brut, avant les observations du tour (NBL-D31)."""
     if type(count_before_meva) is not int or count_before_meva < 0:
         raise ValueError("compteur_exploration_invalide")
     award = settle_meva(game, turn, world, max(0, 8 - count_before_meva), sacrifices, draw)

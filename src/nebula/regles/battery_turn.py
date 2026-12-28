@@ -1,4 +1,4 @@
-"""Tirs de `complet/1` au poids 14 : vaisseaux de protection d'un monde et conditionnels sur un monde.
+"""Tirs au poids 14 : vaisseaux de protection d'un monde et conditionnels sur un monde.
 
 R02 § VII.1.1 p. 36 : les VP tirent sur une flotte, sur les convertis ou sur les non-convertis de leur monde ; les VI
 tirent sur une flotte. § VII.1.3 pp. 38–39 : tout tir s'écrit aussi avec « ? » ; il part si le propriétaire de sa cible
@@ -93,7 +93,7 @@ def plan_fires(orders, worlds, fleets, faiths, allies) -> FirePlan:
             elif victim not in (None, o.player) and (
                     fleet.vc + fleet.vt or o.action in (Action.ROBOT_ATTACK, Action.DROP_BOMB)):
                 direct.append((o, victim, o.action is Action.FIRE, fleet.world))
-    # NBL-D439 : une agression ne déclenche que les tirs conditionnels du monde où elle a lieu.
+    # Une agression ne déclenche que les tirs conditionnels du monde où elle a lieu (NBL-D439).
     attacked = {(o.player, victim, site) for o, victim, _, site in direct}
     answers = {}
     for o, victims, shot, site in conditional:

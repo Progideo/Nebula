@@ -15,7 +15,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   l’activité, comme dans la chaîne du Robotron. Formats complets : lot S3 (PC32).
 - **Limite** : l’Explorateur ne voit pas E sur ses propres mondes, et le brouillon ne lui propose la MEVA que sur un
   monde dont E est publié.
-- **Lien** : `test_partie_complete.CumulativeBranchTests.test_report_projection_after_a_turn`.
+- **Lien** : `test_sept_classes.CumulativeBranchTests.test_report_projection_after_a_turn`.
 
 ## NBL-D370 — Un seul écran de jeu, autour de la carte (acceptée le 24 décembre 2026)
 
@@ -79,7 +79,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   (NBL-D257). `PlayerTurn.fiche_research` porte le niveau et le crédit propres du joueur ; la carte les affiche et annonce le niveau
   après les ordres préparés, ou le refus au plafond. La garde du dépôt n'arrête plus
   l'ALI au niveau 1 là où les renseignements militaires existent (`ali_intelligence_supported`), comme NBL-D253 le prévoyait. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
-- **Tests** : `tests/ecrans/test_board_web.py`, `tests/test_industry_population_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D380 — Déplacer les mondes sur sa carte (acceptée le 24 décembre 2026)
 

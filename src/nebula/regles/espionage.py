@@ -1,4 +1,4 @@
-"""Statistiques d'un joueur et espions de `complet/1` (R02 § IV.4 pp. 18–20 ; NBL-D363, NBL-D364).
+"""Statistiques d'un joueur et espions (R02 § IV.4 pp. 18–20 ; NBL-D363, NBL-D364).
 
 « M_m C x E y » : le monde m dépense x UP au poids 3 pour espionner la catégorie y. Le relevé porte sur la fin du tour :
 chaque joueur y reçoit une valeur estimée, tirée au sort dans la marge d'erreur, et le classement suit ces estimations.

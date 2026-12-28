@@ -1,4 +1,4 @@
-"""D27 : garder les trésors sur l'enveloppe vidée par les tirs orbitaux."""
+"""Garder les trésors sur l'enveloppe vidée par les tirs orbitaux (NBL-D27)."""
 
 from dataclasses import replace
 import unittest
@@ -6,7 +6,6 @@ import unittest
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet
-from nebula.regles.treasure_inventory import TreasureLocation
 from tests.aides.parties import avec
 from tests.regles.test_research_turn import record
 from tests.regles.test_treasure_transfer_turn import INITIAL as TRANSFER_INITIAL
@@ -14,7 +13,6 @@ from tests.regles.test_treasure_unload_turn import DIAMOND, SUPPORT
 from tests.regles.test_world_gift_turn import run
 
 
-WORLD = TreasureLocation.WORLD
 ATTACKER = Fleet("canonniere", "A", "P", 18, 0, 0, peaceful=True)
 SMALL = replace(SUPPORT, vc=1, vt=1, cargo_mp=3)
 SHOT = Order("tir-A", "A", Action.FIRE, ATTACKER.id, SMALL.id)

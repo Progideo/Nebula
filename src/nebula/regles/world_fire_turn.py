@@ -1,13 +1,12 @@
-"""Lot R9 : tirs d'une flotte sur les populations (« F_f * P ») et les industries (« F_f * I ») d'un monde.
+"""Tirs d'une flotte sur les populations (« F_f * P ») et les industries (« F_f * I ») d'un monde.
 
-R02 § VII.1.1 p. 36 : une flotte tire sur « Les populations (sans distinction de convertis et de non-convertis)
-Les VP seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des
-dommages » et sur « Les industries du monde. Les VI seront détruits avant les industries. Une industrie est
-équivalente à un vaisseau au niveau des dommages ». Le calcul est celui du tir sur les protections
-(`protection_turn`, § VII.1.2 p. 37, III.5.1) : la cible est une force de VC du propriétaire du monde, sans
-cargaison, dont l'effectif est VP + populations (ou VI + industries), et les pertes se prennent d'abord sur les
-VP (ou les VI) (NBL-D146). Plusieurs flottes sur la même cible d'un monde additionnent leur puissance exacte et
-subissent un seul arrondi (D11) ; chaque part suit NBL-D60 (NBL-D147).
+R02 § VII.1.1 p. 36 : une flotte tire sur « Les populations (sans distinction de convertis et de non-convertis) Les VP
+seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des dommages » et sur
+« Les industries du monde. Les VI seront détruits avant les industries. Une industrie est équivalente à un vaisseau au
+niveau des dommages ». Le calcul est celui du tir sur les protections (`protection_turn`, § VII.1.2 p. 37, III.5.1) :
+la cible est une force de VC du propriétaire du monde, sans cargaison, dont l'effectif est VP + populations (ou VI +
+industries), et les pertes se prennent d'abord sur les VP (ou les VI) (NBL-D146). Les tirs de plusieurs
+flottes sur la même cible se suivent ; chacun prend ce que les précédents ont laissé (NBL-D438, NBL-D440).
 
 Le module ne fait que planifier, sur l'état qui précède les tirs du poids 14 ; la résolution (`resolve_turn`)
 applique le plan.
@@ -33,7 +32,7 @@ class WorldFireShare:
     order: "Order"
     shield_lost: int  # VP (populations) ou VI (industries) détruits, part de ce tireur.
     main_lost: int  # Populations (humains ou robots) ou industries détruites, part de ce tireur.
-    # Lot « Martyrs » (`missionnaire-tirs/1`, NBL-D179) : convertis compris dans `main_lost`.
+    # Convertis compris dans `main_lost`.
     converts_lost: int = 0
 
 
@@ -45,7 +44,7 @@ class WorldFire:
     shield_lost: int
     main_lost: int
     shares: tuple[WorldFireShare, ...]
-    converts_lost: int = 0  # Lot « Martyrs » (NBL-D179) : convertis compris dans `main_lost`.
+    converts_lost: int = 0  # Convertis compris dans `main_lost`.
 
 
 def world_fire_kind(action) -> str:
@@ -55,13 +54,12 @@ def world_fire_kind(action) -> str:
 def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType({}), converted=None):
     """(tirs, refus) : `tirs` par monde et par cible, `refus` les (ordre, motif) non appliqués.
 
-    `converted` (lot « Martyrs », `missionnaire-tirs/1` seulement) : convertis de chaque monde avant les tirs. La
-    perte de populations se partage alors au prorata N / C (`split_cargo_loss`, NBL-D53, NBL-D179), et chaque
-    catégorie entre les tireurs au prorata de leur puissance exacte (NBL-D60, comme NBL-D134).
+    `converted` : convertis de chaque monde avant les tirs. La perte de populations se partage alors au
+    prorata entre non-convertis et convertis (`split_cargo_loss`, NBL-D53, NBL-D179).
 
     Lit `worlds`, `fleets` et `players` sans les modifier. Un ordre n'est appliqué que si sa flotte a au moins un
-    vaisseau au poids 14 (sinon `flotte_vide`) et si le monde d'orbite appartient alors à un autre joueur (sinon
-    `monde_non_admissible_au_poids_14` : monde devenu neutre ou à l'auteur avant le poids 14) ; dans les deux cas,
+    vaisseau au poids 14 (sinon `flotte_vide`) et si le propriétaire du monde figure dans `players`, neutre compris
+    (sinon `monde_non_admissible_au_poids_14`) ; dans les deux cas,
     il est sans effet et n'est pas une agression (NBL-D148).
     """
     groups, refused = defaultdict(list), []
@@ -71,7 +69,7 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         if not (fleet.vc + fleet.vt):
             refused.append((o, EMPTY_FLEET))
         elif world.owner not in players:
-            # NBL-D347 : le neutre se vise dans `complet/1` ; NBL-D440 : son propre monde aussi, comme dans l'original.
+            # `players` contient le neutre, qui se vise aussi (NBL-D347), comme son propre monde (NBL-D440).
             refused.append((o, NOT_ADMISSIBLE))
         else:
             groups[world.id, world_fire_kind(o.action)].append(o)
@@ -89,9 +87,9 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
 
 
 def _fire_in_turn(group, world, kind, shield, main, target, fleets, players, jihads, held) -> WorldFire:
-    """NBL-D438 et NBL-D440 (`complet/1`, code d'origine) : les tirs se suivent dans l'ordre des numéros de flotte ;
-    chacun détruit d'abord les VP (ou les VI) qui restent, puis les populations (ou les industries). Le propriétaire
-    qui tire sur son propre monde n'a pas de défense à percer : tout ce qui est touché est détruit."""
+    """Les tirs se suivent dans l'ordre des numéros de flotte ; chacun détruit d'abord les VP (ou les VI) qui restent,
+    puis les populations (ou les industries) (NBL-D438 et NBL-D440, code d'origine). Le propriétaire qui tire sur son
+    propre monde n'a pas de défense à percer : tout ce qui est touché est détruit."""
     losses, left = [], [shield, main]
     for o in sorted(group, key=lambda o: number_order(o.subject)):
         force = _force(fleets[o.subject], players[o.player], jihad_bonus(jihads, o.player, world.owner))
@@ -112,7 +110,7 @@ def world_fire_events(planned, robotized, emptied, faiths=None, jihads=MappingPr
 
     `robotized` : mondes robotisés avant les tirs ; `emptied` : mondes dont le tir sur les populations tue toute la
     population. Plan de NBL-D153.
-    `faiths` (lot « Martyrs », `missionnaire-tirs/1` seulement) : {monde: (Foi, convertis avant les tirs)} ; ajoute
+    `faiths` : {monde: (Foi, convertis avant les tirs)} ; ajoute
     `convertis_avant_tir`, `convertis_tues_par_tir` et `martyrs_tir_populations` (NBL-D179, NBL-D180).
     """
     found = []

@@ -154,7 +154,7 @@ _reading = local()  # `values` : les valeurs du tour en cours de lecture, propre
 
 
 def _shared(key, build):
-    """NBL-D432 : une seule valeur en mémoire pour toutes ses copies exactes dans un même tour.
+    """Une seule valeur en mémoire pour toutes ses copies exactes dans un même tour (NBL-D432).
 
     Un tour garde une vingtaine d'étapes du même univers, presque pareilles. `key` désigne les parties par identité,
     jamais par égalité (`True == 1`) : toute partie est elle-même rangée ici ou permanente, donc une identité ne

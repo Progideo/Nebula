@@ -27,11 +27,10 @@ TRANSFER_TO_FLEET = (frozenset(FLEET_TRANSFER_TYPES) | frozenset((*WORLD_TO_FLEE
                      | {Action.CONVERT_VC_TO_VT_ON_FLEET})
 DIPLOMATIC_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.GIFT_FLEET, Action.GIFT_WORLD}
 TREASURE_ORDERS = frozenset((Action.LOAD_TREASURE, Action.UNLOAD_TREASURE))
-# Lot R4 : ordres de robots d'un monde robotisé du Robotron ; « M_m T x R F_f » vise une flotte en orbite.
+# Ordres de robots d'un monde robotisé du Robotron ; « M_m T x R F_f » vise une flotte en orbite.
 ROBOT_ORDERS = (Action.BUILD_ROBOTS, Action.ROBOTS_TO_VC, Action.ROBOTS_TO_VI, Action.ROBOTS_TO_VP,
                 Action.ROBOTS_TO_INDUSTRY)
-# Lot Q, bloc F (Q40, NBL-D262) : ordres généraux, sans monde ni flotte. Seuls ces ordres resteront hors de l'écran
-# de la carte dans la refonte de l'interface.
+# Ordres généraux, sans monde ni flotte : les seuls qui se donnent ailleurs que sur la carte (NBL-D262).
 GENERAL_ORDERS = DIRECTIONAL_DECLARATIONS | {Action.DECLARE_JIHAD, Action.SUPPRESS_AMBUSHES}
 TARGETED_ORDERS = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.MOVE, Action.PROBE_VC, Action.ROBOTS_TO_VC))
                    | frozenset(WORLD_PROBES) | frozenset(FLEET_BUILD_TYPES) | COMBAT_ACTIONS | TRANSFER_TO_FLEET
@@ -42,7 +41,7 @@ REQUIRED_QUANTITY = (frozenset((Action.EMIGRATE, Action.EMIGRATE_ROBOTS, Action.
                                 *WORLD_DEVELOPMENT))
                      | BUILD_ACTIONS | ROBOT_ACTIONS | CONVERT_EMIGRATIONS
                      | frozenset(DRAFT_RESEARCH) | frozenset(VESSEL_TRANSFERS))
-# Quantité facultative : « le plus possible » (MP, PC du lot M5, populations des lots C1, C5 et R8).
+# Quantité facultative : « le plus possible » (MP, PC, populations).
 OPTIONAL_QUANTITY = MP_ACTIONS | POPULATION_CARGO_ACTIONS | {Action.UNLOAD_PC}
 DRAFT_ACTIONS = (TARGETED_ORDERS | REQUIRED_QUANTITY | OPTIONAL_QUANTITY | frozenset(POSTURES)
                  | FLEET_SCOUTING | TREASURE_ORDERS | WORLD_FIRE_ACTIONS

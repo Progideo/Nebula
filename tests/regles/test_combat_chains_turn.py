@@ -1,14 +1,13 @@
+"""Des tirs en chaîne : chaque tireur peut aussi être la cible d'un autre."""
+
 from dataclasses import replace
 from itertools import permutations
 import unittest
 
-from nebula.partie.knowledge import Knowledge
-from nebula.partie.known_fleets import DetailedFleet, OwnFleet, TotalFleet
-from nebula.partie.known_worlds import WorldIntel
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
-from tests.aides.parties import avec, etat, rapport, resoudre
+from tests.aides.parties import avec, etat, resoudre
 
 
 STATE = etat(
@@ -32,18 +31,6 @@ def no_draw(*_):
 
 def resolve(*orders, state=STATE):
     return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), no_draw)
-
-
-def own_report(viewer):
-    own = next(f for f in STATE.fleets if f.owner == viewer)
-    cls = DetailedFleet if viewer == "A" else TotalFleet
-    visible = tuple(cls(f.id, f.owner, f.world, f.vc, 0) if viewer == "A"
-                    else cls(f.id, f.owner, f.world, f.vc)
-                    for f in STATE.fleets if f.owner != viewer)
-    knowledge = Knowledge(STATE.game, viewer, STATE.turn - 1, 3,
-                          (WorldIntel("N", 3, ("S",)), WorldIntel("S")),
-                          (OwnFleet(own.id, own.world, own.vc, 0, 0),))
-    return rapport(knowledge, visible)
 
 
 def counts(frame):
@@ -81,22 +68,22 @@ class CombatChainsTests(unittest.TestCase):
 
     def test_guards_on_concentration_destruction_and_movement(self):
         focused = replace(C_TO_A, target="FB")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, focused)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
         destroyed = avec(STATE, fleets=(replace(STATE.fleets[0], vc=9), *STATE.fleets[1:]))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
         mover = Order("fuite", "B", Action.MOVE, "FB", "S")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, mover)
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             resolve(B_TO_C, mover)
 
     def test_existing_observation_profile_keeps_duels_only(self):
         old = replace(STATE, profile=COMPLETE_PROFILE)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, state=old)
         older, current = resolve(A_TO_B, state=old), resolve(A_TO_B)
         self.assertEqual(replace(current, profile=older.profile), older)

@@ -4,8 +4,6 @@ from dataclasses import dataclass
 from typing import Optional
 
 
-
-
 @dataclass(frozen=True)
 class OwnFleet:
     id: str
@@ -17,14 +15,14 @@ class OwnFleet:
 
 @dataclass(frozen=True)
 class OwnPosturedFleet(OwnFleet):
-    """Attitude déjà publiée de sa propre flotte dans les profils de capture."""
+    """Sa propre flotte, avec son attitude : en paix ou en guerre."""
 
     peaceful: bool
 
 
 @dataclass(frozen=True)
 class OwnBombFleet(OwnPosturedFleet):
-    """Lot R7 : sa propre flotte, qui transporte la bombe (R02 § VII.1.4 p. 39, `F#48`)."""
+    """Sa propre flotte, qui transporte la bombe (R02 § VII.1.4 p. 39, `F#48`)."""
 
     bomb: bool = True
 
@@ -35,7 +33,7 @@ class OwnBombFleet(OwnPosturedFleet):
 
 @dataclass(frozen=True)
 class OwnPopulationFleet(OwnPosturedFleet):
-    """Lot C1 : sa propre flotte, qui transporte des non-convertis (R02 § V.3 p. 23, `[7N]`, NBL-D112).
+    """Sa propre flotte, qui transporte des non-convertis (R02 § V.3 p. 23, `[7N]`, NBL-D112).
 
     Publiée seulement quand elle en transporte au moins un ; jamais pour une flotte d'autrui (`[?]`, p. 52).
     """
@@ -49,7 +47,7 @@ class OwnPopulationFleet(OwnPosturedFleet):
 
 @dataclass(frozen=True)
 class OwnConvertFleet(OwnPosturedFleet):
-    """Lot C5 : sa propre flotte, qui transporte des convertis de sa Foi (R02 § V.3 p. 23, `[2,7N,3C]`, NBL-D130).
+    """Sa propre flotte, qui transporte des convertis de sa Foi (R02 § V.3 p. 23, `[2,7N,3C]`, NBL-D130).
 
     `population` : non-convertis à bord, 0 compris ; `converts` : au moins 1. Une flotte sans converti reste
     publiée en `OwnPopulationFleet` ; jamais pour une flotte d'autrui (`[?]`, p. 52, NBL-D112).
@@ -66,7 +64,7 @@ class OwnConvertFleet(OwnPosturedFleet):
 
 @dataclass(frozen=True)
 class OwnRobotFleet(OwnPosturedFleet):
-    """Lot R8 : sa propre flotte, qui transporte des robots (R02 § V.3 p. 23, `[2,7N,2R]`, NBL-D136).
+    """Sa propre flotte, qui transporte des robots (R02 § V.3 p. 23, `[2,7N,2R]`, NBL-D136).
 
     `population` : non-convertis à bord, 0 compris ; `robots` : au moins 1. Une flotte sans robot reste publiée
     en `OwnPopulationFleet` ; jamais pour une flotte d'autrui (`[?]`, p. 52, NBL-D112).
@@ -83,9 +81,9 @@ class OwnRobotFleet(OwnPosturedFleet):
 
 @dataclass(frozen=True)
 class OwnMixedFleet(OwnConvertFleet):
-    """NBL-D342 (PC13) : sa propre flotte, qui transporte à la fois des convertis de sa Foi et des robots (`[2,7N,3C,2R]`).
+    """Sa propre flotte, qui transporte à la fois des convertis de sa Foi et des robots (`[2,7N,3C,2R]`) (NBL-D342).
 
-    Dans `complet/1` seulement : un Missionnaire qui reçoit une flotte chargée de robots peut y charger ses convertis.
+    Un Missionnaire qui reçoit une flotte chargée de robots peut y charger ses convertis.
     """
 
     robots: int
@@ -98,7 +96,7 @@ class OwnMixedFleet(OwnConvertFleet):
 
 @dataclass(frozen=True)
 class OwnLoadedBombFleet(OwnPosturedFleet):
-    """NBL-D368 (`complet/1`) : sa propre flotte, qui transporte la bombe et des populations ou des robots."""
+    """Sa propre flotte, qui transporte la bombe et des populations ou des robots (NBL-D368)."""
 
     population: int
     converts: int
@@ -112,18 +110,18 @@ class OwnLoadedBombFleet(OwnPosturedFleet):
 
 
 def carried_population(fleet) -> int:
-    """Lot C1 : non-convertis publiés dans sa propre flotte (0 hors du profil ou sans cargaison)."""
+    """Non-convertis publiés dans sa propre flotte (0 s'il n'y en a pas)."""
     return fleet.population if isinstance(
         fleet, (OwnPopulationFleet, OwnConvertFleet, OwnRobotFleet, OwnLoadedBombFleet)) else 0
 
 
 def carried_robots(fleet) -> int:
-    """Lot R8 : robots publiés dans sa propre flotte (0 hors du profil ou sans robot)."""
+    """Robots publiés dans sa propre flotte (0 s'il n'y en a pas)."""
     return fleet.robots if isinstance(fleet, (OwnRobotFleet, OwnMixedFleet, OwnLoadedBombFleet)) else 0
 
 
 def carried_converts(fleet) -> int:
-    """Lot C5 : convertis publiés dans sa propre flotte (0 hors du profil ou sans converti)."""
+    """Convertis publiés dans sa propre flotte (0 s'il n'y en a pas)."""
     return fleet.converts if isinstance(fleet, (OwnConvertFleet, OwnLoadedBombFleet)) else 0
 
 
@@ -133,7 +131,7 @@ def published_cargo(fleet) -> tuple[int, int, int, int]:
 
 
 def carried_people(fleet) -> int:
-    """Lots C1, C5 et R8 : cargaison publiée hors MP dans sa propre flotte, non-convertis, convertis et robots.
+    """Cargaison publiée hors MP dans sa propre flotte, non-convertis, convertis et robots.
 
     Tous occupent la place (« Les MP et les populations ont un encombrement de 1 », § V.3 p. 23).
     """
@@ -159,7 +157,7 @@ class TotalFleet:
 
 @dataclass(frozen=True)
 class BombDetailedFleet(DetailedFleet):
-    """Lot R7 : flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en détail (NBL-D100)."""
+    """Flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en détail (NBL-D100)."""
 
     bomb: bool = True
 
@@ -170,7 +168,7 @@ class BombDetailedFleet(DetailedFleet):
 
 @dataclass(frozen=True)
 class BombTotalFleet(TotalFleet):
-    """Lot R7 : flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en total (NBL-D100)."""
+    """Flotte d'un autre joueur, ou neutre, qui transporte la bombe, vue en total (NBL-D100)."""
 
     bomb: bool = True
 
@@ -183,5 +181,5 @@ BOMB_FLEETS = (OwnBombFleet, OwnLoadedBombFleet, BombDetailedFleet, BombTotalFle
 
 
 def carries_bomb(fleet) -> bool:
-    """Lot R7 : la flotte publiée transporte la bombe (`F#`)."""
+    """La flotte publiée transporte la bombe (`F#`)."""
     return isinstance(fleet, BOMB_FLEETS)

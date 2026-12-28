@@ -1,12 +1,10 @@
-"""Cinquième lot du Missionnaire : profil `missionnaire-deconversion/1`.
+"""Décharger des MP en PC pour déconvertir des habitants (NBL-D45 à NBL-D54, NBL-D56 à NBL-D58).
 
-R02 § V.3 pp. 23–24 (« F_f D (x) PC : la Flotte f Décharge x MP sous forme de
-PC » ; « Il est possible de décharger des MP sur n'importe quel monde »),
-§ VI.4.3 p. 31 (« Les MP déchargés de cette façon ont chacun une chance sur deux
-de déconvertir un converti. Les MP sont ensuite perdus »), § VI.7 p. 35 (points
-du Marchand), § VII.4 p. 44 (« à moins de déconvertir une partie de la
-population »), § VIII.1 p. 46 (poids 9 puis « Résolution des déchargements de
-PC ») ; NBL-D45 à NBL-D54, NBL-D56 à NBL-D58. Base `missionnaire-emigration/1`.
+R02 § V.3 pp. 23–24 (« F_f D (x) PC : la Flotte f Décharge x MP sous forme de PC » ; « Il est possible de décharger
+des MP sur n'importe quel monde »), § VI.4.3 p. 31 (« Les MP déchargés de cette façon ont chacun une chance sur deux
+de déconvertir un converti. Les MP sont ensuite perdus »), § VI.7 p. 35 (points du Marchand), § VII.4 p. 44 (« à
+moins de déconvertir une partie de la population »), § VIII.1 p. 46 (poids 9 puis « Résolution des déchargements de
+PC ») ; NBL-D45 à NBL-D54, NBL-D56 à NBL-D58.
 """
 
 from collections import Counter
@@ -40,12 +38,13 @@ PROFILE = COMPLETE_PROFILE
 M4 = COMPLETE_PROFILE
 STATE = replace(M3_STATE, profile=PROFILE)
 PC, MP = Action.UNLOAD_PC, Action.UNLOAD_MP
-# Refus propres au lot M5 : jamais levés à la résolution d'un lot accepté.
+# Refus propres à la déconversion, jamais levés à la résolution d'un lot accepté.
 M5_CODES = frozenset(("cargaison_pc_insuffisante",))
 
 
 def setup(*fleets, converts=(), state=STATE, **worlds):
-    """Carte de M3 (E0, J0, K0, M0, N, P0) sous le profil M5. Tous les CAR valent 1."""
+    """Carte de `test_missionnaire_conversion` (E0, J0, K0, M0, N, P0) avec les règles de
+    `test_missionnaire_deconversion`. Tous les CAR valent 1."""
     return m3_setup(*fleets, converts=converts, state=state, **worlds)
 
 
@@ -77,7 +76,7 @@ def submit_codes(state, player, orders):
 
 
 class DeconversionTests(unittest.TestCase):
-    """NBL-D56 et NBL-D57 : PC pris sur la cargaison, une chance sur deux par PC, consommés."""
+    """PC pris sur la cargaison, une chance sur deux par PC, consommés (NBL-D56 et NBL-D57)."""
 
     def scene(self, *fleets, **worlds):
         # E0, monde de Maxtor (E) : 10 habitants dont 4 convertis de Miria (M), 20 MP au sol.
@@ -144,7 +143,7 @@ class DeconversionTests(unittest.TestCase):
 
 
 class SeveralUnloadsTests(unittest.TestCase):
-    """NBL-D57 : PC d'un même monde mis en commun, numérotés par identifiant de flotte."""
+    """PC d'un même monde mis en commun, numérotés par identifiant de flotte (NBL-D57)."""
 
     def test_several_fleets_share_the_converts(self):
         state = setup(cargo("FE", "E", "E0", 3, 0, 3), cargo("FP", "P", "E0", 2, 0, 2),
@@ -166,7 +165,7 @@ class SeveralUnloadsTests(unittest.TestCase):
 
 
 class ConvertedWorldTests(unittest.TestCase):
-    """NBL-D58 : un monde entièrement converti qui ne l'est plus perd la protection de D48."""
+    """Un monde entièrement converti qui ne l'est plus perd la protection de NBL-D48 (NBL-D58)."""
 
     def scene(self, **m0):
         # M0, monde de Miria, entièrement converti ; Maxtor (E) y est en guerre avec 8 MP à bord.
@@ -176,7 +175,7 @@ class ConvertedWorldTests(unittest.TestCase):
     def test_deconverted_world_falls_to_ordinary_capture(self):
         state = self.scene()
         m4 = finish(state=replace(state, profile=M4))
-        self.assertEqual(final(m4, "M0").owner, "M")  # D48 : E ne peut pas le prendre.
+        self.assertEqual(final(m4, "M0").owner, "M")  # E ne peut pas le prendre (NBL-D48).
         result = finish(Order("e-pc", "E", PC, "FE"), state=state)
         self.assertIn(Event("9", "deconversion", "M0", "M", amount=8), result.events)
         # 2 convertis valent 0,5 : arrondi vers le bas, M0 reste partiellement converti et E le prend.
@@ -193,7 +192,7 @@ class ConvertedWorldTests(unittest.TestCase):
         self.assertEqual(converts(result)["M0"], ("M", 2))
 
     def test_conversion_after_weight_nine_can_restore_the_world(self):
-        # Un seul converti perdu : 9 convertis donnent 2,25, M0 redevient entièrement converti (D48).
+        # Un seul converti perdu : 9 convertis donnent 2,25, M0 redevient entièrement converti (NBL-D48).
         result = finish(Order("e-pc", "E", PC, "FE", amount=1), state=self.scene())
         self.assertEqual((final(result, "M0").owner, converts(result)["M0"]), ("M", ("M", 11)))  # Croissance en convertis (§ III.1.5).
 
@@ -205,8 +204,8 @@ class ConvertedWorldTests(unittest.TestCase):
         self.assertNotIn("N", converts(result))
         self.assertIn(Event("capture", "neutralisation_flotte_vide", "FV", "K", "N"), result.events)
         later = following(state, result, "v5")
-        # Le tour suivant, sans ordre et sans converti, se résout (D58) ; M4 retombait sous la garde de la
-        # base avant le lot P3 ; depuis NBL-D105, la base y applique D15 aussi : même enveloppe neutre.
+        # Le tour suivant, sans ordre et sans converti, se résout (NBL-D58) : l'enveloppe reste neutre
+        # (NBL-D15, NBL-D105).
         self.assertIsNone({f.id: f for f in finish(state=later).final.fleets}["FV"].owner)
         self.assertIsNone({f.id: f for f in finish(state=replace(later, profile=M4)).final.fleets}["FV"].owner)
 
@@ -248,7 +247,7 @@ class PointsTests(unittest.TestCase):
 
 
 class VisibilityTests(unittest.TestCase):
-    """NBL-D49 : la Foi apprend la perte de ses convertis ; personne d'autre n'apprend rien de plus."""
+    """La Foi apprend la perte de ses convertis ; personne d'autre n'apprend rien de plus (NBL-D49)."""
 
     def scene(self):
         return setup(cargo("FP", "P", "P0", 3, 0, 3), converts=(Converts("P0", "M", 3),))
@@ -279,7 +278,8 @@ class ReplayTests(unittest.TestCase):
 
 
 def deconversion_state(rng, seed):
-    """`emigration_state` de M4 sous le profil M5, avec des cargaisons et des flottes porteuses.
+    """`emigration_state` de `test_missionnaire_emigration` avec les règles de `test_missionnaire_deconversion`, avec
+    des cargaisons et des flottes porteuses.
 
     Les CAR valent 1 : une flotte porte au plus VC + VT MP. Des flottes chargées sont
     ajoutées sur des mondes porteurs de convertis, souvent entièrement convertis.
@@ -299,7 +299,7 @@ def deconversion_state(rng, seed):
 
 
 def deconversion_orders(rng, state, ident):
-    """Ordres de M4, plus PC (parfois une unité de trop), MP du poids 8 et sondages."""
+    """Ordres de `test_missionnaire_emigration`, plus PC (parfois une unité de trop), MP du poids 8 et sondages."""
     orders = list(emigration_orders(rng, state, ident))
     worlds = {w.id: w for w in state.worlds}
 
@@ -309,7 +309,7 @@ def deconversion_orders(rng, state, ident):
         if f.owner != ident:
             continue
         site = worlds[f.world]
-        # Limites de la base évitées comme en M4 : un sondage qui change l'orbite d'un monde
+        # Situations évitées : un sondage qui change l'orbite d'un monde
         # industriel possédé (`blocage_industriel_variable_hors_tranche`), une quantité
         # explicite de MP après le sondage (`quantite_dechargement_mp_hors_tranche`).
         probing = f.vc and (site.owner is None or not site.industries) and rng.random() < 0.15
@@ -330,7 +330,7 @@ def outcome(state, orders, seed):
 
 
 def submit_with_retry(app, ident, orders):
-    """Dépôt ; s'il est refusé, un second essai sans les ordres en erreur. Rend aussi les refus M5."""
+    """Dépôt ; s'il est refusé, un second essai sans les ordres en erreur. Rend aussi les refus."""
     account = "compte-" + ident.lower()
     first = app.submit(account, 4, orders)
     if first.receipt is not None:
@@ -345,7 +345,7 @@ def submit_with_retry(app, ident, orders):
 
 
 class ThreeTurnFuzzTests(unittest.TestCase):
-    """Critère du lot : aucun refus imputable à M5, ni au tour avec ordres, ni aux deux tours sans ordre."""
+    """aucun refus, ni au tour avec ordres, ni aux deux tours sans ordre."""
 
     def test_three_turns_the_last_two_without_orders(self):
         rng = random.Random(20261217)
@@ -361,7 +361,7 @@ class ThreeTurnFuzzTests(unittest.TestCase):
             batch = tuple(batch)
             stats["ordres_pc"] += sum(o.action is PC for o in batch)
             result, refusal = outcome(state, batch, seed)
-            # M4 sur le même lot, sans les PC : un refus de M5 doit y exister aussi (limite de la base).
+            # Le même lot sans les PC : un refus doit y exister aussi.
             _, m4_refusal = outcome(replace(state, profile=M4), tuple(o for o in batch if o.action is not PC), seed)
             with self.subTest(seed=seed, turn=4, refusal=refusal, m4=m4_refusal):
                 if refusal is not None:

@@ -1,3 +1,5 @@
+"""Une recherche en radar ou en ALI change ce que chacun voit dès le même tour."""
+
 from dataclasses import asdict, replace
 from datetime import timedelta
 from pathlib import Path
