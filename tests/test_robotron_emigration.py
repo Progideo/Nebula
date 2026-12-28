@@ -631,7 +631,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue à l'émigration de robots (NBL-D95) : générateurs de R2 à R5 avec émigrations de robots.
 
     Échantillon de la suite : recette, graine 1, 50 parties (chaque lot accepté rejoué seul puis trois tours
-    sans ordre) ; mi-partie, graine 13, 2 parties. Les mesures de `docs/robotron.md` jouent plus loin.
+    sans ordre) ; mi-partie, graine 13, 2 parties. Les mesures de `docs/archives/robotron.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

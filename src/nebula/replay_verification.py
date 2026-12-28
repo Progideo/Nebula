@@ -1,7 +1,7 @@
-"""Vérification explicite d'une partie par rejeu, hors reprise (NBL-D329, `docs/partie-complete.md` § 5.9).
+"""Vérification explicite d'une partie par rejeu, hors reprise (NBL-D329, `docs/archives/partie-complete.md` § 5.9).
 
 Opération interne de l'exploitation, lancée à la demande. Aucune lecture, reprise, transition ni route web ne
-l'appelle : la réouverture d'une partie n'exécute jamais le moteur sur un tour déjà commité (`docs/reprise-durable.md`).
+l'appelle : la réouverture d'une partie n'exécute jamais le moteur sur un tour déjà commité (`docs/archives/reprise-durable.md`).
 """
 
 from dataclasses import dataclass

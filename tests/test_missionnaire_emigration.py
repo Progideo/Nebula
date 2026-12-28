@@ -89,7 +89,7 @@ class ProfileTests(unittest.TestCase):
                 with self.subTest(profile=profile.slice):
                     self.assertFalse(action_supported(profile, EC) or action_supported(profile, EP))
                     self.assertFalse(engine.missionary_emigration_supported(profile))
-        # Le chargement de populations n'existe dans aucune base de M4 : hors tranche (docs/missionnaire.md) ; il
+        # Le chargement de populations n'existe dans aucune base de M4 : hors tranche (docs/archives/missionnaire.md) ; il
         # n'arrive dans la chaîne du Missionnaire qu'avec le lot C5 (`missionnaire-cargaison/1`).
         self.assertFalse(any(action_supported(PROFILE, a) for a in engine.POPULATION_CARGO_ACTIONS))
 

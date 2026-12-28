@@ -390,7 +390,7 @@ def fuzz_orders(rng, state):
     générateur recette la parité avec la base, pas la fréquence des refus : sans ce filtre,
     58 % à 72 % des lots contenant un tir accepté d'un Robotron lèvent à la résolution
     (surtout `combat_flotte_detruite_hors_tranche`), à l'identique dans la base
-    (docs/robotron.md, recette de R1).
+    (docs/archives/robotron.md, recette de R1).
     """
     worlds = {w.id: w for w in state.worlds}
     orders, engaged = {p.id: [] for p in state.players}, set()

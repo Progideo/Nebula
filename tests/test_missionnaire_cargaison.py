@@ -929,7 +929,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 pour C5 sur les vrais rapports publiés : graine 1, 40 parties de deux tours avec ordres puis un
     sans ; chaque lot accepté est rejoué seul puis suivi de trois tours sans ordre. Aucune levée d'un lot seul
     qui ne soit due à une information cachée ou à une limite de M7 (le lot sans ses ordres de populations lève
-    aussi) ; jamais un code de C1, C2 ou C5. Les mesures de `docs/cargaison-populations.md` jouent plus loin."""
+    aussi) ; jamais un code de C1, C2 ou C5. Les mesures de `docs/archives/cargaison-populations.md` jouent plus loin."""
 
     def test_no_accepted_lot_raises_on_its_own(self):
         stats, alone, combined, deposits = run_fuzz(1, 40)

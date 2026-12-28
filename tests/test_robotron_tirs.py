@@ -624,7 +624,7 @@ HIDDEN = r8.HIDDEN | {"tir_monde_et_protections_hors_tranche", "protection_de_mo
 
 class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue au lot R9 (NBL-D152) : échantillon de la suite, graine 1, 30 parties ; les mesures de
-    `docs/robotron.md` jouent plus loin (`/tmp/r9dev/`)."""
+    `docs/archives/robotron.md` jouent plus loin (`/tmp/r9dev/`)."""
 
     def test_no_accepted_lot_raises_on_its_own(self):
         plausible = set()

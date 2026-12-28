@@ -1,4 +1,4 @@
-"""Lot S1-d : finale de `complet/1` (PC9, NBL-D302 à NBL-D305, `docs/partie-complete.md` § 5.8.8).
+"""Lot S1-d : finale de `complet/1` (PC9, NBL-D302 à NBL-D305, `docs/archives/partie-complete.md` § 5.8.8).
 
 R02 § VIII p. 48 (vainqueur au plus grand score à la fin du dernier tour), § III.6 p. 13 (bonus de fin de partie des
 tomes et des catégories recherchées), § VI.3 pp. 28–29 (musées et familles de l'Antiquaire), référence A11 (ex æquo).

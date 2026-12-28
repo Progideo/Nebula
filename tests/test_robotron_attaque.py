@@ -587,7 +587,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue à l'attaque de robots (NBL-D88) : générateurs de R2 à R4 avec attaques de robots.
 
     Échantillon de la suite : recette, graine 1, 60 parties (chaque lot accepté rejoué seul puis trois tours
-    sans ordre) ; mi-partie, graine 12, 3 parties. Les mesures de `docs/robotron.md` jouent plus loin.
+    sans ordre) ; mi-partie, graine 12, 3 parties. Les mesures de `docs/archives/robotron.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

@@ -641,7 +641,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue à la bombe (NBL-D102) : générateurs de R2 à R6 avec bombes.
 
     Échantillon de la suite : recette, graine 1, 40 parties (chaque lot accepté rejoué seul puis trois tours
-    sans ordre) ; mi-partie, graine 17, 2 parties. Les mesures de `docs/robotron.md` jouent plus loin.
+    sans ordre) ; mi-partie, graine 17, 2 parties. Les mesures de `docs/archives/robotron.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

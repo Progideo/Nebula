@@ -1,62 +1,66 @@
-# Instructions du projet Nebula
+# Consignes Nebula
 
-## Mission et référence
+Nebula est un jeu de stratégie par tours, en Python, joué dans un navigateur.
+Le code doit pouvoir être repris par une personne qui n'a lu aucune conversation.
+Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md) et [le lexique](docs/lexique.md).
 
-Recréer Nébula en jeu web Python. Préserver les mécaniques de la version 2002
-approuvée et moderniser le parcours des joueurs et des arbitres.
-Lire [le registre des décisions](docs/decisions.md) avant un lot lié aux règles.
+## Commandes
 
-- Identifier les sources et leur version. Pour chaque règle implémentée, relier
-  la référence, l'interprétation et au moins un test.
-- Distinguer règle attestée, variante, comportement historique observé et
-  proposition web. Documenter les conflits. Un point non tranché ne bloque pas un
-  lot : dans `complet/1`, l'ordre concerné est sans effet (NBL-D339) et le cas va à
-  la liste des règles à écrire.
-- Une demande d'analyse n'autorise ni implémentation, ni déploiement, ni lancement
-  d'une partie.
+- Tests : `PYTHONPATH=src python3 -m unittest discover -s tests`
+- Un seul fichier : `PYTHONPATH=src:tests python3 -m unittest test_board_web`
+- Partie fictive : `PYTHONPATH=src:tests python3 -u tests/browser/ecran_de_jeu_fixture.py`
 
-## Moteur et ordres
+## Écrire pour une personne
 
-- Garder le moteur indépendant de l'interface, du stockage, de l'horloge et des
-  notifications. Versionner les règles par partie et permettre le rejeu à
-  entrées et aléa identiques.
-- Distinguer validation de saisie, aperçu sur les connaissances du joueur et
-  arbitrage officiel. Le moteur reçoit des ordres structurés. Conserver les codes
-  historiques attestés comme correspondance, sans imposer de syntaxe au joueur
-  ni promettre l'import d'ordres ou l'export des fichiers historiques. La lecture
-  des NBT et NBA suit NBL-D372 : jamais de fichier réel dans le dépôt.
-- Créer les ordres sur l'écran de la carte (NBL-D370) ; seuls les ordres qui visent
-  un joueur sont ailleurs.
-- Préférer une action nommée, des champs typés et des sélections sur la carte
-  à la saisie d'une chaîne libre.
+- Une fonction fait une chose et tient sur un écran : 50 lignes visées.
+- Un fichier porte un sujet : 500 lignes au plus. Des fichiers plus anciens dépassent et sont en cours de découpage : ne pas les allonger.
+- Préférer le code simple et direct. Pas d'option « au cas où », pas de dépendance sans besoin.
+- Un nom dit ce que fait la chose, avec les mots du lexique. Jamais un numéro de lot, de tâche ou de version dans un nom.
+- Un commentaire explique pourquoi : la règle du jeu (chapitre et page), une contrainte ou un piège. Il se comprend sans ouvrir un autre fichier.
+  Le numéro de décision vient après l'explication, jamais à sa place.
+- Ne pas raconter l'histoire du code : Git la garde.
 
-## Visibilité et exploitation
+## Remplacer, ne pas empiler
 
-- Séparer l'état réel des vues autorisées. Appliquer les droits côté serveur
-  sur la carte, les recherches, l'aperçu, les rapports, la messagerie et les exports.
-- Séparer compte privé et pseudonyme de partie. Autoriser les échanges
-  uniquement entre joueurs rencontrés en jeu, y compris lors d'un envoi collectif.
-- Figer les ordres à la clôture. Distinguer résolution, publication et notification
-  pour reprendre chaque étape sans doublon. Tracer les interventions arbitre.
-  Tester échéances, absences et incidents avant l'automatisation en partie réelle.
+- Chercher l'existant avant d'ajouter une fonction, un fichier ou une page.
+- Quand un comportement change, supprimer l'ancien dans le même lot : code, tests et documentation. Garder l'ancien demande l'accord du propriétaire.
+- Une partie commencée garde ses règles et reste lisible : prévoir et tester la reprise.
 
-## Travail par lots
+## Règles du jeu
 
-- Identifier le résultat, le périmètre et les critères d'acceptation avant de coder.
-  Faire de petits changements vérifiables. Couvrir les nouveaux comportements et
-  les régressions dans le même lot.
-- Rapporter les contrôles réalisés, les preuves et les limites. Ne jamais
-  déclarer un test passé s'il n'a pas été exécuté.
-- Utiliser `nebula-regles` pour l'analyse des mécaniques et `nebula-recette-tours`
-  pour la recette d'arbitrage. Ne pas ajouter de dépendance ou de générateur
-  sans besoin du lot.
+- Relier chaque règle à sa source, à son interprétation et à un test. Distinguer règle attestée, variante et choix du projet.
+- Le moteur ne connaît ni les écrans, ni le stockage, ni l'horloge. Même entrée et même graine : même résultat.
+- Trois calculs restent séparés : contrôler la saisie, simuler avec ce que le joueur sait, résoudre le tour officiel.
+- Un cas non prévu ne bloque pas un tour : l'ordre reste sans effet (NBL-D339). Le signaler.
+- Garder les codes historiques des ordres comme correspondance, sans les imposer au joueur.
+- Les ordres se créent sur l'écran de la carte, par des actions nommées et des sélections ; seuls ceux qui visent un joueur sont ailleurs (NBL-D370).
+- Pour analyser une règle, suivre `nebula-regles` ; pour vérifier un tour, `nebula-recette-tours`.
 
-## Consignes complémentaires par lot
+## Confidentialité
 
-- Pour clôture, ONR, traitements planifiés et reprise, appliquer
-  [nebula-exploitation](.agents/skills/nebula-exploitation/SKILL.md).
-- Pour les projections et droits d'accès, appliquer
-  [nebula-visibilite](.agents/skills/nebula-visibilite/SKILL.md).
-- Pour la conception et les maquettes, appliquer
-  [nebula-nebutil-web](.agents/skills/nebula-nebutil-web/SKILL.md).
-  La validation préalable des maquettes n'est plus demandée (propriétaire, 12 décembre 2026).
+- Les droits se vérifient côté serveur, écran par écran : carte, recherche, aperçu, rapport, messages, exports. Suivre `nebula-visibilite`.
+- Séparer le compte privé du pseudonyme de partie. Deux joueurs n'échangent qu'après s'être rencontrés en jeu, y compris par un envoi collectif.
+- Le dépôt est public : aucun secret, nom, courriel ou fichier de partie réel (NBL-D372).
+
+## Exploitation
+
+- Les ordres sont figés à la clôture. Résolution, publication et avis se reprennent séparément, sans doublon. Suivre `nebula-exploitation`.
+- Tracer les interventions de l'arbitre.
+- Déploiement, vraie partie, envoi réel : accord explicite du propriétaire. Une demande d'analyse n'autorise pas à coder.
+
+## Travailler par lots
+
+- Fixer le résultat attendu et la façon de le vérifier avant de coder. Couvrir le nouveau comportement par un test dans le même lot.
+- Tester aussi les échéances, les absences et les pannes quand le lot y touche.
+
+## Documentation
+
+- Mettre à jour la page existante plutôt que d'en créer une. Rien de nouveau ne va dans `docs/archives/`.
+- Une décision tient en dix lignes, dans la page de son thème : contexte, choix, raison, conséquence, test.
+- Un écran suit de près les maquettes du propriétaire (`nebula-nebutil-web`).
+
+## Avant de terminer un lot
+
+- Relire en se demandant : un nouveau développeur comprendrait-il, sans aide ?
+- Ne pas relever un seuil ni ajouter une exception pour passer un contrôle.
+- Dire ce qui a été vérifié, et ce qui ne l'a pas été. Ne jamais déclarer réussi un test qui n'a pas tourné.

@@ -1,6 +1,6 @@
 """Lot S1-c : garde du dépôt NBL-D70 sur tout `complet/1` et point de reprise des registres réunis.
 
-Décisions NBL-D287 à NBL-D298 (`docs/decisions.md`), mesures au § 5.8.7 de `docs/partie-complete.md`. Chaque refus est
+Décisions NBL-D287 à NBL-D298 (`docs/decisions/README.md`), mesures au § 5.8.7 de `docs/archives/partie-complete.md`. Chaque refus est
 vérifié deux fois : la garde refuse au dépôt (ou l'annonce dans l'aperçu), et le même lot, résolu sans la garde, lève
 bien à la résolution (ce que NBL-D70 interdit).
 """

@@ -428,7 +428,7 @@ class FuzzTests(unittest.TestCase):
     """NBL-D70 étendue aux robots (NBL-D76) : générateur de R2 avec mondes robotisés, vrais rapports publiés.
 
     Graine 1, 120 parties : tour d'amorce, 3 tours avec ordres, 2 sans ordre ; chaque lot accepté est
-    rejoué seul puis suivi de deux tours sans ordre. Les mesures de `docs/robotron.md` jouent plus loin.
+    rejoué seul puis suivi de deux tours sans ordre. Les mesures de `docs/archives/robotron.md` jouent plus loin.
     """
 
     def test_no_accepted_lot_raises_on_its_own(self):

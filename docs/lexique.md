@@ -1,0 +1,76 @@
+# Lexique
+
+Les noms du code sont en anglais, les commentaires et les écrans en français. Cette page fait le lien.
+
+## Le jeu
+
+| Mot | Sens | Dans le code |
+| --- | --- | --- |
+| Monde | Une case de la carte, avec sa population, ses industries et ses liaisons | `World` |
+| Flotte | Un groupe de vaisseaux en orbite d’un monde | `Fleet` |
+| Neutre | Sans propriétaire | `owner=None` |
+| En paix, en guerre | L’attitude d’une flotte : en guerre, elle peut prendre un monde et tendre une embuscade | `peaceful` |
+| VC | Vaisseau de combat, sur une flotte | `vc` |
+| VT | Vaisseau de transport, sur une flotte | `vt` |
+| VI, VP | Vaisseaux posés sur un monde, qui protègent ses industries ou ses populations | `vi`, `vp` |
+| MP | Matière première | `mp`, `cargo_mp` |
+| UP | Unité de production : une industrie, une population et une MP en donnent une | budget d’un monde |
+| PC | Produits de consommation : MP déchargées pour déconvertir une population | `UNLOAD_PC` |
+| Capacité minière | MP extraites chaque tour | `mining_capacity` |
+| Industrie active | Industrie qui aura de quoi produire au prochain tour | `active` |
+| Embuscade | Tir automatique sur une flotte qui traverse un monde occupé | `ambush` |
+| Tir conditionnel | Tir de riposte, seulement si l’autre attaque | `CONDITIONAL_…` |
+| Trou noir | Faux monde qui détruit des vaisseaux et envoie le reste au hasard | `kind="trou_noir"` |
+| La Chose | Trésor capricieux, régi par le hasard | `_thing_turn.py` |
+
+## Les classes
+
+| Mot | Sens | Dans le code |
+| --- | --- | --- |
+| Foi, convertis | Populations gagnées par un Missionnaire | `faith`, `Converts` |
+| Jihad | Cible désignée par un Missionnaire | `JihadLedger` |
+| Martyr | Converti tué par un autre joueur | `martyrs` |
+| Monde robotisé | Monde peuplé de robots | `robots` |
+| MEVA | Mise en valeur : l’Explorateur sacrifie des VC pour améliorer un monde | `Action.MEVA` |
+| PE | Potentiel d’exploration du monde de départ d’un joueur | `exploration.py` |
+| Pillage, piratage | Prendre les richesses d’un monde ; prendre une flotte | `PLUNDER_WORLD`, `piracy` |
+| Musée, famille | Réunions de trésors qui rapportent des points | `treasure_scores.py` |
+
+## Les recherches
+
+| Mot | Effet |
+| --- | --- |
+| DEP | Déplacements par tour |
+| ATT | Dégâts des tirs |
+| DEF | Résistance des vaisseaux |
+| CAR | Cargaison d’un VT |
+| RAD | Coordonnées des mondes |
+| ALI | Détail des flottes observées |
+
+## Le déroulement
+
+| Mot | Sens | Dans le code |
+| --- | --- | --- |
+| Poids | Rang d’une phase du tour, de 1 à 17. Le [déroulement complet](regles/reference-jeu-2002.md) est dans la référence ; les combats sont au poids 14 | `Rule.phase` |
+| Mise au point | Fin du tour : naissances, extraction, points | dernière phase |
+| Dépôt | Envoi des ordres au serveur | `submit` |
+| Lot gelé | Les ordres retenus à l’échéance | `FrozenOrders` |
+| ONR | Ordres non rendus : aucun envoi avant l’échéance | `turns.py` |
+| Résolution | Calcul du tour | `resolve_turn` |
+| Rapport, compte rendu | Ce qu’un joueur apprend du tour | `PublishedReport`, `TurnAccount` |
+| Point de reprise | Ce qui permet de reprendre une partie après un arrêt | `_checkpoint.py` |
+| Garde | Refus d’un ordre, avant l’envoi, parce que le moteur ne saurait pas le jouer | `_combat_guard.py` |
+| Fiche | Les données propres d’un joueur : classe, recherches, points ; à l’écran, le détail d’un monde | `Sheet` |
+| Profil | Variante de règles d’une partie | `Profile` |
+
+## Les sources
+
+| Mot | Sens |
+| --- | --- |
+| R02 | Le règlement du 14 septembre 2002, règles de référence |
+| FAQ | Les réponses des auteurs, de 2003 |
+| Nebutil | Le logiciel d’époque pour préparer ses ordres. Ses fichiers `NBT` et `NBA` se lisent encore |
+| NBL-D… | Le numéro d’une [décision du projet](decisions/README.md) |
+| D16 | La même décision que NBL-D16, dans d’anciens commentaires |
+| Hors tranche | Cas que l’étape de construction ne traitait pas encore |
+| Lot, tranche, T09, M05, R7, Q19, S1, PC32… | Étapes et questions passées du chantier, citées par d’anciens commentaires. Elles sont dans les [archives](archives/README.md) |
