@@ -7,7 +7,7 @@
 Les réglages sont dans src/nebula/ia/reglages.json. Méthode : une stratégie d'évolution. À chaque génération, des
 variantes tirées au hasard autour des réglages actuels jouent des parties, chacune face à la variante opposée, à places
 échangées. Les réglages avancent vers celles qui marquent le plus. Une partie sur deux est en CRUEL, l'autre en
-standard, avec les sept classes.
+standard, avec les sept classes. Les cartes, leur taille, le nombre de joueurs et la durée varient.
 """
 
 import argparse
@@ -24,7 +24,9 @@ from time import monotonic
 import numpy as np
 
 from nebula.creation.first_turn import pilot_reports, pilot_snapshot
-from nebula.creation.launch import CRUEL_PLAYERS, CRUEL_ROLE, Seat, prepare_start
+from nebula.creation.launch import (
+    CRUEL_PLAYERS, CRUEL_ROLE, MAX_PLAYERS, MAX_TURNS, MAX_WORLDS_PER_PLAYER, MIN_PLAYERS, MIN_TURNS,
+    MIN_WORLDS_PER_PLAYER, Seat, prepare_start)
 from nebula.creation.treasure_setup import place_treasures
 from nebula.ia.judgement import SETTINGS
 from nebula.ia.player import virtual_orders
@@ -38,8 +40,7 @@ from nebula.regles.result import following_snapshot
 from nebula.regles.turn_random import joint_seed_value
 
 NEURONS = 32
-STANDARD_TURNS = (18, 28)  # Le dernier tour varie, comme dans une vraie partie.
-MAPS = 60  # Cartes d'entraînement par mode ; celles de `comparer` sont au-delà.
+MAPS = 200  # Cartes d'entraînement par mode ; celles de `comparer` sont au-delà.
 H = datetime(2030, 1, 1, tzinfo=timezone.utc)
 
 
@@ -82,14 +83,25 @@ class Network:
 # ---------------------------------------------------------------------------------------------- jouer
 
 
+def _shape(rng: Random, number: int, cruel: bool) -> tuple[list[str], int, int]:
+    """Classes, dernier tour et nombre de mondes. Tout ce qu'un administrateur peut choisir varie : entraînée sur des
+    cartes d'une seule taille, l'IA perdait presque tout son progrès sur les autres."""
+    if cruel:
+        roles, turns = [CRUEL_ROLE] * CRUEL_PLAYERS, CRUEL_TURNS
+    else:  # Deux cartes sur trois à sept joueurs, le nombre des parties où une IA tient une place.
+        players = rng.randint(MIN_PLAYERS + 1, MAX_PLAYERS) if number % 3 == 0 else MIN_PLAYERS
+        ordered = sorted(CLASSES)
+        roles, turns = [ordered[rank % len(ordered)] for rank in range(players)], rng.randint(MIN_TURNS, MAX_TURNS)
+    return roles, turns, len(roles) * rng.randint(MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER)
+
+
 def starting_position(number: int, cruel: bool):
     """La carte `number`, créée une fois puis gardée : la créer prend plus de temps que d'y jouer."""
     kept = Path(gettempdir()) / "nebula-entrainement" / f"{'cruel' if cruel else 'standard'}-{number}.pickle"
     if not kept.exists():
-        roles = [CRUEL_ROLE] * CRUEL_PLAYERS if cruel else sorted(CLASSES)
-        turns = CRUEL_TURNS if cruel else Random(number).randint(*STANDARD_TURNS)
-        seats = tuple(Seat(f"absent-{rank}", f"IA {rank}", role, turns) for rank, role in enumerate(roles, 1))
-        start, treasures = prepare_start(f"entrainement-{number}", seats, seed=number, cruel=cruel)
+        roles, turns, worlds = _shape(Random(number), number, cruel)
+        seats = tuple(Seat(f"absent-{rank:02}", f"IA {rank:02}", role, turns) for rank, role in enumerate(roles, 1))
+        start, treasures = prepare_start(f"entrainement-{number}", seats, seed=number, worlds=worlds, cruel=cruel)
         initial = pilot_snapshot(start, game_profile(cruel=cruel), "tour-1", place_treasures(treasures, start))
         reports = seed_treasure_reports(initial, pilot_reports(start, initial))
         kept.parent.mkdir(exist_ok=True)
@@ -124,7 +136,7 @@ def play(number: int, cruel: bool, players: list, seed: int) -> list[tuple[str, 
 
 def duel(first: Network, second: Network, number: int, cruel: bool, seed: int):
     """Deux parties sur la même carte, places échangées. Rend, par place, la classe et les points de chacun."""
-    seats = range(CRUEL_PLAYERS if cruel else len(CLASSES))
+    seats = range(len(starting_position(number, cruel)[0]))
     sides = [play(number, cruel, [(first if (rank + turned) % 2 else second).marks for rank in seats], seed)
              for turned in (0, 1)]
     return [(role, sides[(rank + 1) % 2][rank][1], sides[rank % 2][rank][1])
