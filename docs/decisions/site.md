@@ -72,6 +72,8 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 
 ## NBL-D406 — Parties privées et administration (acceptée le 24 décembre 2026)
 
+> **Complétée par NBL-D513**, le 28 décembre 2026 : une partie créée peut aussi être publique, CRUEL et datée.
+
 - **Origine** : même demande : une partie privée « avec des paramètres spécifiques, où pourront s'inscrire uniquement ceux qui sont invités », au
   « lancement […] manuel ».
 - **Paramètres** : nom, durée d'un tour, nombre de joueurs, mondes par joueur. L'administrateur invite par adresse ; un compte est créé au
@@ -99,6 +101,8 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 
 ## NBL-D408 — Départ forcé et tours clos par un administrateur (acceptée le 25 décembre 2026)
 
+> **Remplacée en partie par NBL-D513**, le 28 décembre 2026 : l’arbitre clôt les tours de toute partie ; sans arbitre, rien ne change pour une partie lancée de force.
+
 - **Origine** : demande du propriétaire, « pour pouvoir tester » : « forcer le démarrage d'une partie, même avec un seul inscrit », avec
   « un univers pour 7 personnes ». Puis, sur proposition, un bouton « clore le tour maintenant ».
 - **Départ** : un administrateur force le départ d'une partie publique ou privée dès un inscrit. Tous les inscrits commencent, quel que soit
@@ -117,7 +121,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 
 - **Origine** : demande du propriétaire : « Au moment de forcer la fin d'un tour, il faut afficher la liste des joueurs et signaler ceux qui ont
   rendu leurs ordres ou non. »
-- **Écran** : la page d'administration d'une partie lancée de force liste les joueurs, ceux qui n'ont rien rendu d'abord, avec le nombre et
+- **Écran** : la page d'administration d'une partie en cours, pour qui peut en clore un tour (NBL-D513), liste les joueurs, ceux qui n'ont rien rendu d'abord, avec le nombre et
   l'heure du dernier envoi. La confirmation rappelle combien n'ont rien rendu. Le contenu des ordres et les brouillons ne sont jamais montrés.
 - **Tests** : `tests/site/test_lobby.py`.
 
@@ -261,3 +265,14 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Second clic** : un message identique, déjà le dernier envoyé à ce joueur depuis moins de dix minutes, ne repart pas.
 - **Panne de l'envoi** : le message reste remis sur le site, et l'arbitre en est averti. Il l'est aussi quand le joueur n'a plus de compte où écrire.
 - **Tests** : `tests/site/test_arbitre_et_historique.py`.
+
+## NBL-D513 — Créer une partie, privée ou publique (acceptée le 28 décembre 2026)
+
+- **Origine** : le propriétaire : « La partie peut être privée ou publique. Elle s'ajoute en plus des parties déjà ouvertes en attente. On peut aussi choisir le mode. […] On peut fixer une date et une heure de début. […] Dans tous les cas les tours sont automatiques, mais l'arbitre peut forcer la fin d'un tour quand il veut. »
+- **Création** : un administrateur choisit l'accès, le mode, la date et les réglages de NBL-D406. Il en est l'arbitre, sauf s'il en désigne un autre ou s'y inscrit (NBL-D499). Choisir CRUEL décoche la diplomatie, qui peut être recochée ; huit joueurs y restent requis.
+- **Départ** : à la date prévue, même si la partie est pleine avant. S'il manque des joueurs, les inscrits et l'arbitre sont prévenus une fois, et elle part dès qu'elle les réunit, comme en NBL-D405. Sans date, une partie publique part une fois pleine, une partie privée à la main. Un administrateur change la date, lance ou force jusqu'au départ ; les inscrits et les invités sont prévenus d'une nouvelle date.
+- **Écartés** (choix du projet) : une partie créée n'a pas de suivante. Qui voulait plus de joueurs perd son inscription et le sait par courriel.
+- **Clore un tour** : l'arbitre, dans toute partie. Sans arbitre, un administrateur, seulement dans une partie lancée de force : ailleurs, il jouerait en décidant de l'échéance des autres.
+- **Stockage** : tables `created` et `closing`. Une version antérieure du site lit une partie créée comme privée et standard : ne pas y revenir tant qu'une partie créée publique ou CRUEL attend des joueurs.
+- **Heure** : saisie et montrée à l'heure de l'appareil, envoyée en UTC ; sans script, le champ est en UTC.
+- **Tests** : `tests/site/test_creation_d_une_partie.py`.

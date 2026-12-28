@@ -6,14 +6,18 @@ from typing import Optional, Self
 from nebula.comptes.access import MAIL_LIFETIME, AccessStore
 from nebula.creation.launch import CRUEL_PLAYERS, WORLDS_PER_PLAYER
 from nebula.partie.publication import PlayerAccessDenied
-from .lobby_records import CRUEL, PRIVATE, PUBLIC, Entry, Game, LobbyError, Rules, State, utc_date
+from .lobby_records import CREATED, CRUEL, PUBLIC, Entry, Game, LobbyError, Rules, State, utc_date
 
 
 GAME_QUERY = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, "
               "g.turn, g.deadline, (SELECT count(*) FROM entry e WHERE e.game = g.id), "
-              "f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL, d.game IS NULL "
+              "f.game IS NOT NULL, a.turn, s.kind, t.game IS NULL, d.game IS NULL, c.public, c.cruel, c.start "
               "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id "
-              "LEFT JOIN without_thing t ON t.game = g.id LEFT JOIN other_diplomacy d ON d.game = g.id ")
+              "LEFT JOIN without_thing t ON t.game = g.id LEFT JOIN other_diplomacy d ON d.game = g.id "
+              "LEFT JOIN closing a ON a.game = g.id LEFT JOIN created c ON c.game = g.id ")
+# À employer après `GAME_QUERY` : les parties où tout compte peut s'inscrire, puis leur ordre dans les listes.
+OPEN_TO_ALL = "(g.private != 1 OR c.public IS 1)"
+AUTOMATIC_FIRST = "ORDER BY g.private = 1, g.private, g.id"
 
 
 class LobbyStore:
@@ -27,6 +31,7 @@ class LobbyStore:
     def __init__(self, access: AccessStore, base_url: str):
         self._access, self._root = access, base_url.rstrip("/")
         with access._transaction() as db:  # Absente d'une base d'avant NBL-D408.
+            # `closing` n'y sert plus : voir la table du même nom.
             db.execute("CREATE TABLE IF NOT EXISTS forced (game INTEGER PRIMARY KEY, closing INTEGER)")
             # Alertes déjà envoyées aux administrateurs (NBL-D417) ; absente d'une base antérieure.
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, "
@@ -38,6 +43,11 @@ class LobbyStore:
             db.execute("CREATE TABLE IF NOT EXISTS referee (game INTEGER PRIMARY KEY, account TEXT NOT NULL)")
             # Parties qui s'écartent de l'usage : standard sans diplomatie, ou CRUEL avec (NBL-D510).
             db.execute("CREATE TABLE IF NOT EXISTS other_diplomacy (game INTEGER PRIMARY KEY)")
+            # Parties créées par un administrateur (NBL-D513). Sans ligne ici : privée, standard et sans date.
+            db.execute("CREATE TABLE IF NOT EXISTS created (game INTEGER PRIMARY KEY, public INTEGER NOT NULL, "
+                       "cruel INTEGER NOT NULL, start REAL)")
+            # Tour dont l'arbitre demande la clôture.
+            db.execute("CREATE TABLE IF NOT EXISTS closing (game INTEGER PRIMARY KEY, turn INTEGER NOT NULL)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'game'").fetchone() is not None:
                 self._ensure_open(db)  # Une base d'avant le mode CRUEL n'en propose pas encore (NBL-D472).
             db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
@@ -85,17 +95,20 @@ class LobbyStore:
     def _games(self, db, where: str = "", values=()) -> list[Game]:
         rules, games = self._rules(db), []
         for (number, label, private, state, opened, days, low, high, worlds, turn, deadline,
-             joined, forced, closing, shelved, thing, usual) in db.execute(GAME_QUERY + where, values).fetchall():
-            waiting = private != PRIVATE and state == State.OPEN
+             joined, forced, closing, shelved, thing, usual, public, cruel,
+             start) in db.execute(GAME_QUERY + where, values).fetchall():
+            automatic, cruel = private != CREATED, private == CRUEL or bool(cruel)
+            waiting = automatic and state == State.OPEN
             if waiting:
                 days = rules.turn_days
-                low, high = (CRUEL_PLAYERS,) * 2 if private == CRUEL else (rules.minimum, rules.maximum)
-            games.append(Game(number, label, private == PRIVATE, State(state), utc_date(opened), days, low, high,
-                              worlds, joined,
+                low, high = (CRUEL_PLAYERS,) * 2 if cruel else (rules.minimum, rules.maximum)
+            games.append(Game(number, label, not automatic and not public, State(state), utc_date(opened), days, low,
+                              high, worlds, joined,
                               rules.delay_days if waiting and private == PUBLIC else None, turn,
                               None if deadline is None else utc_date(deadline),
-                              bool(forced), closing, shelved, bool(thing), private == CRUEL,
-                              diplomacy=bool(usual) != (private == CRUEL)))
+                              bool(forced), closing, shelved, bool(thing), cruel,
+                              diplomacy=bool(usual) != cruel, automatic=automatic,
+                              start=None if start is None else utc_date(start)))
         return games
 
     def _game(self, db, number: int, *, state: Optional[State] = None, private: Optional[bool] = None) -> Game:

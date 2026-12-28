@@ -8,16 +8,18 @@ from unicodedata import normalize
 from unicodedata import category
 
 from nebula.comptes.access import canonical_address
-from nebula.creation.launch import CRUEL_PLAYERS, MAX_PLAYERS, MIN_PLAYERS
+from nebula.creation.launch import CRUEL_PLAYERS, MAX_PLAYERS, MIN_PLAYERS, WORLDS_PER_PLAYER
 
 
 DELETED = "compte supprimé"  # Tient lieu d'adresse à un compte supprimé qui garde une place dans une partie finie.
 ARCHIVED, ERASED = "archivee", "supprimee"  # Une partie terminée rangée hors des listes, ou effacée (NBL-D428).
-# Colonne `private` : une version antérieure du site lit une partie CRUEL comme privée.
-PUBLIC, PRIVATE, CRUEL = 0, 1, 2
+# Colonne `private` : partie standard du site, partie créée par un administrateur, partie CRUEL du site.
+# Qui peut s'inscrire à une partie créée, et son mode, sont dans la table `created`.
+PUBLIC, CREATED, CRUEL = 0, 1, 2
 CHOICES = 3  # Classes demandées, de la préférée à la troisième (R02, formulaire d'inscription).
 PSEUDONYM_LIMIT, LABEL_LIMIT = 40, 60
 MAX_TURN_DAYS, MAX_DELAY_DAYS = 30, 365
+START_FORMAT = "%Y-%m-%dT%H:%M"  # Celui d'un champ HTML `datetime-local`.
 
 
 @dataclass(frozen=True)
@@ -94,15 +96,17 @@ class Game:
     maximum: int
     worlds: int  # Par joueur.
     count: int
-    delay_days: Optional[int] = None  # Aucune pour une partie privée : son départ est manuel.
+    delay_days: Optional[int] = None  # Pour la seule partie standard ouverte d'office.
     turn: Optional[int] = None
     deadline: Optional[datetime] = None
-    forced: bool = False  # Lancée de force : l'administrateur peut en clore les tours.
-    closing: Optional[int] = None  # Tour dont il a demandé la clôture.
+    forced: bool = False  # Lancée de force, sans regarder les minimums.
+    closing: Optional[int] = None  # Tour dont l'arbitre a demandé la clôture.
     shelved: Optional[str] = None  # `ARCHIVED` ou `ERASED` (NBL-D428).
     thing: bool = True  # La Chose est parmi les trésors (NBL-D467).
     cruel: bool = False  # Huit Empereurs, vingt tours (NBL-D468).
     diplomacy: bool = True  # Messages, accords et cadeaux entre joueurs (NBL-D510).
+    automatic: bool = True  # Ouverte d'office par le site ; sinon, créée par un administrateur (NBL-D513).
+    start: Optional[datetime] = None  # Départ prévu d'une partie créée.
 
     @property
     def absent(self) -> int:
@@ -116,7 +120,24 @@ class Game:
 
     @property
     def due(self) -> Optional[datetime]:
-        return None if self.delay_days is None else self.opened + timedelta(days=self.delay_days)
+        """Quand la partie commence, si assez de joueurs l'acceptent. Rien : elle n'attend aucune date."""
+        return self.start if self.delay_days is None else self.opened + timedelta(days=self.delay_days)
+
+
+@dataclass(frozen=True)
+class NewGame:
+    """Ce qu'un administrateur choisit en créant une partie. En CRUEL, le nombre de joueurs est fixe."""
+
+    label: str
+    turn_days: int
+    minimum: int
+    maximum: int
+    worlds: int = WORLDS_PER_PLAYER
+    private: bool = True
+    cruel: bool = False
+    thing: bool = True
+    diplomacy: bool = True
+    start: Optional[datetime] = None
 
 
 def pseudonym_key(pseudonym: str) -> str:
@@ -155,3 +176,8 @@ def utc_date(stamp: float) -> datetime:
 
 def spoken_date(moment: datetime) -> str:
     return moment.strftime("%d/%m/%Y à %H h %M (UTC)")
+
+
+def start_plan(start: datetime) -> str:
+    """Le départ prévu d'une partie créée, pour un courriel."""
+    return f"La partie commence le {spoken_date(start)}, si elle réunit alors assez de joueurs."

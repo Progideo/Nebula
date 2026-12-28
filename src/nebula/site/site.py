@@ -82,10 +82,11 @@ class Site:
     # ------------------------------------------------------------------------------------------- horloge
 
     def launch(self) -> list[int]:
-        """Fige la partie publique et la partie CRUEL si leur heure est venue, puis crée les parties figées. Rend les parties commencées."""
+        """Fige les parties dont l'heure est venue, puis crée les parties figées. Rend les parties commencées."""
         self._sweep()
         self.lobby.freeze_due()
         self.lobby.freeze_cruel()
+        self.lobby.freeze_created()
         started = []
         for game in self.lobby.games():
             if game.state is not State.LAUNCHING or self._retry.get(game.id, self._clock()) > self._clock():

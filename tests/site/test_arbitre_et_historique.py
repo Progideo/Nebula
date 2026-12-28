@@ -17,7 +17,7 @@ from nebula.partie.send_checks import Reminder
 from nebula.site.game_folder import _ACCESS
 from nebula.site.game_source import GameSource
 from nebula.site.lobby import Lobby
-from nebula.site.lobby_records import LobbyError, Rules, State
+from nebula.site.lobby_records import LobbyError, NewGame, Rules, State
 from nebula.site.site import Site
 from tests.ecrans import test_board_web
 from tests.site import test_lobby
@@ -119,7 +119,7 @@ class ChoiceTests(RefereeCase):
 
     def test_partie_privee_et_base_anterieure(self):
         second = self.second()
-        number = self.lobby.create_private("Entre amis", 1, 7, 9, 16, creator=second)
+        number = self.lobby.open_game(NewGame("Entre amis", 1, 7, 9, 16), second)
         self.assertEqual(self.lobby.referee(number)[0], second)
         self.enroll(7)
         self.site.launch()

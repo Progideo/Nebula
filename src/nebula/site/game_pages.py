@@ -10,9 +10,11 @@ from nebula.ecrans.board_pages import standings_table
 from nebula.ecrans.deposit_html import _time
 from nebula.ecrans.page_frame import action_link, banner, chip, plural, tabs
 from nebula.partie.durable import DurabilityError
-from .lobby_frame import LobbyFrame, hidden_fields, kind, number_field, pace, sizes_fields
-from .lobby_records import ARCHIVED, ERASED, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, Game, State
-from .lobby_texts import NO_DIPLOMACY, STATES, THING
+from .lobby_frame import LobbyFrame, hidden_fields, kind, number_field, pace, sizes_fields, start_field
+from .lobby_records import (
+    ARCHIVED, ERASED, LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, START_FORMAT, Game, State,
+)
+from .lobby_texts import CRUEL_FACTS, NO_DIPLOMACY, STATES, THING
 
 
 _LOG = logging.getLogger("nebula")
@@ -51,9 +53,9 @@ class GamePages(LobbyFrame):
                    f'{put_away}</section>')
         reglages = (f'<div class="deux large"><section><h2>Réglages généraux</h2>{settings}</section>'
                     '<section><h2>À quoi ils servent</h2>'
-                    '<p class="muted">Ils valent pour la partie publique ouverte et les suivantes. Une partie '
-                    'commencée garde les siens.</p>'
-                    '<p class="muted">La partie CRUEL n’en suit que la durée d’un tour. Le délai compte depuis '
+                    '<p class="muted">Ils valent pour les parties que le site ouvre de lui-même, en attente de joueurs '
+                    'et suivantes. Une partie que vous créez, ou déjà commencée, garde les siens.</p>'
+                    '<p class="muted">La partie CRUEL du site n’en suit que la durée d’un tour. Le délai compte depuis '
                     'l’ouverture des inscriptions.</p></section></div>')
         people = action_link(f"{self._home}/admin/utilisateurs", "Administrer les utilisateurs", "population",
                              "bouton")
@@ -63,37 +65,60 @@ class GamePages(LobbyFrame):
                                        ("utilisateurs", "Utilisateurs", utilisateurs)),
                     "reglages" if typed is not None or code == "reglages" else "parties")
         return self._screen(account, "Administration", body, code, "/admin",
-                            actions=action_link(f"{self._home}/admin/nouvelle", "Nouvelle partie privée", "plus",
+                            actions=action_link(f"{self._home}/admin/nouvelle", "Nouvelle partie", "plus",
                                                 "bouton principal"))
 
     def _new_page(self, account: str, code: Optional[str], typed: Optional[dict] = None) -> str:
-        """Créer une partie privée ; ce qui a été saisi revient après une erreur."""
+        """Créer une partie, privée ou publique ; ce qui a été saisi revient après une erreur."""
         rules = self._lobby.rules()
-        fresh = typed or {"nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum,
-                          "mondes": WORLDS_PER_PLAYER, "chose": "oui", "diplomatie": "oui"}
+        shown = {"nom": "", "jours": rules.turn_days, "minimum": rules.minimum, "maximum": rules.maximum,
+                 "mondes": WORLDS_PER_PLAYER, "acces": "privee", "mode": "standard", "debut": "",
+                 # Une case décochée n'est pas envoyée.
+                 **({"chose": "oui", "diplomatie": "oui"} if typed is None else typed)}
+
+        def choice(name, label, options):
+            return f'<label><span>{label}</span> <select name="{name}">' + "".join(
+                f'<option value="{value}"{" selected" if shown[name] == value else ""}>{text}</option>'
+                for value, text in options) + "</select></label>"
+
+        def case(name, label):
+            return (f'<label class="case"><input type="checkbox" name="{name}" value="oui"'
+                    f'{" checked" if shown.get(name) == "oui" else ""}> {label}</label>')
+
         form = self._form(account, "/admin/creer", (
             f'<label><span>Nom de la partie</span> <input type="text" name="nom" maxlength="{LABEL_LIMIT}" required '
-            f'value="{escape(str(fresh.get("nom", "")), quote=True)}"></label><div class="champs">'
-            + number_field("jours", f"Durée d’un tour en jours · 1 à {MAX_TURN_DAYS}", fresh.get("jours", ""), 1,
-                           MAX_TURN_DAYS)
+            f'value="{escape(str(shown["nom"]), quote=True)}"></label><div class="champs">'
+            + choice("acces", "Qui peut s’inscrire", (("privee", "Privée, sur invitation"),
+                                                      ("publique", "Publique, ouverte à tous")))
+            + choice("mode", "Mode", (("standard", "Standard"), ("cruel", "CRUEL")))
+            + number_field("jours", f"Durée d’un tour en jours · 1 à {MAX_TURN_DAYS}", shown["jours"], 1, MAX_TURN_DAYS)
             + number_field("mondes", f"Mondes par joueur · {MIN_WORLDS_PER_PLAYER} à {MAX_WORLDS_PER_PLAYER}",
-                           fresh.get("mondes", ""), MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER) + sizes_fields(fresh)
-            + f'</div><label class="case">'
-              f'<input type="checkbox" name="chose" value="oui"{" checked" if fresh.get("chose") == "oui" else ""}>'
-              f' Avec La Chose</label><label class="case">'
-              f'<input type="checkbox" name="diplomatie" value="oui"'
-              f'{" checked" if fresh.get("diplomatie") == "oui" else ""}>'
-              f' Avec la diplomatie</label>'
-            f'<div class="fin-formulaire"><a class="bouton" href="{self._home}/admin">Annuler</a>'),
-            f'{icon("plus")}Créer la partie privée', after="</div>")
-        return self._screen(account, "Nouvelle partie privée", (
-            f'<div class="deux large"><section>{form}</section><section><h2>Partie sur invitation</h2>'
-            f'<p class="muted">Après la création, invitez les joueurs depuis la fiche de la partie. L’administrateur '
-            f'choisit le moment du départ.</p><div class="partie-suivante"><h2>La Chose</h2><p class="muted">'
-            f'{THING}</p><h2>La diplomatie</h2><p class="muted">Sans elle : ni message, ni alliance, ni cadeau, '
-            f'ni carte partagée entre joueurs. L’arbitre reste joignable.</p><p class="muted">Vous pourrez '
-            f'changer ces deux choix avant le départ.</p></div></section></div>'),
-            code, "/admin", back=self._back("/admin", "Administration"))
+                           shown["mondes"], MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER)
+            + f'</div><div class="champs mode-standard">{sizes_fields(shown)}</div>'
+            f'<p class="muted mode-cruel">{CRUEL_FACTS}</p>'
+            + start_field(shown["debut"]) + case("chose", "Avec La Chose") + case("diplomatie", "Avec la diplomatie")
+            + f'<div class="fin-formulaire"><a class="bouton" href="{self._home}/admin">Annuler</a>'),
+            f'{icon("plus")}Créer la partie', after="</div>")
+        return self._screen(account, "Création d’une partie", (
+            f'<div class="deux large"><section>{form}</section>{self._new_page_help()}</div>'),
+            code, "/admin", back=self._back("/admin", "Administration"),
+            lead="Elle s’ajoute aux parties déjà ouvertes aux inscriptions.")
+
+    @staticmethod
+    def _new_page_help() -> str:
+        return ('<section><h2>Inscriptions</h2>'
+                '<p class="muted">Privée : vous invitez les joueurs depuis la fiche de la partie. '
+                'Publique : elle paraît chez tous les joueurs, qui s’y inscrivent comme aux autres.</p>'
+                '<div class="partie-suivante"><h2>Départ</h2><p class="muted">À la date prévue, la partie commence '
+                'si elle a assez de joueurs ; sinon, dès qu’elle les réunit. Sans date, une partie publique commence '
+                'une fois pleine, et une partie privée quand vous la lancez. Vous pouvez toujours forcer le départ.</p>'
+                '<h2>Arbitre</h2><p class="muted">Vous êtes l’arbitre de la partie que vous créez. Vous pourrez en '
+                'choisir un autre avant le départ. Un arbitre ne joue pas : si vous vous y inscrivez, un autre '
+                f'administrateur prend votre place.</p><h2>La Chose</h2><p class="muted">{THING}</p>'
+                '<h2>La diplomatie</h2><p class="muted">Sans elle : ni message, ni alliance, ni cadeau, ni carte '
+                'partagée entre joueurs. L’arbitre reste joignable. Une partie CRUEL se joue d’ordinaire sans.</p>'
+                '<p class="muted">La date, l’arbitre, La Chose et la diplomatie se changent jusqu’au départ.</p>'
+                '</div></section>')
 
     def _game_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         game, entries, invited, removed = self._lobby.roster(number)
@@ -122,17 +147,14 @@ class GamePages(LobbyFrame):
                                    ("chose", "La Chose", self._thing_part(account, game)),
                                    ("diplomatie", "Diplomatie", self._diplomacy_part(account, game))),
                         opened.get(code, "invitations" if game.private else "inscrits"))
-            side = self._start_part(game, confirmed) + referee
-        elif game.forced and game.state is State.RUNNING:
+            side = self._start_part(account, game, confirmed, typed) + referee
+        elif game.state is State.RUNNING and self._lobby.closes_turns(account, number):
             left, side = roster, referee
             if game.closing == game.turn:
                 above = banner("info", "Clôture demandée",
                                "Le tour suivant s’ouvre dans quelques minutes au plus : rechargez la page.")
             else:
-                above = banner("condition", "Clôture anticipée réservée à cet essai",
-                               "Cette partie a été lancée de force : vous pouvez en clore les tours sans attendre "
-                               "l’échéance. Les ordres déjà envoyés comptent ; les brouillons non envoyés ne comptent "
-                               "pas.") + self._closing(game, entries, confirmed)
+                above = self._closing(game, entries, confirmed)
         else:
             left, side = ranking + roster, referee
             if game.state is State.ENDED:
@@ -155,8 +177,8 @@ class GamePages(LobbyFrame):
         facts = [f"Partie {kind(game)}",
                  f"{game.count} sur {game.maximum} joueurs{absent}, {game.minimum} au minimum",
                  pace(game.turn_days)]
-        if game.due is not None:
-            facts.append(f"départ possible dès le {_time(game.due)}")
+        if game.state is State.OPEN and game.due is not None:
+            facts.append(f"départ {'possible dès' if game.automatic else 'prévu'} le {_time(game.due)}")
         if game.state is State.RUNNING:
             facts.append(f"tour {game.turn}, clôture le {_time(game.deadline)}")
         return " / ".join(facts)
@@ -227,41 +249,70 @@ class GamePages(LobbyFrame):
                f'({len(invited)})</summary><ul class="fichiers">{waiting}</ul></details>' if invited else "")
                + "</section>")
 
-    def _start_part(self, game: Game, confirmed) -> str:
-        """Lancer, forcer ou annuler une partie qui attend ses joueurs."""
-        body, missing = "", max(0, game.places - game.count)
-        if game.private and game.count >= game.minimum:
-            body += (f'<p class="muted">Le minimum de {game.minimum} inscrits est atteint. Le lancement ferme les '
-                     f'inscriptions.</p>'
-                     + confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}", "Lancer la partie",
-                                 inscrits=game.count))
+    def _start_part(self, account: str, game: Game, confirmed, typed: Optional[dict]) -> str:
+        """Dater, lancer, forcer ou annuler une partie qui attend ses joueurs."""
+        body = ""
+        if not game.automatic:
+            shown = (typed or {}).get("debut", "" if game.start is None else game.start.strftime(START_FORMAT))
+            body += (f'<p>{self._start_rule(game)}</p>'
+                     + self._form(account, "/admin/debut", hidden_fields(partie=game.id) + start_field(shown)
+                                  + f'<p class="muted">{self._without_date(game)}</p>',
+                                  "Enregistrer la date", style="action"))
+        if not game.automatic and game.count >= game.minimum:
+            body += ('<div class="partie-suivante"><p class="muted">Le minimum de '
+                     f'{game.minimum} inscrits est atteint. Le lancement ferme les inscriptions, et tous les inscrits '
+                     'commencent.</p>'
+                     + confirmed("/admin/lancer", f"Commencer avec {plural(game.count, 'joueur')}",
+                                 "Lancer la partie maintenant", inscrits=game.count) + "</div>")
         else:
-            if game.private:
-                rule, other = f"Il faut {game.minimum} inscrits au moins pour lancer la partie.", "."
-            elif game.cruel:
-                rule = f"Cette partie commence d’elle-même dès qu’elle réunit {CRUEL_PLAYERS} joueurs."
-                other = ". Une nouvelle partie CRUEL ouvre aussitôt."
-            else:
-                rule = "Cette partie commence d’elle-même quand ses conditions sont réunies."
-                other = (". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
-                         "nouvelle partie publique ouvre.")
-            if missing:
-                other += (f" Il y a toujours {game.places} départs : les places vides sont tenues par des absents, "
-                          "qui ne donnent jamais d’ordres.")
-            body += (f'<p class="muted">{rule}</p><details class="deplier"><summary>{icon("chevron", "chevron")}'
-                     "Forcer le départ, pour un essai</summary>"
-                     f"<p>Vous pouvez forcer le départ dès un inscrit{other}</p>")
-            if game.count:
-                body += confirmed("/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}" + (
-                    f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui",
-                    inscrits=game.count)
-            body += "</details>"
-        if game.private:
+            body += self._forcing(game, confirmed)
+        if not game.automatic:
             body += (f'<details class="deplier rouge"><summary>{icon("chevron", "chevron")}Annuler définitivement '
                      f'cette partie</summary>'
                      + confirmed("/admin/annuler", "Annuler définitivement cette partie", "Annuler la partie",
                                  "danger") + "</details>")
         return f"<section><h2>Départ</h2>{body}</section>"
+
+    @staticmethod
+    def _without_date(game: Game) -> str:
+        if game.private:
+            return "Sans date, la partie attend que vous la lanciez."
+        return f"Sans date, la partie commence dès qu’elle réunit {game.maximum} joueurs."
+
+    def _start_rule(self, game: Game) -> str:
+        """Ce que fera d'elle-même une partie créée par un administrateur."""
+        if game.start is None:
+            return ("Aucune date prévue : la partie attend que vous la lanciez." if game.private else
+                    f"Aucune date prévue : la partie commence dès qu’elle réunit {game.maximum} joueurs.")
+        if game.start.timestamp() <= self._lobby._now():
+            return (f"La date prévue, le {_time(game.start)}, est passée : la partie commence dès qu’elle a assez de "
+                    "joueurs.")
+        enough = f"si elle a alors au moins {game.minimum} joueurs"
+        if not (game.private or game.cruel):
+            enough = f"si au moins {game.minimum} inscrits acceptent alors le nombre de joueurs atteint"
+        return f"La partie commence le {_time(game.start)}, {enough} ; sinon, dès que c’est le cas."
+
+    @staticmethod
+    def _forcing(game: Game, confirmed) -> str:
+        """Forcer le départ d'une partie qui n'a pas réuni ses joueurs, ou que le site ouvre d'office."""
+        missing, other = max(0, game.places - game.count), "."
+        rule = f"Il faut {game.minimum} inscrits au moins pour lancer la partie."
+        if game.automatic and game.cruel:
+            rule = f"Cette partie commence d’elle-même dès qu’elle réunit {CRUEL_PLAYERS} joueurs."
+            other = ". Une nouvelle partie CRUEL ouvre aussitôt."
+        elif game.automatic:
+            rule = "Cette partie commence d’elle-même quand ses conditions sont réunies."
+            other = (". Tous les inscrits commencent alors, même ceux qui voulaient plus de joueurs, et une "
+                     "nouvelle partie publique ouvre.")
+        if missing:
+            other += (f" Il y a toujours {game.places} départs : les places vides sont tenues par des absents, "
+                      "qui ne donnent jamais d’ordres.")
+        go = "" if not game.count else confirmed(
+            "/admin/lancer", f"Forcer le départ avec {plural(game.count, 'joueur')}"
+            + (f" et {plural(missing, 'absent')}" if missing else ""), "Forcer le départ", forcer="oui",
+            inscrits=game.count)
+        return (f'<p class="muted">{rule}</p><details class="deplier"><summary>{icon("chevron", "chevron")}'
+                f"Forcer le départ</summary><p>Vous pouvez forcer le départ dès un inscrit{other}</p>{go}</details>")
 
     def _referee_part(self, account: str, game: Game) -> str:
         """L'arbitre de la partie, à choisir jusqu'au départ (NBL-D499)."""
@@ -293,7 +344,7 @@ class GamePages(LobbyFrame):
         if not said:
             return ""
         return (f'<section><h2>Arbitre</h2>{said}<p class="muted">Lui seul voit la partie pendant qu’elle se joue, '
-                f'et il peut écrire à un joueur. '
+                f'il peut écrire à un joueur et clore un tour plus tôt. '
                 + ("Il se choisit avant le départ, parmi les administrateurs qui ne sont pas inscrits. Sans choix, "
                    "l’un d’eux est désigné d’office."
                    if waiting else "Il ne change plus une fois la partie commencée, sauf s’il n’est plus "
@@ -326,8 +377,9 @@ class GamePages(LobbyFrame):
                 f'ordres rendus</h2><div class="tableau"><table><thead><tr>'
                 f"<th>Joueur</th><th>Ordres du tour {game.turn}</th><th>Reçus</th></tr></thead><tbody>{rows}</tbody>"
                 f"</table></div>{absent}</section>"
-                f'<section><h2>Clore avant l’échéance</h2><p class="muted">Échéance prévue : {_time(game.deadline)}.'
-                f'</p>'
+                f'<section><h2>Clore avant l’échéance</h2><p class="muted">Chaque tour se clôt de lui-même, celui-ci '
+                f'le {_time(game.deadline)}. Si vous n’attendez pas, les ordres déjà envoyés comptent, pas les '
+                f'brouillons.</p>'
                 + confirmed("/admin/clore", text, "Clore le tour maintenant", tour=game.turn) + "</section></div>")
 
     def _shelving(self, account: str, game: Game, typed: Optional[dict]) -> str:

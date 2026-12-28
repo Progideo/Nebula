@@ -1,12 +1,14 @@
 """Les actions du hall, une par adresse : lire le formulaire, appeler `Lobby`, rendre l’adresse où aller."""
 
+from datetime import datetime, timezone
 import logging
 from typing import Optional
 
+from nebula.creation.launch import CRUEL_PLAYERS
 from nebula.ecrans.draft_web import _number
 from nebula.partie.publication import PlayerAccessDenied
 from .lobby_frame import LobbyFrame
-from .lobby_records import CHOICES, LobbyError, Rules
+from .lobby_records import CHOICES, START_FORMAT, LobbyError, NewGame, Rules
 
 
 _LOG = logging.getLogger("nebula")
@@ -20,7 +22,8 @@ class LobbyActions(LobbyFrame):
             "/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete,
             "/admin/reglages": self._configure, "/admin/creer": self._create, "/admin/chose": self._thing,
             "/admin/diplomatie": self._diplomacy,
-            "/admin/arbitre": self._referee, "/admin/inviter": self._invite, "/admin/retirer": self._remove,
+            "/admin/debut": self._start, "/admin/arbitre": self._referee,
+            "/admin/inviter": self._invite, "/admin/retirer": self._remove,
             "/admin/readmettre": self._readmit, "/admin/lancer": self._launch, "/admin/annuler": self._cancel,
             "/admin/clore": self._close, "/admin/archiver": self._archive, "/admin/supprimer": self._erase,
             "/admin/nommer": self._appoint, "/admin/destituer": self._dismiss, "/admin/bloquer": self._block,
@@ -33,6 +36,16 @@ class LobbyActions(LobbyFrame):
             return _number(fields[name], digits=4)
         except ValueError as error:
             raise LobbyError(code) from error
+
+    @staticmethod
+    def _moment(fields) -> Optional[datetime]:
+        """La date de départ saisie, en UTC ; rien si le champ est vide."""
+        if not fields["debut"]:
+            return None
+        try:
+            return datetime.strptime(fields["debut"], START_FORMAT).replace(tzinfo=timezone.utc)
+        except ValueError as error:
+            raise LobbyError("debut") from error
 
     def _enroll(self, account, fields):
         number = _number(fields["partie"])
@@ -65,11 +78,23 @@ class LobbyActions(LobbyFrame):
         return "/admin?avis=reglages"
 
     def _create(self, account, fields):
-        number = self._lobby.create_private(
-            fields["nom"], self._count(fields, "jours", "duree_du_tour"), self._count(fields, "minimum", "joueurs"),
-            self._count(fields, "maximum", "joueurs"), self._count(fields, "mondes", "mondes"),
-            thing=fields.get("chose") == "oui", diplomacy=fields.get("diplomatie") == "oui", creator=account)
-        return f"/admin/partie?id={number}&avis=creee"
+        if fields["acces"] not in ("privee", "publique") or fields["mode"] not in ("standard", "cruel"):
+            raise PlayerAccessDenied()
+        private, cruel = fields["acces"] == "privee", fields["mode"] == "cruel"
+        # En CRUEL, le nombre de joueurs est fixe : la page ne l'envoie pas toujours.
+        low, high = (CRUEL_PLAYERS,) * 2 if cruel else (self._count(fields, name, "joueurs")
+                                                        for name in ("minimum", "maximum"))
+        number = self._lobby.open_game(NewGame(
+            fields["nom"], self._count(fields, "jours", "duree_du_tour"), low, high,
+            self._count(fields, "mondes", "mondes"), private=private, cruel=cruel, thing=fields.get("chose") == "oui",
+            diplomacy=fields.get("diplomatie") == "oui", start=self._moment(fields)), account)
+        return f"/admin/partie?id={number}&avis={'creee' if private else 'creee_publique'}"
+
+    def _start(self, account, fields):
+        number = _number(fields["partie"])
+        self._lobby.choose_start(number, self._moment(fields))
+        _LOG.info("partie %s : départ prévu %s, par %s", number, fields["debut"] or "sans date", account)
+        return f"/admin/partie?id={number}&avis=depart_change"
 
     def _thing(self, _, fields):
         number = _number(fields["partie"])
@@ -102,18 +127,20 @@ class LobbyActions(LobbyFrame):
         self._lobby.readmit(number, fields["compte"])
         return f"/admin/partie?id={number}&avis=readmis"
 
-    def _launch(self, _, fields):
+    def _launch(self, account, fields):
         number = _number(fields["partie"])
         if fields.get("confirmer") != "oui":
             raise PlayerAccessDenied()
         self._lobby.launch(number, force=fields.get("forcer") == "oui", expected=_number(fields["inscrits"]))
+        _LOG.info("partie %s : départ demandé par %s", number, account)
         return f"/admin/partie?id={number}&avis=lancee"
 
-    def _close(self, _, fields):
+    def _close(self, account, fields):
         number = _number(fields["partie"])
         if fields.get("confirmer") != "oui":
             raise PlayerAccessDenied()
-        self._lobby.close_turn(number, _number(fields["tour"]))
+        self._lobby.close_turn(account, number, _number(fields["tour"]))
+        _LOG.info("partie %s : clôture du tour %s demandée par %s", number, fields["tour"], account)
         return f"/admin/partie?id={number}&avis=cloture"
 
     def _cancel(self, _, fields):

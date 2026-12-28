@@ -88,9 +88,10 @@ class PlayerPages(LobbyFrame):
             said = chip("Complète", "attention")
         link = (f'<a class="lien" href="{self._home}/inscription?partie={game.id}" aria-label="Voir les choix, '
                 f'{escape(game.label, quote=True)}">{icon("suite")}Voir les choix</a>')
+        start = "" if game.start is None else f'<small class="echeance">Départ le {_time(game.start)}</small>'
         return (f'<div class="ligne-partie ouverte"><p class="nom"><strong>{escape(game.label)}</strong></p>'
                 f'<p>{kind_chip(game)}{said}</p><p>{game.count} / {game.maximum} inscrits</p>'
-                f'<p class="muted">{pace(game.turn_days).capitalize()}</p>{link}</div>')
+                f'<p class="muted">{pace(game.turn_days).capitalize()}{start}</p>{link}</div>')
 
     def _entry_page(self, account: str, number: int, code: Optional[str], typed: Optional[dict] = None) -> str:
         """L'inscription à une partie : le personnage à gauche, les conditions du départ à droite (NBL-D502)."""
@@ -128,30 +129,19 @@ class PlayerPages(LobbyFrame):
 
     def _conditions(self, game: Game) -> str:
         """À droite de l'inscription : quand la partie commence, et qui voit quoi."""
-        if game.cruel:
-            start = (f"<p>Elle commence dès qu’elle réunit {CRUEL_PLAYERS} joueurs.</p><p class=\"muted\">"
-                     f"{CRUEL_FACTS}</p>")
-        elif game.due is None:
-            start = ("<p>L’administrateur la lance quand il le décide.</p><p class=\"muted\">Partie privée sur "
-                     "invitation.</p>")
-        else:
-            start = (f"<p>Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, "
-                     f"elle commence dès qu’au moins {game.minimum} inscrits acceptent le nombre de joueurs atteint."
-                     "</p>"
-                     '<p class="muted">Si elle commence avec moins de joueurs que votre minimum, vous êtes inscrit '
-                     'd’office à la suivante, sauf si l’administrateur décide de la lancer quand même.</p>')
+        start = self._start_conditions(game)
         if not game.cruel:
             start += '<p class="muted">Le dernier tour est la moyenne des souhaits et reste secret.</p>'
         if self._lobby.referee(game.id) is not None:
-            start += ('<p class="muted">Un administrateur qui ne joue pas l’arbitre : il peut suivre toute la partie '
-                      'et écrire aux joueurs.</p>')
+            start += ('<p class="muted">Un administrateur qui ne joue pas l’arbitre : il peut suivre toute la partie, '
+                      'écrire aux joueurs et clore un tour avant son échéance.</p>')
         if not game.diplomacy:
             start += f'<p class="muted">{NO_DIPLOMACY}</p>'
         elif game.cruel:
             start += '<p class="muted">Dans cette partie CRUEL, la diplomatie est permise.</p>'
         what = chip("Partie privée") if game.private else chip("Partie publique")
         if game.cruel:
-            what = chip("Variante CRUEL", "cruel")
+            what = chip("Variante CRUEL", "cruel") + (" " + what if game.private else "")
         return (f'<section class="conditions">'
                 f'{what}<h2>{game.count} / {game.maximum} inscrits</h2>'
                 f'<p class="muted">{pace(game.turn_days).capitalize()}{"" if game.thing else " · sans La Chose"}</p>'
@@ -159,6 +149,33 @@ class PlayerPages(LobbyFrame):
                 '<p class="muted">L’inscription est anonyme : les autres joueurs voient seulement le nombre '
                 f'd’inscrits. L’administrateur, lui, voit les inscriptions.</p><p>'
                 f'{action_link(f"{self._home}/aide", "Comment jouer", "rapport")}</p></div></section>')
+
+    @staticmethod
+    def _start_conditions(game: Game) -> str:
+        """Quand la partie commence, et ce qu'elle fait de qui voulait plus de joueurs."""
+        enough = (f"elle réunit {CRUEL_PLAYERS} joueurs" if game.cruel else
+                  f"elle a au moins {game.minimum} inscrits" if game.private else
+                  f"au moins {game.minimum} inscrits acceptent le nombre de joueurs atteint")
+        if game.automatic and not game.cruel:
+            start = (f"Elle commence dès qu’elle réunit {game.maximum} joueurs. À partir du {_time(game.due)}, "
+                     f"elle commence dès qu’{enough}.")
+        elif game.start is not None:
+            start = (f"Son départ est prévu le {_time(game.start)}. Elle commence alors si {enough} ; sinon, dès que "
+                     "c’est le cas. L’administrateur peut changer cette date ou la lancer plus tôt.")
+        elif game.private:
+            start = "L’administrateur la lance quand il le décide."
+        else:
+            start = f"Elle commence dès qu’elle réunit {game.maximum} joueurs, ou quand l’administrateur la lance."
+        said = f"<p>{start}</p>"
+        if game.private:
+            said += '<p class="muted">Partie privée sur invitation.</p>'
+        if game.cruel:
+            return said + f'<p class="muted">{CRUEL_FACTS}</p>'
+        if not game.private:
+            fate = "vous êtes inscrit d’office à la suivante" if game.automatic else "votre inscription est retirée"
+            said += ('<p class="muted">Si elle commence avec moins de joueurs que votre minimum, '
+                     f'{fate}, sauf si l’administrateur décide de la lancer quand même.</p>')
+        return said
 
     @staticmethod
     def _choices(game: Game, typed: dict) -> str:

@@ -91,7 +91,7 @@
   "src/nebula/site/game_folder.py": 8,
   "src/nebula/site/game_source.py": 2,
   "src/nebula/site/lobby_texts.py": 1,
-  "src/nebula/site/site.py": 25
+  "src/nebula/site/site.py": 24
  },
  "ruff PLR0913": {
   "src/nebula/comptes/access_web.py": 2,
@@ -134,7 +134,6 @@
   "src/nebula/site/arbiter_web.py": 3,
   "src/nebula/site/enrolments.py": 1,
   "src/nebula/site/game_folder.py": 4,
-  "src/nebula/site/game_settings.py": 1,
   "src/nebula/site/lobby_frame.py": 1,
   "src/nebula/site/user_pages.py": 1
  }

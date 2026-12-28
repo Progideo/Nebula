@@ -66,7 +66,7 @@ class People(LobbyStore):
             if db.execute("INSERT OR IGNORE INTO administrator VALUES (?)", (account,)).rowcount:
                 self._name_referees(db)
                 self._mail(db, account, "Nebula : vous êtes administrateur",
-                           "Vous pouvez maintenant administrer Nebula : réglages, parties privées, inscriptions, "
+                           "Vous pouvez maintenant administrer Nebula : réglages, création de parties, inscriptions, "
                            f"adresses bloquées.\n\n{self._access._way_in(db, account, self._root)}")
 
     def remove_administrator(self, actor: str, account: str) -> None:

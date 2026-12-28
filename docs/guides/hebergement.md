@@ -99,12 +99,12 @@ docker compose -f deploy/compose.yaml run --rm nebula ouvrir site --adresse http
   Ses rapports portent les industries actives, que l'ancienne version ne sait pas lire.
 - **Entrer** : l'administrateur demande un lien par « Mot de passe oublié » et choisit son mot de passe, ou se fait donner le lien par
   `exec nebula python -m nebula.service lien site admin@exemple.org`. Sans réglages d'envoi, personne ne peut créer de compte.
-- **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, les parties privées,
-  et le retrait d'un inscrit.
+- **Régler** : la page `/admin` porte la durée d'un tour, le délai avant le départ, le nombre de joueurs, la création d'une partie
+  privée ou publique (NBL-D513) et le retrait d'un inscrit.
 - **Utilisateurs** (NBL-D490) : la page `/admin/utilisateurs` liste les comptes, avec recherche et filtre ; la fiche de chacun permet de le
   nommer administrateur, de lui retirer ce rôle, de le bloquer ou de le débloquer. Le journal du service garde chaque action, par numéros de compte.
 - **Essayer** : la page d'une partie ouverte permet de forcer son départ dès un inscrit ; des absents tiennent les places vides,
-  et un bouton y clôt chaque tour sans attendre (NBL-D408).
+  et l'arbitre y clôt chaque tour sans attendre, comme dans toute partie (NBL-D408, NBL-D513).
   La page montre d'abord qui a rendu ses ordres (NBL-D412).
 - **Rétablir un administrateur** écarté ou bloqué : `exec nebula python -m nebula.service administrateur site admin@exemple.org`.
 - **Suivre et sauver** : `etat site`, `sauver site copie-du-jour`, comme pour une partie seule.

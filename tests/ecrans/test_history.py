@@ -8,6 +8,7 @@ import sqlite3
 from nebula.ecrans.history import by_player, by_role
 from nebula.partie.publication import Standing
 from nebula.site.game_folder import _ACCESS
+from nebula.site.lobby_records import NewGame
 from tests.site.test_lobby import ADMIN, ROLES, SiteCase
 
 
@@ -42,7 +43,7 @@ class HistoryTests(SiteCase):
             second = self.lobby._ensure_open(db)  # La partie publique suivante s'ouvre.
         self.enroll(2, game=second)
         self.finish(second, [50, 400], forced=True)  # Essai lancé de force : hors statistiques.
-        private = self.lobby.create_private("Entre amis", 1, 7, 9)
+        private = self.lobby.open_game(NewGame("Entre amis", 1, 7, 9))
         self.lobby.invite(private, ("j0@exemple.test", "j1@exemple.test"))
         self.enroll(2, game=private)
         self.finish(private, [900, 10])

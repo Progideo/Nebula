@@ -2,9 +2,9 @@
 
 ## Une partie
 
-- De 7 à 24 joueurs, avec au moins un joueur de chacune des sept classes. L’administrateur peut lancer une partie plus tôt : un joueur absent tient alors
+- De 7 à 24 joueurs, avec au moins un joueur de chacune des sept classes. L’administrateur peut forcer le départ avec moins de joueurs : un joueur absent tient alors
   chaque classe restée libre, et n’envoie jamais d’ordre.
-- L’univers est tiré au hasard, à raison de 21 mondes par joueur (de 16 à 30, au choix, dans une partie privée). Ses bords se rejoignent. Un monde a de 1 à 8 liaisons ; certains sont des trous noirs.
+- L’univers est tiré au hasard, à raison de 21 mondes par joueur (de 16 à 30, au choix, dans une partie créée par un administrateur). Ses bords se rejoignent. Un monde a de 1 à 8 liaisons ; certains sont des trous noirs.
 - Tous les départs se valent à trois sauts : chacun a 3, 7 puis 8 mondes autour de lui, aucun trou noir, presque autant de liaisons, et des mondes de valeur proche (NBL-D504).
 - Chacun part avec cinq flottes vides, en guerre, et un monde : 50 populations pour 100 places, 30 industries, 30 MP, 2 de capacité minière, 1 VI et 1 VP.
   Le Robotron a 40 robots au lieu des 50 populations ; celles du Missionnaire sont toutes converties.
@@ -16,7 +16,7 @@ Fichiers : `creation/launch.py`, `creation/archive_galaxy.py`, `creation/map_bal
 ## Un tour
 
 1. Chacun prépare ses ordres et les envoie. Un nouvel envoi remplace le précédent, jusqu’à l’échéance.
-2. À l’échéance, les derniers ordres envoyés sont figés. Qui n’a rien envoyé ne donne aucun ordre ; ses mondes vivent quand même.
+2. À l’échéance, ou plus tôt si l’arbitre clôt le tour (NBL-D513), les derniers ordres envoyés sont figés. Qui n’a rien envoyé ne donne aucun ordre ; ses mondes vivent quand même.
 3. Le tour est calculé, puis chacun reçoit son compte rendu.
 
 Un tour est le même calcul pour tous, quel que soit l’ordre des envois. Le hasard est tiré une seule fois et gardé : un tour rejoué donne le même résultat.

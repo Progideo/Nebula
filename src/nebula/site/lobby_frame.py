@@ -15,7 +15,9 @@ from .lobby_texts import DELETION, ERRORS, NOTICES
 
 
 def kind(game: Game) -> str:
-    return "CRUEL" if game.cruel else "privée" if game.private else "publique"
+    if game.cruel:
+        return "CRUEL privée" if game.private else "CRUEL"
+    return "privée" if game.private else "publique"
 
 
 def pace(days: int) -> str:
@@ -38,7 +40,7 @@ def openings(games: list[Game]) -> str:
 
 def kind_chip(game: Game) -> str:
     if game.cruel:
-        return chip("CRUEL", "cruel")
+        return chip("CRUEL", "cruel") + (" " + chip("Sur invitation") if game.private else "")
     return chip("Sur invitation") if game.private else chip("Publique", "ok")
 
 
@@ -52,6 +54,13 @@ def sizes_fields(values) -> str:
                          MIN_PLAYERS, MAX_PLAYERS)
             + number_field("maximum", f"Joueurs au maximum · {MIN_PLAYERS} à {MAX_PLAYERS}", values.get("maximum", ""),
                            MIN_PLAYERS, MAX_PLAYERS))
+
+
+def start_field(value: str) -> str:
+    """Date et heure de départ, à la minute, en UTC. Le script de la page les montre et les lit à l'heure locale."""
+    return ('<label><span>Départ prévu, facultatif · <span class="fuseau">heure UTC</span></span> '
+            '<input type="datetime-local" name="debut" autocomplete="off" '
+            f'value="{escape(value, quote=True)}"></label>')
 
 
 def hidden_fields(**values) -> str:

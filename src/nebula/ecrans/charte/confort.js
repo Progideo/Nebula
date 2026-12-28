@@ -37,6 +37,21 @@
     };
     lire(); addEventListener("scroll", lire, { passive: true });
   }
+  // Une date se choisit à l'heure de l'appareil ; le site la reçoit et la rend en UTC.
+  for (const champ of tous("input[type=datetime-local]")) {
+    const envoi = document.createElement("input"), utc = champ.value && new Date(champ.value + "Z");
+    envoi.type = "hidden"; envoi.name = champ.name; champ.removeAttribute("name"); champ.after(envoi);
+    if (utc && !isNaN(utc)) champ.value = new Date(utc - utc.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    $(".fuseau", champ.closest("label")).textContent = "votre heure locale";
+    champ.form.addEventListener("submit", () => { envoi.value = champ.value && new Date(champ.value).toISOString().slice(0, 16); });
+  }
+  // Création d'une partie : le mode le plus dur décoche la diplomatie, à recocher au besoin, et fixe le nombre de joueurs.
+  const mode = $("select[name=mode]");
+  if (mode) {
+    const tailles = () => tous(".mode-standard input").forEach(n => { n.disabled = mode.value === "cruel"; });
+    mode.addEventListener("change", () => { mode.form.elements.diplomatie.checked = mode.value !== "cruel"; tailles(); });
+    tailles();
+  }
   $("#choix-tour")?.addEventListener("change", e => e.target.form.submit());
   if (!carte) return;
 

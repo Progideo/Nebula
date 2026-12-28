@@ -166,7 +166,8 @@ def _topics(role, cruel: bool, diplomacy: bool) -> tuple[tuple[str, str, str], .
          'Vous changez de mode quand vous voulez, sans rien perdre.</li>'
          '<li>Une pastille dans le menu compte vos <strong>messages non lus</strong>.</li>'
          '<li>L’<strong>arbitre</strong> est un administrateur qui ne joue pas. Lui seul voit la partie pendant qu’elle se joue, jamais les ordres du tour '
-         'en cours. Il peut vous écrire, et vous pouvez lui répondre.</li>'
+         'en cours. Il peut vous écrire, et vous pouvez lui répondre. '
+         'Il peut aussi clore un tour avant l’échéance : envoyez vos ordres sans attendre.</li>'
          '<li>La partie finie, <strong>Revoir</strong> montre chaque monde et le compte rendu de chaque joueur, tour par tour.</li></ul>')),
         ("prendre", "Prendre un monde", topic("Prendre un monde, ou le garder", '<ul>'
          '<li>Une flotte <strong>en guerre</strong>, avec au moins un vaisseau, prend un monde peuplé sans VI ni VP si aucun autre joueur n’y est en guerre.</li>'

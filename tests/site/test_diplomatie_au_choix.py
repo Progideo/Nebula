@@ -12,8 +12,9 @@ from nebula.regles.orders import (
 )
 from nebula.site.game_folder import _GAME
 from nebula.site.game_source import GameSource
-from nebula.site.lobby_records import State
+from nebula.site.lobby_records import NewGame, State
 from tests.site.test_arbitre_et_historique import RefereeCase
+from tests.site.test_lobby import STANDARD
 
 CRUEL = 2  # Deuxième partie d'un site neuf.
 
@@ -42,8 +43,8 @@ class ChoiceTests(RefereeCase):
         return {d.code for d in source.submit(account, 1, (order,)).review.diagnostics}
 
     def test_a_la_creation_puis_jusqu_au_depart(self):
-        open_game = self.lobby.create_private("Avec", 1, 7, 7)
-        closed = self.lobby.create_private("Sans", 1, 7, 7, diplomacy=False)
+        open_game = self.lobby.open_game(NewGame("Avec", 1, 7, 7))
+        closed = self.lobby.open_game(NewGame("Sans", 1, 7, 7, diplomacy=False))
         shown = lambda *numbers: [self.lobby.roster(n)[0].diplomacy for n in numbers]
         self.assertEqual(shown(1, CRUEL, open_game, closed), [True, False, True, False])
         for number in (1, CRUEL, open_game, closed):
@@ -58,7 +59,7 @@ class ChoiceTests(RefereeCase):
     def test_par_les_ecrans_de_l_administration(self):
         admin = self.login("admin@exemple.test")
         self.assertIn('name="diplomatie" value="oui" checked', self.get(admin, "/admin/nouvelle")["body"])
-        self.post(admin, "/admin/creer", page="/admin/nouvelle", nom="Sans", jours="1", minimum="7", maximum="7", mondes="16")
+        self.post(admin, "/admin/creer", page="/admin/nouvelle", nom="Sans", jours="1", minimum="7", maximum="7", mondes="16", **STANDARD)
         for number, first, second in ((3, "Activer", "Désactiver"), (CRUEL, "Activer", "Désactiver"), (1, "Désactiver", "Activer")):
             query = f"id={number}"
             self.assertIn(f"{first} la diplomatie</button>", self.get(admin, "/admin/partie", query)["body"])

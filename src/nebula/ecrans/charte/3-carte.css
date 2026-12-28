@@ -33,7 +33,7 @@ body.jeu { display: flex; flex-direction: column; height: 100vh; height: 100dvh;
 .zoom { position: absolute; z-index: 1; right: 1.4rem; bottom: 1.5rem; display: grid; gap: .3rem; }
 .zoom button { width: 2.75rem; height: 2.75rem; padding: 0; display: grid; place-items: center; color: #edf5fb; background: #16263cee; border-color: #2f4861; }
 .zoom .icone { width: 1.35rem; height: 1.35rem; }
-input[type=search], input[type=text], input[type=email], input[type=file], textarea, select, input[type=number] { font: inherit; min-height: 2.95rem; padding: .4rem .9rem; color: inherit;
+input[type=search], input[type=text], input[type=email], input[type=file], input[type=datetime-local], textarea, select, input[type=number] { font: inherit; min-height: 2.95rem; padding: .4rem .9rem; color: inherit;
   border: 1px solid #46607a; border-radius: .55rem; background: #060d19; }
 select { appearance: none; padding-right: 2.6rem; background-image: linear-gradient(45deg, transparent 50%, #c5d3e1 50%), linear-gradient(-45deg, transparent 50%, #c5d3e1 50%); background-position: calc(100% - 1.25rem) 55%, calc(100% - .95rem) 55%; background-size: .32rem .32rem; background-repeat: no-repeat; }
 .onglets > input { position: absolute; opacity: 0; pointer-events: none; }
