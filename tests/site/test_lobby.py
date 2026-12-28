@@ -19,7 +19,6 @@ from urllib.parse import urlencode
 from nebula.comptes.access import CONFIRM, INVITE, PER_SITE
 from nebula.comptes.courier import deliver_mail
 from nebula.creation.launch import treasure_catalogue
-from nebula.creation.start_setup import _duration
 from nebula.partie.durable import DurableGame
 from nebula.partie.notices import early_reminder
 from nebula.partie.publication import PlayerAccessDenied
@@ -356,15 +355,6 @@ class LobbyTests(SiteCase):
         self.assertNotEqual(self.account("j3"), player)  # La même adresse reçoit un compte neuf.
         with self.assertRaises(PlayerAccessDenied):
             self.lobby.delete_account(player)
-
-    def test_dernier_tour_sans_effet_des_absents(self):
-        # Moyenne des six vœux : 20,5, arrondie au tour pair ; l'absent n'y change rien (NBL-D512).
-        for i, wanted in enumerate((20, 20, 20, 21, 21, 21)):
-            self.lobby.enroll(self.account(f"j{i}"), 1, f"Joueur {i}", tuple(ROLES[:3]), wanted, 7)
-        self.lobby.launch(1, force=True)
-        seats = self.lobby.seats(1)
-        self.assertEqual([seat.final_turn for seat in seats if seat.account.startswith("absent-")], [20])
-        self.assertEqual(_duration(seats, original=True), 20)
 
     def test_clore_un_tour_maintenant(self):
         with closing(sqlite3.connect(self.root / "site" / _ACCESS)) as db, db:

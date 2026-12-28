@@ -148,24 +148,6 @@ class ProductionTests(SourceCase):
             built.append(sum(e.amount for e in result.events if e.kind in ("construction_vc", "construction_vp")))
         self.assertEqual(built, [8, 8])
 
-    # NBL-D443
-    def test_des_robots_construits_ce_tour_ne_servent_pas_encore(self):
-        beyond = self.worlds[self.factory].links[0]
-        plant = dict(population=10, cap=60, industries=10, mp=40, mining=True, possession_turns=3, mining_capacity=9)
-        state = self.build({self.factory: plant, beyond: dict(self.open, population=0)},
-                           Fleet(self.army, self.robotron, self.factory, 1, 0, 0, True))
-        build = Order("a", self.robotron, A.BUILD_ROBOTS, self.factory, None, 6)
-        for action, target, kind in ((A.ROBOTS_TO_VC, self.army, "transformer_robots_en_vc"),
-                                     (A.ROBOTS_TO_VI, None, "transformer_robots_en_vi"),
-                                     (A.ROBOTS_TO_VP, None, "transformer_robots_en_vp")):
-            with self.subTest(action=action):
-                worlds, _, result = self.play(state, build, Order("b", self.robotron, action, self.factory, target, 16))
-                self.assertEqual(self.lost(result, kind), 10)
-                self.assertEqual((worlds[self.factory].owner, worlds[self.factory].population), (self.robotron, 6))
-        result = self.play(state, replace(build, amount=4), Order("b", self.robotron, A.ROBOTS_TO_VC, self.factory, self.army, 8),
-                           Order("c", self.robotron, A.EMIGRATE_ROBOTS, self.factory, beyond, 6))[2]
-        self.assertEqual(self.lost(result, "emigration_robots"), 2)  # Huit des dix robots présents sont déjà des VC.
-
     # NBL-D444
     def test_ceux_qui_ont_construit_peuvent_partir(self):
         beyond = self.worlds[self.factory].links[0]

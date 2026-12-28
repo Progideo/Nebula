@@ -84,7 +84,8 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
                 people[here]["c"] -= converted
                 people[here]["n"] -= taken - converted
             elif action is Action.BUILD_ROBOTS and here in robotized:
-                reinforced.add(here)
+                if taken:
+                    reinforced.add(here)
             elif action is Action.BUILD_VI:
                 protections[here, "vi"] += taken
             up[here] -= taken

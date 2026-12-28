@@ -172,4 +172,4 @@ est une convention du projet.
 - **Décision** : les deux arrondis suivent la même règle, et tombent donc sur le même tour.
 - **Exemple** : trois vœux de 20, trois de 21 et un absent. La moyenne est 20,5 : la partie dure 20 tours, et non 21.
 - **Conséquence** : une partie déjà lancée garde sa durée.
-- **Test** : `tests/site/test_lobby.py` (`test_dernier_tour_sans_effet_des_absents`).
+- **Test** : `tests/site/test_duree_avec_des_absents.py`.
