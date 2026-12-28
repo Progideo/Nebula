@@ -355,10 +355,10 @@ test("écrire ses ordres dans le texte du mode Legacy, l'exporter et l'importer,
   await page.getByText("1 ligne n’est pas dans vos ordres").waitFor();
   await page.locator("[data-ligne]").first().click();
   assert.equal(await text.evaluate(area => area.value.slice(area.selectionStart)), "incompris");
-  await page.locator("summary", { hasText: "Importer un fichier" }).click();
+  await page.locator("summary", { hasText: "Importer" }).click();
   await page.locator("input[type=file]").setInputFiles(
     { name: "ordres.txt", mimeType: "text/plain", buffer: Buffer.from(`; \xe9t\xe9\r\nm${world}c4vi\r\n`, "latin1") });
-  await page.getByRole("button", { name: "Importer" }).click();
+  await page.getByRole("button", { name: "Importer ce fichier" }).click();
   await page.getByText("Fichier importé").waitFor();
   assert.equal(await text.inputValue(), `; été\nm${world}c4vi\n`);
   await page.getByRole("button", { name: "Enregistrer et relire pour envoyer" }).click();

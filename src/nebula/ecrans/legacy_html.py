@@ -12,6 +12,7 @@ from .order_labels import ACTIONS
 from .page_frame import banner, hidden, plural
 
 _FORM = "texte-des-ordres"
+_IMPORT = "fichier-d-ordres"
 _NAMES = {**ACTIONS, Action.ROUTE: "Suivre un trajet"}
 
 
@@ -35,8 +36,10 @@ def legacy_panel(desk, world, reminders: str) -> str:
     read, draft = desk.order_text, desk.draft
     fields = hidden("rapport", desk.view.turn) + hidden("revision", draft.revision) + hidden("jeton", draft.token)
     return (f'<form method="post" id="{_FORM}" class="legacy" action="{desk.base}/carte/texte">'
-            f'{fields}{_area(desk, read, world)}{_commands(desk, read)}</form>{_left_lines(read)}{_remarks(desk, read)}'
-            f'{_import_form(desk, fields) if desk.open else ""}'
+            f'{fields}{_commands(desk, read)}{_area(desk, read, world)}{_onward(desk)}</form>'
+            f'{_left_lines(read)}{_remarks(desk, read)}'
+            f'<form method="post" id="{_IMPORT}" action="{desk.base}/carte/importer" enctype="multipart/form-data">'
+            f'{fields}</form>'
             f'{_fold("Aide-mémoire des ordres", cheat_sheet(desk))}{_fold("À vérifier", reminders)}')
 
 
@@ -59,22 +62,28 @@ def _commands(desk, read) -> str:
     count = len(read.problems)
     wrong = f'<a class="condition" href="#lignes-a-corriger">{plural(count, "ligne")} à corriger</a>' if count else ""
     return (f'<div class="commandes"><button class="action">{icon("coche")}Enregistrer</button>{export}'
+            f'{_import_choice()}'
             '<small class="muted avec-script" id="texte-modifie" role="status" hidden>Enregistré</small>'
-            f'{wrong}</div>'
-            '<div class="gros-boutons">'
+            f'{wrong}</div>')
+
+
+def _onward(desk) -> str:
+    if not desk.open:
+        return ""
+    return ('<div class="gros-boutons">'
             f'<button class="action" name="suite" value="simulation">{icon("recherche")}'
             'Enregistrer et simuler le tour</button>'
             f'<button class="principal" name="suite" value="envoi">{icon("envoyer")}Enregistrer et relire pour envoyer'
             '</button></div>')
 
 
-def _import_form(desk, fields: str) -> str:
-    return _fold("Importer un fichier d’ordres", (
-        f'<form method="post" action="{desk.base}/carte/importer" enctype="multipart/form-data" class="importer">'
-        f'{fields}'
-        '<p class="muted">Un fichier texte, de Nebutil ou exporté d’ici. Il remplace tout le texte et tous vos ordres '
-        'préparés.</p><label>Fichier <input type="file" name="fichier" accept=".txt,text/plain" required></label>'
-        f'<button class="action">{icon("charger")}Importer</button></form>'))
+def _import_choice() -> str:
+    """À côté d'« Exporter ». Un formulaire n'en contient pas un autre : `form` rattache ces champs au leur."""
+    return (f'<details class="importer"><summary class="bouton">{icon("charger")}Importer</summary>'
+            '<p class="muted">Un fichier texte, de Nebutil ou exporté d’ici. Il remplace tout le texte et tous vos '
+            f'ordres préparés.</p><label>Fichier <input form="{_IMPORT}" type="file" name="fichier" '
+            f'accept=".txt,text/plain" required></label><button class="action" form="{_IMPORT}">{icon("coche")}'
+            'Importer ce fichier</button></details>')
 
 
 def _line_link(number: int) -> str:
