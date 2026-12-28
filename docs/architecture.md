@@ -11,7 +11,8 @@ le serveur web `waitress`, employé en ligne.
    l’échéance compte.
 3. **L’horloge clôt le tour.** `site/site.py` parcourt les parties d’un site ; `game_folder.advance` fait avancer chacune. `partie/runner.py` gèle les ordres, puis
    enchaîne les étapes suivantes, à travers `partie/durable.py` et `partie/turns.py`.
-4. **Le moteur résout.** `partie/publication.py` appelle `regles/fallback.py`, qui appelle `resolution.resolve_turn`. Celui-ci joue les phases dans l’ordre des poids 1 à 17.
+4. **Le moteur résout.** `partie/publication.py` appelle `regles/fallback.py`, qui appelle `resolution.resolve_turn`. Celui-ci est le
+   sommaire du tour : il joue les phases dans l’ordre des poids 1 à 17, chacune dans un fichier de `regles/phases/`.
    Si une situation n’est pas prévue, l’ordre en cause reste sans effet et le tour se termine quand même (NBL-D339).
 5. **Le résultat est publié.** `partie/publication.py` garde l’état réel et rend à chaque joueur son propre rapport, calculé par `knowledge.project_report`.
    `partie/turn_account.py` en tire le compte rendu, que `ecrans/account_html.py` affiche.
@@ -38,6 +39,7 @@ ce tableau ; `outils/controle_lisibilite.py` le vérifie. Les tests sont rangés
 
 Un nom qui commence par `_` ne sert qu’à l’intérieur du projet : ce n’est pas par lui qu’il faut commencer. Les noms de fichiers disent la suite :
 
+- `regles/phases/` joue le tour, un fichier par sujet ; tous travaillent sur le même objet `Turn` (`phases/turn.py`), l’état du tour en cours.
 - `regles/…_turn.py` joue une partie du tour ; le même nom sans `_turn` porte le barème ou la formule.
 - `ecrans/…_web.py` lit la demande et choisit la réponse ; `ecrans/…_html.py` écrit la page.
 

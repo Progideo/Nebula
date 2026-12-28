@@ -7,7 +7,7 @@ le tour combiné, qui levait `attaques_robots_concurrentes_hors_tranche` (NBL-D8
 
 from dataclasses import replace
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from nebula.regles.resolution import robot_attack_clash
+from nebula.regles.phases.robots import robot_attack_clash
 from tests.aides import parties
 from tests.regles import test_robotron_combat as r2
 from tests.regles.test_missionnaire_conversion import war

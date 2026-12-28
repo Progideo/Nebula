@@ -29,7 +29,7 @@ from nebula.regles.published_names import PublishedNames
 from nebula.regles.radar import radar_coordinates
 from nebula.regles.report_mentions import FleetTrail, fleet_trails, report_scope
 from nebula.regles.research_turn import dep_investment_limit, potential_dep
-from nebula.regles.resolution import emigration_parts
+from nebula.regles.phases.arrivals import emigration_parts
 from nebula.regles.result import BlackHoleOutcome, MpLoadOutcome, Resolution
 from nebula.regles.route_turn import connected_path
 from nebula.regles.state import MiningWorld, NamedWorld, PlunderedWorld

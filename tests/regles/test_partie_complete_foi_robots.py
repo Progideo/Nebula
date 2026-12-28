@@ -14,7 +14,9 @@ from types import SimpleNamespace
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import seed_jihad_ledger
 from nebula.regles.orders import Action, Order
-from nebula.regles.resolution import _robot_meetings, faith_death_events, split_faith_loss
+from nebula.regles.phases.arrivals import Arrivals, refuse_mixed_senders
+from nebula.regles.phases.faith import faith_death_events, split_faith_loss
+from nebula.regles.phases.turn import Turn
 from nebula.regles.result import Event
 from nebula.regles.state import Converts
 from nebula.regles.state_checks import _check_snapshot
@@ -62,10 +64,16 @@ class RuleTests(unittest.TestCase):
 
     def test_meme_joueur_robots_et_populations(self):
         # PC20 reste levé ; la Foi des convertis, elle, n'est pas un expéditeur (NBL-D235).
-        call = lambda senders: _robot_meetings({"W": 2}, {"W": Counter(J1=2)}, {"W": Counter(J1=3)}, senders)
-        self.assertEqual(call({"W": {"J2"}}), {"W"})
+        def call(sender):
+            landing = Arrivals()
+            landing.add_robots("W", "J1", 2)
+            landing.humans["W"]["J1"] = 3  # À la Foi J1, quel que soit l'expéditeur.
+            refuse_mixed_senders(Turn(None, None, None, orders=(Order("e", sender, Action.EMIGRATE_CONVERTS, "V", "W", 3),)),
+                                 landing)
+
+        call("J2")
         with self.assertRaises(UnsupportedScenario):
-            call({"W": {"J1"}})
+            call("J1")
 
 
 class SceneTests(unittest.TestCase):

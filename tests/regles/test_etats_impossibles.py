@@ -8,7 +8,8 @@ from dataclasses import replace
 
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, Profile
-from nebula.regles.resolution import _concurrent_robot_attacks
+from nebula.regles.phases.robots import concurrent_robot_attacks
+from nebula.regles.phases.turn import Turn
 from nebula.regles.state import BombLedger, Converts, Fleet, MiningWorld, PopulationCargo, RobotCargo, World
 from nebula.regles.state_checks import _control_snapshot
 from nebula.regles.treasure_inventory import OrdinaryTreasure, TreasureLocation
@@ -91,9 +92,9 @@ class RobotsDePlusieursJoueursTests(unittest.TestCase):
     """NBL-D201 : sur un monde déjà robotisé, les robots de son propriétaire se battent avec ceux des attaquants."""
 
     def combat(self, forces, garnison):
-        worlds, robotized, captured, events = {"A": replace(A, population=garnison)}, {"A"}, set(), []
-        winner = _concurrent_robot_attacks("A", forces, worlds, robotized, captured, events)
-        return winner, worlds["A"], robotized, captured, {e.kind for e in events}
+        turn = Turn(None, None, None, worlds={"A": replace(A, population=garnison)}, robotized={"A"})
+        winner = concurrent_robot_attacks(turn, "A", forces)
+        return winner, turn.worlds["A"], turn.robotized, turn.captured, {e.kind for e in turn.events}
 
     def test_le_plus_nombreux_garde_la_difference_et_prend_le_monde(self):
         winner, world, robotized, captured, _ = self.combat({"Bob": 30, "Mir": 5}, 10)

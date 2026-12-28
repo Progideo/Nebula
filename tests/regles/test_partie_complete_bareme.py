@@ -10,7 +10,7 @@ import unittest
 
 from nebula.regles.destruction_scores import MOTIVES, Destruction, Drop, destruction_motives, holy_destruction
 from nebula.regles.orders import Action, Order, RouteOrder
-from nebula.regles.resolution import complete_destructions
+from nebula.regles.phases.scoring import complete_destructions
 from nebula.regles.result import Event
 from nebula.regles.state import BombLedger, PopulationCargo
 from nebula.regles.state_checks import _check_snapshot

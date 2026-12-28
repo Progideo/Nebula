@@ -12,7 +12,9 @@ import gc
 import unittest
 
 from nebula.regles.orders import Action, Order
-from nebula.regles.resolution import _resolve_robot_attacks, bomb_shares
+from nebula.regles.phases.faith import bomb_shares
+from nebula.regles.phases.robots import robot_attacks
+from nebula.regles.phases.turn import Turn
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet
 from tests.aides import parties
@@ -123,17 +125,14 @@ class Q18EmptiedFleetTests(unittest.TestCase):
     def test_robots_are_launched_and_the_fleet_stays_empty(self):
         before = Fleet("FJ", "J", "E0", 2, 1, 0)
         now = replace(before, vt=0)
-        worlds = {w.id: w for w in r8.STATE.worlds}
-        fleets, events, outcomes = {"FJ": now}, [], []
-        o = r5.attack("a", "J", "FJ", 4)
-        _resolve_robot_attacks(
-            (o,), {"FJ": before}, worlds, fleets, frozenset(r8.STATE.robots), set(), events,
-            lambda order, reason=None: outcomes.append((order.id, reason)))
-        self.assertEqual(outcomes, [("a", None)])
-        self.assertEqual((fleets["FJ"].vc, fleets["FJ"].vt), (0, 0))
-        self.assertIn(Event("14", "attaque_robots", "FJ", "J", "E0", 4), events)
-        # 4 robots contre les 10 habitants de E0 : 10 tués, 2 robots détruits.
-        self.assertIn(Event("14", "populations_tuees", "E0", "J", "E", 10), events)
+        turn = Turn(None, None, None, {p.id: p for p in r8.STATE.players}, {w.id: w for w in r8.STATE.worlds},
+                    {"FJ": now}, robotized=set(r8.STATE.robots))
+        robot_attacks(turn, (r5.attack("a", "J", "FJ", 4),), {"FJ": before})
+        self.assertEqual([(o.id, o.reason) for o in turn.outcomes], [("a", None)])
+        self.assertEqual((turn.fleets["FJ"].vc, turn.fleets["FJ"].vt), (0, 0))
+        self.assertIn(Event("14", "attaque_robots", "FJ", "J", "E0", 4), turn.events)
+        # 4 robots contre les 10 habitants de E0 : 10 tués, 3 robots détruits.
+        self.assertIn(Event("14", "populations_tuees", "E0", "J", "E", 10), turn.events)
 
     def test_vc_are_lost_before_vt(self):
         from nebula.regles.duel import _damage_for_strength, NavalForce

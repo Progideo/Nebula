@@ -10,7 +10,7 @@
 
 | Changement | Fichiers de `src/nebula/` |
 | --- | --- |
-| Effet d’un ordre pendant le tour | `regles/resolution.py` et le module de la phase, `regles/…_turn.py` |
+| Effet d’un ordre pendant le tour | `regles/resolution.py` (l’ordre des phases), puis le fichier de la phase dans `regles/phases/` |
 | Barème ou formule | Un petit module par sujet : `regles/world_phase.py` (pillage), `regles/population.py`, `regles/mining.py`, `regles/industry.py`, `regles/research.py`, `regles/meva.py`, `regles/duel.py`, `regles/destruction_scores.py`, `regles/treasure_scores.py` |
 | Refus d’un ordre avant l’envoi | `partie/knowledge.py` (`validate`), `partie/deposit_guard.py` |
 | Ce qu’un joueur voit de l’effet | `partie/knowledge.py` (`project_report`) |
@@ -21,7 +21,7 @@
 Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique,
 et d’un cas dans `action_supported`, qui dit dans quelles parties il existe.
 
-Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, appliqué par `regles/resolution.py` et fixé par NBL-D459.
+Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, appliqué par `regles/phases/conquest.py` et fixé par NBL-D459.
 
 ## Vérifier
 
