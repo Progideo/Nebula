@@ -27,17 +27,21 @@ class DifferencesTests(unittest.TestCase):
         moved["ruff C901"]["a.py"] = 1
         self.assertEqual(controle.growing_rules(moved, self.TOLERATED), ["ruff C901"])
 
+    def test_couper_un_geant_est_un_progres(self):
+        self.assertEqual(controle.growing_rules({"fichier trop long": {"a.py": 501, "b.py": 520}}, self.TOLERATED), [])
+
 
 class MeasureTests(unittest.TestCase):
     def test_longueur_des_fonctions_et_des_methodes(self):
-        tree = ast.parse("def f():\n    pass\n\n\nclass C:\n    def g(self):\n        a = 1\n        return a\n")
-        self.assertEqual(list(controle.function_lengths(tree)), [("f", 2), ("C.g", 3)])
+        tree = ast.parse("if True:\n    def h(): pass\ndef f():\n    pass\n\n\nclass C:\n    def g(self):\n        a = 1\n        return a\n")
+        self.assertEqual(list(controle.function_lengths(tree)), [("h", 1), ("f", 2), ("C.g", 3)])
 
     def test_imports_circulaires_meme_dans_une_fonction(self):
         source = Path("/src")
         trees = {source / "jeu" / "a.py": ast.parse("from .b import x"),
                  source / "jeu" / "b.py": ast.parse("def f():\n    from . import a"),
-                 source / "jeu" / "c.py": ast.parse("import jeu.a")}
+                 source / "jeu" / "c.py": ast.parse("from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from . import d"),
+                 source / "jeu" / "d.py": ast.parse("import jeu.a, jeu.c")}
         self.assertEqual(controle.circular_modules(controle.imports(trees, source)), ["jeu.a", "jeu.b"])
 
 

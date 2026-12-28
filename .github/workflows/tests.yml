@@ -38,7 +38,8 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 1 }}
         run: |
           python -m pip install --disable-pip-version-check --quiet ruff==0.17.8
-          python outils/controle_lisibilite.py
+          git fetch --quiet --depth=1 origin "${GITHUB_BASE_REF:-main}"
+          python outils/controle_lisibilite.py --depuis FETCH_HEAD
 
   browser:
     name: Recette navigateur · Chromium

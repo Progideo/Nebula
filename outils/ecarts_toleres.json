@@ -47,8 +47,6 @@
   "nebula._order_fit": 1,
   "nebula._protection_turn": 1,
   "nebula._replay_web": 1,
-  "nebula._route_turn": 1,
-  "nebula._vessel_transfers": 1,
   "nebula._world_fire_turn": 1,
   "nebula.coloniser": 1,
   "nebula.conversion": 1,
@@ -60,13 +58,11 @@
   "nebula.meva": 1,
   "nebula.publication": 1,
   "nebula.published_names": 1,
-  "nebula.refereeing": 1,
   "nebula.report_mentions": 1,
   "nebula.score_split": 1,
   "nebula.service": 1,
   "nebula.shared_scores": 1,
   "nebula.site": 1,
-  "nebula.turns": 1,
   "nebula.world_gifts": 1
  },
  "ruff C901": {

@@ -2,6 +2,7 @@
 
     python3 outils/controle_lisibilite.py                # échoue si le code a empiré quelque part
     python3 outils/controle_lisibilite.py --actualiser   # après un progrès, abaisse la liste des écarts tolérés
+    python3 outils/controle_lisibilite.py --depuis REF   # échoue aussi si la liste a grandi depuis cette version
 
 L'ancien code dépasse les seuils : `ecarts_toleres.json` garde ces écarts, fichier par fichier. La liste ne peut que
 diminuer. Déplacer du code d'un fichier à l'autre est permis, tant que le total de chaque règle n'augmente pas.
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BASELINE = Path(__file__).with_name("ecarts_toleres.json")
 MAX_FILE_LINES = 500
 MAX_FUNCTION_LINES = 100
+THRESHOLDS = {"fichier trop long": MAX_FILE_LINES, "fonction trop longue": MAX_FUNCTION_LINES}
 
 
 def measure(root):
@@ -38,7 +40,7 @@ def measure(root):
 
 
 def ruff_findings(root):
-    command = ["ruff", "check", "--output-format", "json", "--exit-zero", "."]
+    command = ["ruff", "check", "--output-format", "json", "--exit-zero", "--ignore-noqa", "."]
     report = subprocess.run(command, cwd=root, capture_output=True, text=True, check=True).stdout
     found = {}
     for finding in json.loads(report):
@@ -49,11 +51,10 @@ def ruff_findings(root):
 
 def function_lengths(tree, prefix=""):
     for node in ast.iter_child_nodes(tree):
-        name = prefix + getattr(node, "name", "")
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            yield name, node.end_lineno - node.lineno + 1
-        elif isinstance(node, ast.ClassDef):
-            yield from function_lengths(node, name + ".")
+            yield prefix + node.name, node.end_lineno - node.lineno + 1
+        else:
+            yield from function_lengths(node, f"{prefix}{node.name}." if isinstance(node, ast.ClassDef) else prefix)
 
 
 def imports(trees, source):
@@ -62,9 +63,19 @@ def imports(trees, source):
     graph = {}
     for module, path in names.items():
         package = module if path.name == "__init__.py" else module.rpartition(".")[0]
-        targets = {target for node in ast.walk(trees[path]) for target in imported(node, package)}
+        targets = {target for node in running_nodes(trees[path]) for target in imported(node, package)}
         graph[module] = targets & names.keys()
     return graph
+
+
+def running_nodes(tree):
+    """Tous les nœuds, sauf sous `if TYPE_CHECKING:` : ces imports ne s'exécutent pas."""
+    waiting = [tree]
+    while waiting:
+        node = waiting.pop()
+        yield node
+        annotations_only = isinstance(node, ast.If) and getattr(node.test, "id", "") == "TYPE_CHECKING"
+        waiting.extend(node.orelse if annotations_only else ast.iter_child_nodes(node))
 
 
 def module_name(path, source):
@@ -110,7 +121,19 @@ def differences(found, tolerated):
 
 
 def growing_rules(found, tolerated):
-    return [rule for rule in sorted(found) if sum(found[rule].values()) > sum(tolerated.get(rule, {}).values())]
+    return [rule for rule in sorted(found) if excess(rule, found) > excess(rule, tolerated)]
+
+
+def excess(rule, places):
+    """Total au-dessus du seuil : couper un géant en deux morceaux encore trop longs compte comme un progrès."""
+    return sum(value - THRESHOLDS.get(rule, 0) for value in places.get(rule, {}).values())
+
+
+def baseline_at(reference):
+    """La liste des écarts dans une autre version du dépôt, ou None si elle n'existait pas."""
+    command = ["git", "show", f"{reference}:outils/{BASELINE.name}"]
+    shown = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    return json.loads(shown.stdout) if shown.returncode == 0 else None
 
 
 def main(arguments):
@@ -123,13 +146,19 @@ def main(arguments):
             return 1
         BASELINE.write_text(json.dumps(found, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         return 0
+    if "--depuis" in arguments:
+        earlier = baseline_at(arguments[arguments.index("--depuis") + 1])
+        growing = growing_rules(tolerated, earlier) if earlier is not None else []
+        if growing:
+            print("La liste des écarts tolérés a grandi pour " + ", ".join(growing) + ".")
+            return 1
     worse, better = differences(found, tolerated)
     if worse:
         print("Le code est devenu moins lisible ici. Simplifier plutôt que relever un seuil :\n  " + "\n  ".join(worse))
         print("Le détail d'une règle ruff s'affiche avec : ruff check")
     if better:
         print("Progrès à enregistrer avec l'option --actualiser :\n  " + "\n  ".join(better))
-    return 1 if worse or better else 0
+    return 1 if worse else 0
 
 
 if __name__ == "__main__":
