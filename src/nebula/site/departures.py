@@ -193,8 +193,8 @@ class Departures(LobbyStore):
                        and entry.minimum > game.count else "")
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
                            f"La partie « {game.label} » commence avec {players}. "
-                           f"{game.cruel_words}{why}Vous pouvez donner vos premiers ordres jusqu'au {spoken_date(deadline)}."
-                           f"{sooner}\n\n{self._root}/partie/{number}/")
+                           f"{game.cruel_words}{why}Vous pouvez donner vos premiers ordres "
+                           f"jusqu'au {spoken_date(deadline)}.{sooner}\n\n{self._root}/partie/{number}/")
             for account, in db.execute("SELECT account FROM administrator").fetchall():
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
                            f"La partie « {game.label} » a commencé avec {players}. {game.cruel_words}"
