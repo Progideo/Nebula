@@ -192,12 +192,13 @@ class Departures(LobbyStore):
                        if (game.forced or not game.automatic) and not game.private and not game.cruel
                        and entry.minimum > game.count else "")
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
-                           f"La partie « {game.label} » commence avec {players}. {why}Vous pouvez donner vos premiers "
-                           f"ordres jusqu'au {spoken_date(deadline)}."
+                           f"La partie « {game.label} » commence avec {players}. "
+                           f"{game.cruel_words}{why}Vous pouvez donner vos premiers ordres jusqu'au {spoken_date(deadline)}."
                            f"{sooner}\n\n{self._root}/partie/{number}/")
             for account, in db.execute("SELECT account FROM administrator").fetchall():
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
-                           f"La partie « {game.label} » a commencé avec {players}.\n\n{self._root}/admin")
+                           f"La partie « {game.label} » a commencé avec {players}. {game.cruel_words}"
+                           f"\n\n{self._root}/admin")
 
     def closes_turns(self, account: str, number: int) -> bool:
         """L'arbitre clôt les tours de sa partie. Sans arbitre, tout administrateur clôt ceux d'une partie lancée de

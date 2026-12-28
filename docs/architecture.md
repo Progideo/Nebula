@@ -67,7 +67,7 @@ le navigateur refuse tout autre style ou script. Sans script, chaque page reste 
 
 ### L’accueil et l’administration
 
-`site/lobby.py` réunit tout ce que l’on peut faire avant une partie et autour d’elle : `enrolments.py` (s’inscrire), `game_settings.py` (régler, inviter), `referees.py`,
+`site/lobby.py` réunit tout ce que l’on peut faire avant une partie et autour d’elle : `enrolments.py` (s’inscrire), `game_settings.py` (régler, inviter, renommer), `referees.py`,
 `departures.py` (partir, clore), `archives.py`, `people.py` (rôles, blocages). Ces fichiers partagent la base de `lobby_store.py`.
 `lobby_web.py` dit quelle page ou quelle action répond à chaque adresse : `player_pages.py`, `game_pages.py`, `user_pages.py`, `lobby_actions.py`.
 

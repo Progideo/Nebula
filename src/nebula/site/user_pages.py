@@ -121,7 +121,8 @@ class UserPages(LobbyFrame):
         """Une personne : son rôle, son état, ses parties, et ce qu'un administrateur peut y changer."""
         user, games = self._lobby.user(who)
         rows = "".join(
-            f'<tr><th scope="row"><a href="{self._home}/admin/partie?id={game.id}">{escape(game.label)}</a></th><td>'
+            f'<tr><th scope="row"><a href="{self._home}/admin/partie?id={game.id}">{escape(game.label)}</a>'
+            f'{" · CRUEL" if game.cruel else ""}</th><td>'
             f'{escape(name)}</td><td>{STATES[game.state]}{", archivée" if game.shelved == ARCHIVED else ""}</td></tr>'
             for game, name in games)
         listing = (f'<section><div class="suite"><h2>Parties associées</h2><small class="muted">'

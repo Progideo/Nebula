@@ -119,6 +119,11 @@ class Game:
         return CRUEL_PLAYERS if self.cruel else MIN_PLAYERS
 
     @property
+    def cruel_words(self) -> str:
+        """Pour un courriel : le nom d'une partie ne dit pas son mode."""
+        return "Elle se joue en mode CRUEL. " if self.cruel else ""
+
+    @property
     def due(self) -> Optional[datetime]:
         """Quand la partie commence, si assez de joueurs l'acceptent. Rien : elle n'attend aucune date."""
         return self.start if self.delay_days is None else self.opened + timedelta(days=self.delay_days)

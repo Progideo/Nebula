@@ -165,7 +165,7 @@ class Site:
                     with DurableGame.reopen(self.game_folder(game.id) / _GAME, clock=self._clock) as opened:
                         opened.cut(game.closing)
                 advance(self.game_folder(game.id), clock=self._clock, access=self.access,
-                        title=f"Nebula, {game.label}")
+                        title=f"Nebula, {self.lobby.game_name(game.id)}")
                 turn, deadline, ended = self._progress(game.id)
                 self.lobby.progressed(game.id, turn, deadline, ended)
                 # Entre deux heures utiles, ne pas relire la partie : clôture et rappels sont les seules.

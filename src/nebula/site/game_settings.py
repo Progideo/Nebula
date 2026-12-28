@@ -1,4 +1,4 @@
-"""Réglages généraux du site, et préparation d’une partie avant son départ."""
+"""Réglages généraux du site, préparation d’une partie avant son départ, et son nom."""
 
 from datetime import datetime
 from typing import Optional
@@ -14,7 +14,7 @@ from .lobby_store import LobbyStore
 
 
 class GameSettings(LobbyStore):
-    """Ce qu’un administrateur règle tant qu’une partie n’a pas commencé."""
+    """Ce qu’un administrateur règle tant qu’une partie n’a pas commencé ; son nom, à tout moment."""
 
     def rules(self) -> Rules:
         with self._access._transaction() as db:

@@ -81,7 +81,8 @@ class Enrolments(LobbyStore):
             # Une seule confirmation par partie : s'inscrire et se retirer en boucle n'envoie rien de plus.
             if db.execute("INSERT OR IGNORE INTO greeted VALUES (?, ?)", (number, account)).rowcount:
                 self._mail(db, account, f"Nebula : inscription à « {game.label} »",
-                           f"Votre inscription à « {game.label} » est enregistrée.\n\n{self._start_words(game)} "
+                           f"Votre inscription à « {game.label} » est enregistrée. {game.cruel_words}\n\n"
+                           f"{self._start_words(game)} "
                            "Vous recevrez un courriel au départ.\n\nVous pouvez la modifier ou la retirer d'ici là :"
                            f"\n\n{self._root}/")
 

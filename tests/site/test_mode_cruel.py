@@ -99,7 +99,9 @@ class LobbyTests(test_lobby.SiteCase):
         self.assertEqual((game.state, game.count, game.minimum, game.maximum, game.absent), (State.RUNNING, 8, 8, 8, 0))
         self.assertEqual({(e.role, e.final_turn) for e, _ in entries}, {("empereur", CRUEL_TURNS)})
         self.assertEqual([g.label for g in self.lobby.proposed()], ["Partie 1", "Partie 3"])
-        self.assertIn("dès qu'elle réunit 8 joueurs", next(m.body for m in self.mails() if "inscription à" in m.subject))
+        mails = self.mails()
+        self.assertIn("dès qu'elle réunit 8 joueurs", next(m.body for m in mails if "inscription à" in m.subject))
+        self.assertTrue(all("en mode CRUEL" in m.body for m in mails))  # Son nom ne le dit pas.
 
     def test_une_base_d_avant_ce_mode_en_propose_une(self):
         with closing(sqlite3.connect(self.site.folder / _ACCESS)) as db, db:
