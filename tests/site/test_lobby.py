@@ -28,7 +28,7 @@ from nebula.service import main
 from nebula.site import lobby_texts
 from nebula.site.backups import daily_copy
 from nebula.site.game_folder import _ACCESS, _GAME, advance, status
-from nebula.site.lobby_records import LobbyError, Rules, State
+from nebula.site.lobby_records import LobbyError, NewGame, Rules, State
 from nebula.site.role_draw import assign_roles, participants
 from nebula.site.site import Site, is_site, open_site
 from tests.aides.connexion import PASSWORD, chosen, request
@@ -37,6 +37,7 @@ from tests.aides.connexion import PASSWORD, chosen, request
 ROLES = sorted(CLASSES)
 URL = "https://nebula.exemple.test"
 ADMIN = "admin@exemple.test"
+STANDARD = {"acces": "privee", "mode": "standard", "debut": ""}  # Création d'une partie, par son formulaire.
 
 
 def access_lists(lobby):
@@ -202,7 +203,7 @@ class LobbyTests(SiteCase):
         self.assertIn(f"{self.now + timedelta(days=3):%d/%m/%Y}", self.mails()[0].body)
 
     def test_partie_privee(self):
-        number = self.lobby.create_private("Entre amis", 1, 7, 9, 16)
+        number = self.lobby.open_game(NewGame("Entre amis", 1, 7, 9, 16))
         self.assertEqual(self.lobby.invite(number, tuple(f"j{i}@exemple.test" for i in range(9)) + ("J0@exemple.test",)), 9)
         self.assertEqual(self.lobby.invite(number, ("j0@exemple.test",)), 0)
         self.assertEqual(len(self.mails()), 9)
@@ -232,7 +233,7 @@ class LobbyTests(SiteCase):
     # NBL-D467
     def test_la_chose_se_retire_avant_le_depart(self):
         self.assertTrue(self.lobby.roster(1)[0].thing)
-        number = self.lobby.create_private("Sans elle", 1, 7, 7, 16, thing=False)
+        number = self.lobby.open_game(NewGame("Sans elle", 1, 7, 7, 16, thing=False))
         self.assertFalse(self.lobby.roster(number)[0].thing)
         self.lobby.choose_thing(1, False)
         self.lobby.choose_thing(1, False)
@@ -249,7 +250,7 @@ class LobbyTests(SiteCase):
         self.assertEqual(catalogue.call_args.kwargs, {"thing": False})
 
     def test_invitations_plafonnees(self):
-        number = self.lobby.create_private("Essai", 1, 7, 9)
+        number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
         with patch.dict(PER_SITE, {INVITE: 3}):
             self.lobby.invite(number, ("j0@exemple.test", "j1@exemple.test"))
             with self.refused("trop_d_invitations"):
@@ -259,7 +260,7 @@ class LobbyTests(SiteCase):
             self.lobby.invite(number, ("j2@exemple.test",))
 
     def test_annulation_et_adresse_invalide(self):
-        number = self.lobby.create_private("Essai", 1, 7, 9)
+        number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
         with self.refused("adresses"):
             self.lobby.invite(number, ("j0@exemple.test", "pas une adresse"))
         self.assertEqual(self.mails(), [])
@@ -293,7 +294,7 @@ class LobbyTests(SiteCase):
             self.lobby.launch(1, force=True)
 
     def test_depart_force_avec_un_seul_inscrit(self):
-        number = self.lobby.create_private("Essai", 1, 7, 9)
+        number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
         self.lobby.invite(number, ("j3@exemple.test",))
         self.enroll(1, start=3, game=number, name="absent 2")
         with self.refused("pas_assez"):
@@ -317,7 +318,7 @@ class LobbyTests(SiteCase):
         self.assertEqual((game.state, game.count, game.absent), (State.ENDED, 1, 6))
 
     def test_supprimer_son_compte(self):
-        number = self.lobby.create_private("Essai", 1, 7, 9)
+        number = self.lobby.open_game(NewGame("Essai", 1, 7, 9))
         self.lobby.invite(number, ("j3@exemple.test", "j4@exemple.test"))
         self.enroll(1, start=3, game=number)
         self.enroll(1, start=3)
@@ -371,7 +372,7 @@ class LobbyTests(SiteCase):
             self.assertIsNotNone(game.submit(self.account("j0"), 1, ()).receipt)
         self.now += timedelta(minutes=1)
         self.mails()
-        self.lobby.close_turn(1, 1)
+        self.lobby.close_turn(self.account("admin"), 1, 1)
         self.site.advance()
         game = self.lobby.roster(1)[0]
         self.assertEqual((game.turn, game.deadline), (2, self.now + timedelta(days=3)))
@@ -380,12 +381,12 @@ class LobbyTests(SiteCase):
             self.assertIsNotNone(opened.receipt(self.account("j0"), 1))
             self.assertEqual(len(opened.close(1).onr), 6)
         with self.refused("tour_deja_clos"):  # Un double clic ne clôt pas le tour suivant.
-            self.lobby.close_turn(1, 1)
+            self.lobby.close_turn(self.account("admin"), 1, 1)
         self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].turn, 2)
         for turn in range(2, 11):
             self.now += timedelta(minutes=1)
-            self.lobby.close_turn(1, turn)
+            self.lobby.close_turn(self.account("admin"), 1, turn)
             Site(self.root / "site", clock=lambda: self.now).advance()  # Même après un redémarrage.
         self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
 
@@ -395,7 +396,7 @@ class LobbyTests(SiteCase):
         self.site.launch()
         for turn, step in enumerate(("close", "resolve", "publish", "open_future"), 1):
             self.now += timedelta(minutes=1)
-            self.lobby.close_turn(1, turn)
+            self.lobby.close_turn(self.account("admin"), 1, turn)
             with patch.object(DurableGame, step, side_effect=RuntimeError("arrêt")), self.assertLogs("nebula", "ERROR"):
                 self.site.advance()
             if step == "close":  # L'échéance est passée : plus aucun dépôt.
@@ -406,14 +407,6 @@ class LobbyTests(SiteCase):
                 self.now += timedelta(minutes=5)
                 Site(self.root / "site", clock=lambda: self.now).advance()
             self.assertEqual(self.lobby.roster(1)[0].turn, turn + 1, step)
-
-    def test_une_partie_ordinaire_ne_se_clot_pas_a_la_main(self):
-        self.enroll(24)
-        self.site.launch()
-        with self.assertRaises(PlayerAccessDenied):
-            self.lobby.close_turn(1, 1)
-        page = self.lobby.roster(1)[0]
-        self.assertEqual((page.forced, page.state), (False, State.RUNNING))
 
     def test_retrait_par_l_administrateur_puis_retour(self):
         self.enroll(1)
@@ -452,7 +445,7 @@ class AdministratorTests(SiteCase):
             self.lobby.add_administrator("rien")
 
     def test_bloquer_une_adresse(self):
-        private = self.lobby.create_private("Privée", 1, 7, 7)
+        private = self.lobby.open_game(NewGame("Privée", 1, 7, 7))
         self.lobby.invite(private, ("j0@exemple.test", "j1@exemple.test"))
         self.enroll(2)
         self.enroll(1, game=private)
@@ -873,7 +866,7 @@ class ShelfTests(SiteCase):
         self.site.launch()
         self.assertFalse(self.site.game_folder(1).exists())
         self.site.advance()
-        self.assertEqual(self.lobby.create_private("Autre", 1, 7, 7), 4)
+        self.assertEqual(self.lobby.open_game(NewGame("Autre", 1, 7, 7)), 4)
 
     def test_supprimer_avec_le_classement(self):
         self.record()
@@ -1039,7 +1032,7 @@ class WebTests(SiteCase):
         self.assertIn("plafond de courriels atteint, créations de compte", alert.subject)
         self.assertEqual(self.call("/", cookie=cookie)["status"], 200)
         self.assertEqual(self.call("/connexion", {"adresse": "ancien@exemple.test", "motdepasse": PASSWORD})["status"], 303)
-        private = self.lobby.create_private("Privée", 1, 7, 7)
+        private = self.lobby.open_game(NewGame("Privée", 1, 7, 7))
         self.lobby.invite(private, ("ami@exemple.test",))
         self.assertEqual(len(self.mails()), 1)  # Les invitations ont leur propre plafond.
         self.now += timedelta(days=1)
@@ -1056,7 +1049,7 @@ class WebTests(SiteCase):
         self.assertIn("Changer mon mot de passe", self.call("/compte", cookie=cookie)["body"])
 
     def test_entrer_par_une_invitation(self):
-        private = self.lobby.create_private("Privée", 1, 7, 7)
+        private = self.lobby.open_game(NewGame("Privée", 1, 7, 7))
         self.lobby.invite(private, ("ami@exemple.test",))
         body = self.mails()[0].body
         self.assertIn("/ne-plus-ecrire?jeton=", body)
@@ -1067,7 +1060,7 @@ class WebTests(SiteCase):
         self.mails()
         self.lobby.invite(private, ("ami@exemple.test",))
         self.assertEqual(self.mails(), [])  # Un seul courriel par adresse et par partie.
-        other = self.lobby.create_private("Autre", 1, 7, 7)
+        other = self.lobby.open_game(NewGame("Autre", 1, 7, 7))
         self.lobby.invite(other, ("ami@exemple.test",))
         body = self.mails()[0].body
         self.assertIn("Connectez-vous sur", body)
@@ -1213,7 +1206,7 @@ class WebTests(SiteCase):
 
     def test_un_administrateur_bloque_par_son_lien_se_debloque(self):
         admin = self.login(ADMIN)
-        self.lobby.invite(self.lobby.create_private("Privée", 1, 7, 7), ("j0@exemple.test",))
+        self.lobby.invite(self.lobby.open_game(NewGame("Privée", 1, 7, 7)), ("j0@exemple.test",))
         stop = re.search(r"ne-plus-ecrire\?jeton=(\S+)", self.mails()[-1].body).group(1)
         self.lobby.add_administrator("j0@exemple.test")
         self.assertTrue(self.site.access.stop(stop))
@@ -1226,7 +1219,7 @@ class WebTests(SiteCase):
         admin = self.login(ADMIN)
         self.assertIn('action="/admin/creer"', self.call("/admin/nouvelle", cookie=admin)["body"])
         self.assertEqual(self.call("/admin/nouvelle", cookie=self.login("j8@exemple.test"))["status"], 404)
-        made = self.post(admin, "/admin/creer", page="/admin/nouvelle", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16")
+        made = self.post(admin, "/admin/creer", page="/admin/nouvelle", nom="Entre <amis>", jours="1", minimum="7", maximum="7", mondes="16", **STANDARD)
         self.assertEqual(made["headers"]["Location"], "/admin/partie?id=3&avis=creee")
         place = dict(page="/admin/partie", query="id=3", partie="3")
         self.assertIn("Remettre La Chose", self.call("/admin/partie", cookie=admin, query="id=3")["body"])  # Case non cochée.

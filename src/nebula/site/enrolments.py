@@ -9,18 +9,18 @@ from nebula.regles.orders import CRUEL_TURNS
 from nebula.regles.research import CLASSES
 from .lobby_records import (
     CHOICES, DELETED, PSEUDONYM_LIMIT, Entry, Game, LobbyError, State, checked_number, checked_text, pseudonym_key,
-    spoken_date,
+    spoken_date, start_plan,
 )
-from .lobby_store import LobbyStore
+from .lobby_store import AUTOMATIC_FIRST, OPEN_TO_ALL, LobbyStore
 
 
 class Enrolments(LobbyStore):
     """Ce qu’un joueur voit et fait dans le hall."""
 
     def proposed(self) -> list[Game]:
-        """Les parties ouvertes à tous : la partie standard, puis la partie CRUEL."""
+        """Les parties ouvertes à tous : la standard, la CRUEL, puis celles qu'un administrateur a créées."""
         with self._access._transaction() as db:
-            return self._games(db, "WHERE g.private != 1 AND g.state = 'inscription' ORDER BY g.private")
+            return self._games(db, f"WHERE {OPEN_TO_ALL} AND g.state = 'inscription' {AUTOMATIC_FIRST}")
 
     def for_player(self, account: str) -> list[tuple[Game, Optional[Entry], bool]]:
         """Parties que ce compte peut voir : les parties ouvertes à tous, ses invitations et ses inscriptions.
@@ -29,11 +29,10 @@ class Enrolments(LobbyStore):
         archivée n'y est plus : ses joueurs la relisent depuis l'historique.
         """
         with self._access._transaction() as db:
-            games = self._games(db, "WHERE g.state != 'annulee' AND s.kind IS NULL AND (g.private != 1 "
+            games = self._games(db, f"WHERE g.state != 'annulee' AND s.kind IS NULL AND ({OPEN_TO_ALL} "
                                     "AND g.state = 'inscription' "
                                 "OR g.id IN (SELECT game FROM entry WHERE account = ?) OR g.state = 'inscription' "
-                                "AND g.id IN (SELECT game FROM invitation WHERE account = ?)) ORDER BY g.private = 1, "
-                                "g.private, g.id",
+                                f"AND g.id IN (SELECT game FROM invitation WHERE account = ?)) {AUTOMATIC_FIRST}",
                                 (account, account))
             return [(game, next((e for e in self._entries(db, game.id) if e.account == account), None),
                      self._has(db, "removed", game.id, account)) for game in games]
@@ -46,8 +45,8 @@ class Enrolments(LobbyStore):
     def enroll(self, account: str, number: int, pseudonym: str, roles: tuple[str, ...] = (),
                final_turn: Optional[int] = None,
                minimum: Optional[int] = None) -> None:
-        """Inscrit le compte ou modifie son inscription. Une partie privée ne demande pas de minimum : son départ est
-        manuel.
+        """Inscrit le compte ou modifie son inscription. Une partie privée ne demande pas de minimum : tous ses inscrits
+        commencent ensemble.
 
         Une partie CRUEL ne demande que le pseudonyme : tout le reste y est fixe (NBL-D468).
         """
@@ -99,12 +98,17 @@ class Enrolments(LobbyStore):
 
     def _start_words(self, game: Game) -> str:
         """Quand la partie partira, dit au nouvel inscrit."""
-        if game.cruel:
-            return f"La partie commence dès qu'elle réunit {CRUEL_PLAYERS} joueurs."
-        if game.due is None:
-            return "L'administrateur lancera la partie."
-        if game.due.timestamp() <= self._now():
+        if game.due is not None and game.due.timestamp() <= self._now():
             return "La partie commence dès qu'assez de joueurs acceptent d'y participer."
+        if game.start is not None:
+            return f"{start_plan(game.start)} L'administrateur peut la lancer plus tôt."
+        if game.cruel and not game.private:
+            return f"La partie commence dès qu'elle réunit {CRUEL_PLAYERS} joueurs."
+        if game.private:
+            return "L'administrateur lancera la partie."
+        if game.due is None:
+            return (f"La partie commence dès qu'elle réunit {game.maximum} joueurs, ou quand l'administrateur la "
+                    "lance.")
         return (f"La partie commence dès qu'elle réunit {game.maximum} joueurs, ou à partir du {spoken_date(game.due)} "
                 "si assez de joueurs acceptent d'y participer.")
 

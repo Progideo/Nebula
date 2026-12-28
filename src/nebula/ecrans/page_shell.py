@@ -1,8 +1,8 @@
 """L'enveloppe HTML de tout écran : feuille de style et script de confort, autorisés par leur empreinte (NBL-D371).
 
 Les fichiers sont dans `charte/`. Sans script, chaque écran reste complet : liens et formulaires ordinaires. Le script
-ne fait que garder la vue de la carte pendant la navigation, zoomer, filtrer, choisir une destination d'un clic et
-afficher les heures locales.
+ne fait que garder la vue de la carte pendant la navigation, zoomer, filtrer, choisir une destination d'un clic,
+afficher et lire les heures locales, et décocher la diplomatie d'une partie CRUEL.
 """
 
 from base64 import b64encode

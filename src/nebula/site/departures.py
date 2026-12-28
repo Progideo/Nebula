@@ -16,8 +16,8 @@ from .role_draw import assign_roles, participants
 
 
 class Departures(LobbyStore):
-    """`freeze_due`, `freeze_cruel` ou `launch` fige une partie ; l’horloge du site crée ses fichiers, puis appelle
-    `started`."""
+    """`freeze_due`, `freeze_cruel`, `freeze_created` ou `launch` fige une partie ; l’horloge du site crée ses fichiers,
+    puis appelle `started`."""
 
     def launch(self, number: int, *, force: bool = False, expected: Optional[int] = None) -> None:
         """Départ demandé par l'administrateur, avec tous les inscrits.
@@ -26,7 +26,9 @@ class Departures(LobbyStore):
         `expected` : nombre d'inscrits que l'administrateur a vu ; s'il a changé, rien ne part.
         """
         with self._access._transaction() as db:
-            game = self._game(db, number, state=State.OPEN, private=None if force else True)
+            game = self._game(db, number, state=State.OPEN)
+            if game.automatic and not force:
+                raise PlayerAccessDenied()
             if game.count < (1 if force else game.minimum):
                 raise LobbyError("aucun_inscrit" if force else "pas_assez")
             if expected not in (None, game.count):
@@ -35,11 +37,15 @@ class Departures(LobbyStore):
                 db.execute("INSERT INTO forced(game) VALUES (?)", (number,))
             self._freeze(db, game, self._entries(db, number))
             self._ensure_open(db)
-            for account, in db.execute("SELECT account FROM invitation WHERE game = ?1 AND account NOT IN "
-                                       "(SELECT account FROM entry WHERE game = ?1)", (number,)).fetchall():
-                self._mail(db, account, f"Nebula : « {game.label} » commence sans vous",
-                           f"La partie privée « {game.label} » commence. Vous étiez invité, "
-                           f"mais pas inscrit.\n\n{self._root}/")
+            self._tell_guests(db, game)
+
+    def _tell_guests(self, db, game: Game) -> None:
+        """Une partie privée commence : ses invités sans inscription l'apprennent."""
+        for account, in db.execute("SELECT account FROM invitation WHERE game = ?1 AND account NOT IN "
+                                   "(SELECT account FROM entry WHERE game = ?1)", (game.id,)).fetchall():
+            self._mail(db, account, f"Nebula : « {game.label} » commence sans vous",
+                       f"La partie privée « {game.label} » commence. Vous étiez invité, "
+                       f"mais pas inscrit.\n\n{self._root}/")
 
     def freeze_due(self) -> Optional[int]:
         """Fige la partie publique si elle est pleine ou si son délai est passé et que ses joueurs en acceptent la
@@ -57,13 +63,7 @@ class Departures(LobbyStore):
             kept = participants([entry.minimum for entry in entries], game.minimum, game.maximum)
             chosen = {entries[rank].account for rank in kept}
             if not chosen:
-                if entries and db.execute("UPDATE game SET warned = 1 WHERE id = ? AND warned = 0",
-                                          (game.id,)).rowcount:
-                    for entry in entries:
-                        self._mail(db, entry.account, f"Nebula : « {game.label} » attend des joueurs",
-                                   f"La partie « {game.label} » n'a pas encore assez de joueurs pour commencer. "
-                                   "Votre inscription est gardée : elle commencera dès que possible.\n\n"
-                                   f"Pour la modifier, par exemple votre nombre minimum de joueurs :\n\n{self._root}/")
+                self._tell_waiting(db, game, entries)
                 return None
             self._freeze(db, game, [entry for entry in entries if entry.account in chosen])
             following = self._ensure_open(db)
@@ -78,6 +78,59 @@ class Departures(LobbyStore):
                            f"La partie « {game.label} » commence {why}. Vous êtes inscrit d'office à la suivante, "
                            f"avec les mêmes choix.\n\nPour les modifier ou vous retirer :\n\n{self._root}/")
             return game.id
+
+    def _tell_waiting(self, db, game: Game, entries: list[Entry]) -> None:
+        """La date est passée sans assez de joueurs : les inscrits l'apprennent, une seule fois. L'arbitre d'une partie
+        créée aussi, car lui peut changer la date ou forcer le départ."""
+        referee = None if game.automatic else self._referee(db, game.id)
+        if not entries and referee is None or not db.execute(
+                "UPDATE game SET warned = 1 WHERE id = ? AND warned = 0", (game.id,)).rowcount:
+            return
+        advice = "" if game.private or game.cruel else ", par exemple votre nombre minimum de joueurs"
+        for entry in entries:
+            self._mail(db, entry.account, f"Nebula : « {game.label} » attend des joueurs",
+                       f"La partie « {game.label} » n'a pas encore assez de joueurs pour commencer. "
+                       "Votre inscription est gardée : elle commencera dès que possible.\n\n"
+                       f"Pour la modifier{advice} :\n\n{self._root}/")
+        if referee is not None:
+            self._mail(db, referee[0], f"Nebula, administration : « {game.label} » attend des joueurs",
+                       f"La date de départ de « {game.label} » est passée, avec {game.count} inscrit"
+                       f"{'s' if game.count > 1 else ''} pour {game.minimum} au minimum. La partie commencera "
+                       "d'elle-même dès qu'assez de joueurs accepteront le nombre atteint. Vous pouvez aussi "
+                       f"changer la date ou forcer le départ.\n\n{self._root}/admin/partie?id={game.id}")
+
+    def freeze_created(self) -> list[int]:
+        """Fige les parties créées dont l'heure est venue et qui ont assez de joueurs (NBL-D513).
+
+        Avec une date, une partie l'attend même si elle est pleine. Sans date, une partie publique part dès qu'elle est
+        pleine, une partie privée seulement à la main.
+        """
+        frozen = []
+        with self._access._transaction() as db:
+            for game in self._games(db, "WHERE c.game IS NOT NULL AND g.state = 'inscription' ORDER BY g.id"):
+                full = not game.private and game.count >= game.maximum
+                if not (full if game.start is None else self._now() >= game.start.timestamp()):
+                    continue
+                entries = self._entries(db, game.id)
+                kept = participants([entry.minimum for entry in entries], game.minimum, game.maximum)
+                if not kept:
+                    self._tell_waiting(db, game, entries)
+                    continue
+                for rank, entry in enumerate(entries):
+                    if rank not in kept:
+                        self._leave_out(db, game, entry, len(kept))
+                self._freeze(db, game, [entries[rank] for rank in kept])
+                self._tell_guests(db, game)
+                frozen.append(game.id)
+        return frozen
+
+    def _leave_out(self, db, game: Game, entry: Entry, players: int) -> None:
+        """Une partie créée n'a pas de suivante où reporter un joueur : il choisit lui-même une autre partie."""
+        db.execute("DELETE FROM entry WHERE game = ? AND account = ?", (game.id, entry.account))
+        self._mail(db, entry.account, f"Nebula : « {game.label} » commence sans vous",
+                   f"La partie « {game.label} » commence avec {players} joueurs, moins que votre minimum de "
+                   f"{entry.minimum}. Votre inscription est donc retirée.\n\nPour vous inscrire à une autre "
+                   f"partie :\n\n{self._root}/")
 
     def freeze_cruel(self) -> Optional[int]:
         """Fige la partie CRUEL dès qu'elle a ses huit joueurs. La suivante ouvre dans la même transaction (NBL-D472).
@@ -131,12 +184,13 @@ class Departures(LobbyStore):
                        (deadline.timestamp(), number))
             players = f"{game.count} joueur{'s' if game.count > 1 else ''}" + (
                 f" et {game.absent} place{'s' if game.absent > 1 else ''} sans joueur" if game.absent else "")
-            sooner = (" L’administrateur peut clore un tour plus tôt : envoyez vos ordres sans attendre."
-                      if game.forced else "")
+            closer = "L’arbitre" if self._referee(db, number) else "L’administrateur" if game.forced else ""
+            sooner = f" {closer} peut clore un tour plus tôt : envoyez vos ordres sans attendre." if closer else ""
             for entry in self._entries(db, number):
                 why = (f"L'administrateur a décidé de la lancer maintenant, avec moins de joueurs que votre minimum "
                        f"de {entry.minimum}. "
-                       if game.forced and not game.private and not game.cruel and entry.minimum > game.count else "")
+                       if (game.forced or not game.automatic) and not game.private and not game.cruel
+                       and entry.minimum > game.count else "")
                 self._mail(db, entry.account, f"Nebula : « {game.label} » commence",
                            f"La partie « {game.label} » commence avec {players}. {why}Vous pouvez donner vos premiers "
                            f"ordres jusqu'au {spoken_date(deadline)}."
@@ -145,15 +199,25 @@ class Departures(LobbyStore):
                 self._mail(db, account, f"Nebula, administration : « {game.label} » a commencé",
                            f"La partie « {game.label} » a commencé avec {players}.\n\n{self._root}/admin")
 
-    def close_turn(self, number: int, turn: int) -> None:
-        """Demande la clôture du tour affiché d'une partie lancée de force. L'horloge du site l'exécute."""
+    def closes_turns(self, account: str, number: int) -> bool:
+        """L'arbitre clôt les tours de sa partie. Sans arbitre, tout administrateur clôt ceux d'une partie lancée de
+        force, faite pour un essai ; ailleurs, personne : un administrateur qui joue en tirerait avantage."""
+        with self._access._transaction() as db:
+            return self._closes(db, account, self._game(db, number))
+
+    def _closes(self, db, account: str, game: Game) -> bool:
+        referee = self._referee(db, game.id)
+        return game.forced if referee is None else referee[0] == account
+
+    def close_turn(self, account: str, number: int, turn: int) -> None:
+        """Demande la clôture du tour affiché. L'horloge du site l'exécute."""
         with self._access._transaction() as db:
             game = self._game(db, number)
-            if not game.forced:
+            if not self._closes(db, account, game):
                 raise PlayerAccessDenied()
             if game.state is not State.RUNNING or game.turn != turn:
                 raise LobbyError("tour_deja_clos")
-            db.execute("UPDATE forced SET closing = ? WHERE game = ?", (turn, number))
+            db.execute("INSERT OR REPLACE INTO closing VALUES (?, ?)", (number, turn))
 
     def stalled(self, number: int) -> None:
         """Le départ a échoué : l'administrateur est prévenu une fois. Le site réessaie de lui-même."""

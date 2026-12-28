@@ -532,3 +532,4 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D510](creation.md#nbl-d510--diplomatie-au-choix-acceptée-le-28-décembre-2026) | Diplomatie au choix |
 | [NBL-D511](missionnaire.md#nbl-d511--le-missionnaire-voit-les-mondes-corrompus-acceptée-le-28-décembre-2026) | Le Missionnaire voit les mondes corrompus |
 | [NBL-D512](creation.md#nbl-d512--durée-dune-partie-avec-des-absents-acceptée-le-28-décembre-2026) | Durée d’une partie avec des absents |
+| [NBL-D513](site.md#nbl-d513--créer-une-partie-privée-ou-publique-acceptée-le-28-décembre-2026) | Créer une partie, privée ou publique |

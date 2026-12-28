@@ -3,7 +3,7 @@
 import json
 
 from .lobby_records import ARCHIVED, ERASED, Game, LobbyError, Result, State, utc_date
-from .lobby_store import LobbyStore
+from .lobby_store import OPEN_TO_ALL, LobbyStore
 
 
 class Archives(LobbyStore):
@@ -46,7 +46,7 @@ class Archives(LobbyStore):
         """
         with self._access._transaction() as db:
             games = self._games(db, "WHERE (g.state = 'terminee' OR s.kind = 'supprimee') AND g.id IN (SELECT game "
-                                    "FROM result) AND (g.private != 1 "
+                                    f"FROM result) AND ({OPEN_TO_ALL} "
                                 "OR g.id IN (SELECT game FROM result WHERE account = ?) "
                                 "OR ? IN (SELECT account FROM administrator)) ORDER BY g.id DESC", (account, account))
             return [(game, self._results(db, "WHERE game = ?", (game.id,))) for game in games]
@@ -55,7 +55,8 @@ class Archives(LobbyStore):
         """Places jouées des parties publiques terminées, hors CRUEL et hors parties lancées de force (essais) : la
         matière des statistiques."""
         with self._access._transaction() as db:
-            return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE private = 0 "
+            return self._results(db, "WHERE played = 1 AND game IN (SELECT id FROM game WHERE (private = 0 "
+                                     "OR id IN (SELECT game FROM created WHERE public = 1 AND cruel = 0)) "
                                      "AND (state = 'terminee' "
                                  "OR id IN (SELECT game FROM shelf WHERE kind = 'supprimee'))) "
                                  "AND game NOT IN (SELECT game FROM forced)")
@@ -96,7 +97,7 @@ class Archives(LobbyStore):
             db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
             db.execute("INSERT OR REPLACE INTO shelf VALUES (?, ?, ?)", (number, ERASED, self._now()))
             for table in ("entry", "invitation", "removed", "greeted", "alert", "without_thing", "other_diplomacy",
-                          "referee",
+                          "referee", "closing",
                           *(() if keep else ("result",))):
                 db.execute(f"DELETE FROM {table} WHERE game = ?", (number,))
             # Un compte supprimé n'était gardé, sans adresse, que pour sa place dans une partie terminée.

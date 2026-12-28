@@ -1,13 +1,14 @@
 """Réglages généraux du site, et préparation d’une partie avant son départ."""
 
+from datetime import datetime
 from typing import Optional
 
 from nebula.comptes.access import INVITE, _mark, canonical_address
-from nebula.creation.launch import MAX_WORLDS_PER_PLAYER, MIN_WORLDS_PER_PLAYER, WORLDS_PER_PLAYER
+from nebula.creation.launch import CRUEL_PLAYERS, MAX_WORLDS_PER_PLAYER, MIN_WORLDS_PER_PLAYER
 from nebula.partie.publication import PlayerAccessDenied
 from .lobby_records import (
-    LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, Game, LobbyError, Rules, State, check_sizes, checked_number,
-    checked_text,
+    LABEL_LIMIT, MAX_DELAY_DAYS, MAX_TURN_DAYS, Game, LobbyError, NewGame, Rules, State, check_sizes,
+    checked_number, checked_text, start_plan,
 )
 from .lobby_store import LobbyStore
 
@@ -43,7 +44,8 @@ class GameSettings(LobbyStore):
                 sorted(removed, key=lambda row: row[1]))
 
     def configure(self, rules: Rules) -> None:
-        """Vaut pour la partie publique ouverte et les suivantes. Une partie commencée garde ses réglages."""
+        """Vaut pour les parties que le site ouvre d'office, celles en attente et les suivantes. Une partie créée par un
+        administrateur ou déjà commencée garde ses réglages."""
         checked_number(rules.turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
         checked_number(rules.delay_days, 1, MAX_DELAY_DAYS, "delai")
         check_sizes(rules.minimum, rules.maximum)
@@ -54,24 +56,61 @@ class GameSettings(LobbyStore):
             db.execute("UPDATE game SET warned = 0 WHERE private = 0 AND state = 'inscription' AND opened > ?",
                        (self._now() - 86400 * rules.delay_days,))
 
-    def create_private(self, label: str, turn_days: int, minimum: int, maximum: int,
-                       worlds: int = WORLDS_PER_PLAYER, *, thing: bool = True, diplomacy: bool = True,
-                       creator: Optional[str] = None) -> int:
-        """`creator` : l'administrateur qui la crée en est l'arbitre, sauf s'il s'y inscrit ou en choisit un autre."""
-        label = checked_text(label, LABEL_LIMIT, "nom")
-        checked_number(turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
-        check_sizes(minimum, maximum)
-        checked_number(worlds, MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER, "mondes")
+    def open_game(self, asked: NewGame, creator: Optional[str] = None) -> int:
+        """Ouvre une partie de plus, à côté de celles que le site ouvre d'office (NBL-D513). `creator` :
+        l'administrateur qui la crée en est l'arbitre, sauf s'il s'y inscrit ou en choisit un autre."""
+        label = checked_text(asked.label, LABEL_LIMIT, "nom")
+        checked_number(asked.turn_days, 1, MAX_TURN_DAYS, "duree_du_tour")
+        sizes = (CRUEL_PLAYERS,) * 2 if asked.cruel else (asked.minimum, asked.maximum)
+        check_sizes(*sizes)
+        checked_number(asked.worlds, MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER, "mondes")
         with self._access._transaction() as db:
+            start = self._checked_start(asked.start)
             number = db.execute("INSERT INTO game(label, private, state, opened, turn_days, minimum, maximum, worlds) "
                                 "VALUES (?, 1, 'inscription', ?, ?, ?, ?, ?)",
-                                (label, self._now(), turn_days, minimum, maximum, worlds)).lastrowid
-            self._set_thing(db, number, thing)
-            self._set_diplomacy(db, self._game(db, number), diplomacy)
+                                (label, self._now(), asked.turn_days, *sizes, asked.worlds)).lastrowid
+            db.execute("INSERT INTO created VALUES (?, ?, ?, ?)", (number, not asked.private, asked.cruel, start))
+            self._set_thing(db, number, asked.thing)
+            self._set_diplomacy(db, self._game(db, number), asked.diplomacy)
             if creator is not None:
                 db.execute("INSERT INTO referee VALUES (?, ?)", (number, creator))
             self._name_referees(db)
             return number
+
+    def _checked_start(self, start: Optional[datetime]) -> Optional[float]:
+        if start is None:
+            return None
+        if not self._now() < start.timestamp() <= self._now() + 86400 * MAX_DELAY_DAYS:
+            raise LobbyError("debut")
+        return start.timestamp()
+
+    def choose_start(self, number: int, start: Optional[datetime]) -> None:
+        """Fixe, change ou retire la date de départ d'une partie créée, tant qu'elle n'a pas commencé. Ses inscrits
+        et ses invités sont prévenus."""
+        with self._access._transaction() as db:
+            game = self._game(db, number, state=State.OPEN)
+            if game.automatic:
+                raise PlayerAccessDenied()
+            if start == game.start:
+                return
+            db.execute("INSERT OR REPLACE INTO created VALUES (?, ?, ?, ?)",
+                       (number, not game.private, game.cruel, self._checked_start(start)))
+            db.execute("UPDATE game SET warned = 0 WHERE id = ?", (number,))  # Une nouvelle date vaut un nouvel avis.
+            said = "La partie n'a plus de date de départ prévue." if start is None else start_plan(start)
+            for account, in self._concerned(db, number):
+                self._mail(db, account, f"Nebula : la date de départ de « {game.label} » change",
+                           f"L'administrateur a changé le départ de « {game.label} ». {said}"
+                           f"\n\n{self._root}/")
+
+    @staticmethod
+    def _concerned(db, number: int) -> list[tuple[str]]:
+        """Comptes inscrits ou invités à une partie."""
+        return db.execute("SELECT account FROM invitation WHERE game = ?1 UNION "
+                          "SELECT account FROM entry WHERE game = ?1", (number,)).fetchall()
+
+    def _coming_start(self, game: Game) -> str:
+        """La date de départ pour un invité ; une date passée ne lui apprend rien."""
+        return start_plan(game.start) if game.start and game.start.timestamp() > self._now() else ""
 
     def choose_thing(self, number: int, present: bool) -> None:
         """L'administrateur garde ou retire la Chose, jusqu'au départ de la partie, publique ou privée."""
@@ -113,7 +152,8 @@ class GameSettings(LobbyStore):
                     self._mail(db, account, f"Nebula : invitation à « {game.label} »",
                                f"Vous êtes invité à une partie privée de Nebula, « {game.label} » : {game.minimum} à "
                                f"{game.maximum} joueurs, {game.turn_days} jour{'s' if game.turn_days > 1 else ''} par "
-                               f"tour.\n\n{self._access._way_in(db, account, self._root, new=new)}")
+                               f"tour. {self._coming_start(game)}".rstrip()
+                               + f"\n\n{self._access._way_in(db, account, self._root, new=new)}")
         return invited
 
     def remove(self, number: int, account: str) -> None:
@@ -138,9 +178,12 @@ class GameSettings(LobbyStore):
                 raise PlayerAccessDenied()
 
     def cancel(self, number: int) -> None:
+        """Annule une partie créée ; ses invités et ses inscrits sont prévenus. Celles du site restent proposées."""
         with self._access._transaction() as db:
-            game = self._game(db, number, state=State.OPEN, private=True)
+            game = self._game(db, number, state=State.OPEN)
+            if game.automatic:
+                raise PlayerAccessDenied()
             db.execute("UPDATE game SET state = 'annulee' WHERE id = ?", (number,))
-            for account, in db.execute("SELECT account FROM invitation WHERE game = ?", (number,)).fetchall():
+            for account, in self._concerned(db, number):
                 self._mail(db, account, f"Nebula : « {game.label} » est annulée",
-                           f"L'administrateur a annulé la partie privée « {game.label} ».\n\n{self._root}/")
+                           f"L'administrateur a annulé la partie « {game.label} ».\n\n{self._root}/")

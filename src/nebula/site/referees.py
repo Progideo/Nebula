@@ -48,8 +48,8 @@ class Referees(LobbyStore):
             if account != actor:
                 self._mail(db, account, f"Nebula : vous arbitrez « {game.label} »",
                            f"Vous êtes l'arbitre de la partie « {game.label} ». Vous seul pouvez la suivre pendant "
-                           "qu'elle se joue, et vous pouvez écrire à ses joueurs. Vous ne pouvez pas y "
-                           f"jouer.\n\n{self._root}/admin/partie?id={number}")
+                           "qu'elle se joue, vous pouvez écrire à ses joueurs et clore un tour avant son "
+                           f"échéance. Vous ne pouvez pas y jouer.\n\n{self._root}/admin/partie?id={number}")
             if former is not None and former[0] != actor:
                 self._mail(db, former[0], f"Nebula : vous n'arbitrez plus « {game.label} »",
                            f"Un autre administrateur arbitre maintenant la partie « {game.label} "
