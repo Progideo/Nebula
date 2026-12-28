@@ -144,9 +144,9 @@ def game_app(folder: Path, *, clock: Callable[[], datetime] = _now, home: Option
                       Annexes.open(folder / _ANNEXES, clock=clock), clock=clock, home=home)
 
 
-def arbiter_app(source: GameSource, folder: Path, label: str, home: str, manage: str, tell, *, clock: Callable[[], datetime] = _now):
+def arbiter_app(source: GameSource, folder: Path, home: str, manage: str, tell, *, clock: Callable[[], datetime] = _now):
     """Les écrans de l'arbitre. L'appelant a vérifié que `REMOTE_USER` arbitre cette partie (NBL-D499). `tell(comptes, texte)` envoie les courriels."""
-    return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), label, home, manage, tell)
+    return ArbiterPages(source, Annexes.open(folder / _ANNEXES, clock=clock), home, manage, tell)
 
 
 def letters_to_referee(folder: Path, clock: Callable[[], datetime]) -> int:

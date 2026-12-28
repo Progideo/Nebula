@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 import sqlite3
 from threading import Lock
-from typing import Callable
+from typing import Callable, Optional
 
 from nebula.partie.durable import DurabilityError, DurableGame
 
@@ -20,9 +20,11 @@ class GameSource:
     (NBL-D431). Une connexion gardée ouverte demande donc d'abord à SQLite si une autre a écrit depuis.
     """
 
-    def __init__(self, path: Path, clock: Callable[[], datetime], refereed: Callable[[], bool] = lambda: False):
-        """`refereed` : la partie a-t-elle un arbitre ? Le site le sait ; une partie servie seule n'en a pas."""
-        self._path, self._clock, self._refereed = path, clock, refereed
+    def __init__(self, path: Path, clock: Callable[[], datetime], refereed: Callable[[], bool] = lambda: False,
+                 name: Callable[[], Optional[str]] = lambda: None):
+        """Ce que le site sait et que le fichier de la partie ne dit pas. `refereed` : a-t-elle un arbitre ? `name` :
+        son nom actuel, celui du départ si une partie est servie seule."""
+        self._path, self._clock, self._refereed, self._name = path, clock, refereed, name
         self._lock, self._mark, self._app = Lock(), None, None
         self._watch, self._file, self._seen = None, None, None
 
@@ -93,6 +95,9 @@ class GameSource:
 
     def has_referee(self, account):
         return self._refereed()
+
+    def game_name(self):
+        return self._name()
 
     def has_diplomacy(self, account):
         return self._current().has_diplomacy(account)

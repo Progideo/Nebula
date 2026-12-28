@@ -114,7 +114,7 @@ class ChoiceTests(RefereeCase):
         self.lobby.add_administrator("tiers@exemple.test")
         self.lobby.remove_administrator(second, self.admin)
         self.assertEqual(self.lobby.referee(1)[1], "tiers@exemple.test")  # Pas celui qui vient d'écarter l'arbitre.
-        told = [m.address for m in self.mails() if "l'arbitre de « Partie n° 1 »" in m.subject]
+        told = [m.address for m in self.mails() if "l'arbitre de « Partie 1 »" in m.subject]
         self.assertEqual(sorted(told), sorted([ADMIN, SECOND, "tiers@exemple.test"]))
 
     def test_partie_privee_et_base_anterieure(self):
@@ -269,7 +269,7 @@ class LetterTests(RefereeCase):
         self.mails()
         self.write(referee, "Joueur 0", "Réunion <mardi>\r\nà 20 h")
         mail, = self.mails()
-        self.assertEqual((mail.address, mail.subject), ("j0@exemple.test", "Nebula, Partie n° 1 : message de l'arbitre"))
+        self.assertEqual((mail.address, mail.subject), ("j0@exemple.test", "Nebula, Partie 1 : message de l'arbitre"))
         self.assertIn("\n\nRéunion <mardi>\nà 20 h\n\n", mail.body)
         self.assertIn(f"{test_lobby.URL}/partie/1/messages", mail.body)
         self.assertNotIn(ADMIN, mail.body)

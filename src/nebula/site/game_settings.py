@@ -1,4 +1,4 @@
-"""Réglages généraux du site, et préparation d’une partie avant son départ."""
+"""Réglages généraux du site, préparation d’une partie avant son départ, et son nom."""
 
 from datetime import datetime
 from typing import Optional
@@ -14,7 +14,7 @@ from .lobby_store import LobbyStore
 
 
 class GameSettings(LobbyStore):
-    """Ce qu’un administrateur règle tant qu’une partie n’a pas commencé."""
+    """Ce qu’un administrateur règle tant qu’une partie n’a pas commencé ; son nom, à tout moment."""
 
     def rules(self) -> Rules:
         with self._access._transaction() as db:
@@ -76,6 +76,18 @@ class GameSettings(LobbyStore):
                 db.execute("INSERT INTO referee VALUES (?, ?)", (number, creator))
             self._name_referees(db)
             return number
+
+    def rename(self, number: int, label: str) -> None:
+        """Change le nom d'une partie, quel que soit son état. Son fichier garde le nom du départ : le moteur en
+        tire son hasard, et les carnets des joueurs s'y rattachent (NBL-D514)."""
+        label = checked_text(label, LABEL_LIMIT, "nom")
+        with self._access._transaction() as db:
+            self._game(db, number)
+            db.execute("UPDATE game SET label = ? WHERE id = ?", (label, number))
+
+    def game_name(self, number: int) -> str:
+        with self._access._transaction() as db:
+            return self._game(db, number).label
 
     def _checked_start(self, start: Optional[datetime]) -> Optional[float]:
         if start is None:

@@ -102,7 +102,7 @@ def history_body(home: str, games, results, account: Optional[str]) -> str:
                 f'{", les 50 premiers seulement" if len(ranked) > 50 else ""}.</p></section>')
 
     def game_link(r):
-        return f'<a href="{home}/historique?partie={r.game}">{escape(label.get(r.game, f"Partie n° {r.game}"))}</a>'
+        return f'<a href="{home}/historique?partie={r.game}">{escape(label.get(r.game, f"Partie {r.game}"))}</a>'
 
     totals = sorted(results, key=lambda r: (-r.total, r.game, r.player))[:TOP]
     pace = sorted(results, key=lambda r: (-_pace(r), r.game, r.player))[:TOP]

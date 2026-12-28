@@ -40,7 +40,7 @@ def legacy_post(desks: Desks, desk: Desk, environ) -> Answer:
 
 def _exported(desk: Desk, text: str) -> Answer:
     """Le texte de l'écran, enregistré ou non. La marque UTF-8 et les fins de ligne servent au Bloc-notes de Windows."""
-    game = sub(r"[^A-Za-z0-9]+", "-", normalize("NFKD", desk.view.game).encode("ascii", "ignore").decode()).strip("-")
+    game = sub(r"[^A-Za-z0-9]+", "-", normalize("NFKD", desk.name).encode("ascii", "ignore").decode()).strip("-")
     turn = desk.view.turn + 1 if desk.context is None else desk.context.number
     return download(f"ordres-{game or 'partie'}-T{turn:02d}.txt", "\ufeff" + text.replace("\n", "\r\n"))
 

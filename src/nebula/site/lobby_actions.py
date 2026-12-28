@@ -20,7 +20,8 @@ class LobbyActions(LobbyFrame):
     def _actions(self):
         return {
             "/inscription": self._enroll, "/retrait": self._withdraw, "/compte/supprimer": self._delete,
-            "/admin/reglages": self._configure, "/admin/creer": self._create, "/admin/chose": self._thing,
+            "/admin/reglages": self._configure, "/admin/creer": self._create,
+            "/admin/renommer": self._rename, "/admin/chose": self._thing,
             "/admin/diplomatie": self._diplomacy,
             "/admin/debut": self._start, "/admin/arbitre": self._referee,
             "/admin/inviter": self._invite, "/admin/retirer": self._remove,
@@ -89,6 +90,12 @@ class LobbyActions(LobbyFrame):
             self._count(fields, "mondes", "mondes"), private=private, cruel=cruel, thing=fields.get("chose") == "oui",
             diplomacy=fields.get("diplomatie") == "oui", start=self._moment(fields)), account)
         return f"/admin/partie?id={number}&avis={'creee' if private else 'creee_publique'}"
+
+    def _rename(self, account, fields):
+        number = _number(fields["partie"])
+        self._lobby.rename(number, fields["nouveau_nom"])
+        _LOG.info("partie %s : renommée par %s", number, account)
+        return f"/admin/partie?id={number}&avis=renommee"
 
     def _start(self, account, fields):
         number = _number(fields["partie"])

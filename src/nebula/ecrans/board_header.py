@@ -81,7 +81,7 @@ def header(desk, active: str, step=None) -> str:
             colour, status = sending(now)
             send = (f'<a class="envoyer {colour}" href="{desk.base}/envoi">{icon("envoyer")}<span>Mes ordres · {count}'
                     f'<small>{status}</small></span>{icon("suite", "chevron")}</a>')
-    strip = (f'<div class="bandeau">{back}<p class="partie">{escape(desk.view.game)}</p>'
+    strip = (f'<div class="bandeau">{back}<p class="partie">{escape(desk.name)}</p>'
              f'<p class="qui">{escape(desk.view.player)}{role}</p><p class="tour-lu">{report}{aim}</p>'
              f'<p class="etat">{icon("trophee" if desk.archive is not None else "historique")}<span>{state}</span></p>'
              f'</div>')
@@ -90,10 +90,10 @@ def header(desk, active: str, step=None) -> str:
              *rest in (link(path),)]
     return top_bar(f"{desk.base}/carte", links, alert=bool(new), tools=[link(path) for path in tools],
                    more=sign_out(home), right=send, strip=strip,
-                   name=f'<p class="partie-etroite"><strong>{escape(desk.view.game)}</strong><small>'
+                   name=f'<p class="partie-etroite"><strong>{escape(desk.name)}</strong><small>'
                         f'{escape(desk.view.player)} <span>/</span>'
                         f' T{playing:02d}</small></p>',
                    leave=f'<p class="qui replie"><strong>{escape(desk.view.player)}</strong>'
-                         f'{role} · {escape(desk.view.game)}</p>'
+                         f'{role} · {escape(desk.name)}</p>'
                    + ("" if desk.home is None else f'<a class="rentrer" href="{desk.home}/">'
                                                    f'{icon("retour")}Mes parties</a>') + sign_out(home, " replie"))

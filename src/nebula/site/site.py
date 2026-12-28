@@ -165,7 +165,7 @@ class Site:
                     with DurableGame.reopen(self.game_folder(game.id) / _GAME, clock=self._clock) as opened:
                         opened.cut(game.closing)
                 advance(self.game_folder(game.id), clock=self._clock, access=self.access,
-                        title=f"Nebula, {game.label}")
+                        title=f"Nebula, {self.lobby.game_name(game.id)}")
                 turn, deadline, ended = self._progress(game.id)
                 self.lobby.progressed(game.id, turn, deadline, ended)
                 # Entre deux heures utiles, ne pas relire la partie : clôture et rappels sont les seules.
@@ -202,7 +202,8 @@ class Site:
         """À appeler sous verrou. Une seule lecture de la partie pour ses joueurs et son arbitre : elle pèse lourd en mémoire."""
         if number not in self._sources:
             self._sources[number] = GameSource(self.game_folder(number) / _GAME, self._clock,
-                                               lambda: self.lobby.referee(number) is not None)
+                                               lambda: self.lobby.referee(number) is not None,
+                                               partial(self.lobby.game_name, number))
         return self._sources[number]
 
     def _game_app(self, number: int, home: str):
@@ -214,8 +215,7 @@ class Site:
     def _arbiter_app(self, number: int, home: str):
         with self._lock:
             if number not in self._arbiters:
-                label = next(game.label for game in self.lobby.games() if game.id == number)
-                self._arbiters[number] = arbiter_app(self._source(number), self.game_folder(number), label, home,
+                self._arbiters[number] = arbiter_app(self._source(number), self.game_folder(number), home,
                                                      f"{home}/admin/partie?id={number}",
                                                      partial(self.lobby.tell_players, number), clock=self._clock)
             return self._arbiters[number]

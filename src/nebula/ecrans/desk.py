@@ -51,6 +51,7 @@ class Desk:
     _account: Callable[[int], Optional[TurnAccount]] = field(default=None, repr=False)
     latest: int = 0  # Dernier tour publié.
     cruel: bool = False  # Mode CRUEL : tous Empereurs, vingt tours (NBL-D468).
+    name: str = ""  # Nom actuel de la partie. `view.game` garde celui du départ, qui rattache les carnets (NBL-D514).
     has_referee: bool = False  # Un arbitre peut lire ce que ce joueur lui écrit.
     diplomacy: bool = True  # Sinon, ni messages entre joueurs, ni cartes partagées, ni déclarations (NBL-D510).
     _interim: Callable[[int], Optional[tuple[int, int]]] = field(default=lambda turn: None, repr=False)

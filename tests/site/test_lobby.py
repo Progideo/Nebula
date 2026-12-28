@@ -149,7 +149,7 @@ class LobbyTests(SiteCase):
         first, second = sorted((g for g in self.lobby.games() if not g.cruel), key=lambda g: g.id)
         self.assertEqual((first.state, first.count, first.turn, first.deadline),
                          (State.RUNNING, 8, 1, self.now + timedelta(days=2)))
-        self.assertEqual((second.state, second.count, second.label), (State.OPEN, 0, "Partie n° 2"))
+        self.assertEqual((second.state, second.count, second.label), (State.OPEN, 0, "Partie 3"))
         mails = self.mails()
         self.assertEqual(sorted(m.address for m in mails), sorted([ADMIN, *(f"j{i}@exemple.test" for i in range(8))]))
         self.assertTrue(all("Joueur" not in m.body for m in mails))
@@ -286,7 +286,7 @@ class LobbyTests(SiteCase):
         self.assertEqual(self.site.launch(), [1])
         game, following = self.lobby.roster(1)[0], self.lobby.public_game()
         self.assertEqual((game.state, game.count, game.absent), (State.RUNNING, 9, 0))
-        self.assertEqual((following.id, following.count, following.label), (3, 0, "Partie n° 2"))
+        self.assertEqual((following.id, following.count, following.label), (3, 0, "Partie 3"))
         mails = self.mails()
         self.assertEqual(len(mails), 10)  # Neuf inscrits et l'administrateur.
         self.assertEqual(sum("moins de joueurs que votre minimum de 20" in m.body for m in mails), 8)
@@ -537,11 +537,11 @@ class GamesTests(SiteCase):
         mails = self.mails()
         # L'administrateur apprend la panne par courriel, sans attendre de lire le journal (NBL-D417).
         alert = [m for m in mails if m.address == ADMIN]
-        self.assertEqual([m.subject for m in alert], ["Nebula, administration : le tour 1 de « Partie n° 1 » ne passe pas"])
+        self.assertEqual([m.subject for m in alert], ["Nebula, administration : le tour 1 de « Partie 1 » ne passe pas"])
         self.assertIn(f"{URL}/admin", alert[0].body)
         mails = [m for m in mails if m.address != ADMIN]
         self.assertEqual(len(mails), 7)
-        self.assertTrue(all(m.subject.startswith("Nebula, Partie n° 2 : le rapport du tour 1") for m in mails))
+        self.assertTrue(all(m.subject.startswith("Nebula, Partie 3 : le rapport du tour 1") for m in mails))
         self.assertIn(f"{URL}/partie/3/", mails[0].body)
         with patch("nebula.site.site.advance", broken), self.assertLogs("nebula", "ERROR"):
             self.site.advance()
@@ -663,7 +663,7 @@ class GamesTests(SiteCase):
             self.site.advance()
         self.assertEqual(self.lobby.roster(1)[0].state, State.ENDED)
         final = self.mails()
-        self.assertEqual({m.subject for m in final}, {"Nebula, Partie n° 1 : la partie est terminée"})
+        self.assertEqual({m.subject for m in final}, {"Nebula, Partie 1 : la partie est terminée"})
         self.assertEqual(sorted(m.address for m in final), [f"j{i}@exemple.test" for i in range(7)])  # Tous les joueurs.
         self.assertTrue(self.lobby.plays(self.account("j0"), 1))
         ended = self.lobby.roster(1)[0].deadline
@@ -843,16 +843,16 @@ class ShelfTests(SiteCase):
         j0, gone = self.account("j0"), self.account("j6")
         self.lobby.delete_account(gone)
         with self.refused("nom_different"):
-            self.lobby.erase(1, "Partie n° 2", keep=True)
+            self.lobby.erase(1, "Partie 3", keep=True)
         self.assertTrue(self.lobby.plays(j0, 1))
-        self.lobby.erase(1, "  partie N° 1 ", keep=True)
+        self.lobby.erase(1, "  partIE  1 ", keep=True)
         self.assertFalse(self.lobby.plays(j0, 1))
         self.assertEqual(self.ids(j0), [3])
         self.assertEqual([(game.id, len(final)) for game, final in self.lobby.history(j0)], [(1, 7)])
         self.assertEqual(len(self.lobby.public_results()), 7)
         self.assertEqual(self.site.access.address(gone), None)  # Sa place gardée n'a plus de raison d'être.
         self.assertEqual(self.lobby.unrecorded(), [])
-        for again in (lambda: self.lobby.erase(1, "Partie n° 1", keep=True), lambda: self.lobby.archive(1), lambda: self.lobby.unarchive(1)):
+        for again in (lambda: self.lobby.erase(1, "Partie 1", keep=True), lambda: self.lobby.archive(1), lambda: self.lobby.unarchive(1)):
             with self.refused("trop_tard"):
                 again()
         copy = self.root / "copie"
@@ -870,7 +870,7 @@ class ShelfTests(SiteCase):
 
     def test_supprimer_avec_le_classement(self):
         self.record()
-        self.lobby.erase(1, "Partie n° 1", keep=False)
+        self.lobby.erase(1, "Partie 1", keep=False)
         self.assertEqual((self.lobby.history(self.account("j0")), self.lobby.public_results()), ([], []))
 
     def test_une_partie_en_cours_reste(self):
@@ -878,7 +878,7 @@ class ShelfTests(SiteCase):
         for start in (lambda: None, lambda: self.lobby.launch(2, force=True), self.site.launch):
             start()
             with self.refused("trop_tard"):
-                self.lobby.erase(2, "Partie n° 2", keep=False)
+                self.lobby.erase(2, "Partie 2", keep=False)
         self.assertTrue(self.lobby.plays(self.account("j0"), 2))
 
     def test_par_les_ecrans(self):
@@ -911,8 +911,8 @@ class ShelfTests(SiteCase):
         self.assertEqual(refused["status"], 400)
         self.assertIn("Rien n’a été supprimé", refused["body"])
         self.assertIn('value="effacer" checked', refused["body"])
-        self.assertEqual(call(admin, "/admin/supprimer", order | {"nom": "Partie n° 1", "classement": "garder"})["to"], "/admin?avis=supprimee")
-        self.assertNotIn("Partie n° 1<", call(admin, "/admin")["body"])
+        self.assertEqual(call(admin, "/admin/supprimer", order | {"nom": "Partie 1", "classement": "garder"})["to"], "/admin?avis=supprimee")
+        self.assertNotIn("Partie 1<", call(admin, "/admin")["body"])
         self.assertEqual(call(j0, "/partie/1/carte")["status"], 404)
         told = call(j0, "/historique?partie=1")["body"]
         self.assertIn("seul son classement est gardé", told)
@@ -1165,7 +1165,7 @@ class WebTests(SiteCase):
         self.enroll(1)
         self.lobby.remove(1, self.account("j0"))
         shown = self.call("/inscription", cookie=player, query="partie=1")["body"].partition("<main>")[2].partition("</main>")[0]
-        self.assertIn("Retiré", self.call("/", cookie=player)["body"].partition("<strong>Partie n° 1</strong>")[2].partition("</div>")[0])
+        self.assertIn("Retiré", self.call("/", cookie=player)["body"].partition("<strong>Partie 1</strong>")[2].partition("</div>")[0])
         self.assertIn("L’administrateur vous a retiré de cette partie.", shown)
         self.assertNotIn("<form", shown)
 

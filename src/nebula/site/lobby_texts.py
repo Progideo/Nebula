@@ -27,6 +27,7 @@ NOTICES = {
     "reglages": "Les réglages sont enregistrés.",
     "creee": "La partie est créée, et vous en êtes l’arbitre. Invitez maintenant ses joueurs.",
     "creee_publique": "La partie est créée, et vous en êtes l’arbitre. Tous les joueurs peuvent s’y inscrire.",
+    "renommee": "Le nom de la partie est enregistré.",
     "depart_change": "Le départ est enregistré. S’il a changé, un courriel prévient les inscrits et les invités.",
     "invites": "Les invitations sont enregistrées. Un courriel part vers chaque nouvel invité, un seul par adresse et "
                "par partie.",
