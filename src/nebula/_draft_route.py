@@ -54,10 +54,3 @@ def route_origin(view: Knowledge, profile: Profile, selection: RouteSelection, *
     if initial_steps(graph, fleet.world) and connected_path(fleet.world, selection.path, graph):
         return fleet.world
     return None
-
-
-def next_steps(view: Knowledge, profile: Profile, origin: str, path: tuple[str, ...]) -> tuple[str, ...]:
-    if len(path) >= view.dep:
-        return ()
-    graph = graph_of(view, profile)
-    return graph.get(path[-1], ()) if path else initial_steps(graph, origin)

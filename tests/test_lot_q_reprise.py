@@ -36,7 +36,6 @@ from test_missionnaire_conversion import seeded_draws, war
 from test_robotron_attaque import attack
 from test_turns import H, TICK
 
-REFUSED = "point_de_reprise_incoherent"
 PROFILES = {v.slice: v for v in vars(engine).values() if isinstance(v, engine.Profile)}
 
 
@@ -84,10 +83,6 @@ def cycle(state, lots, forge=lambda r: r, *, open_game=None, seed=0, opening=Non
     return None
 
 
-def edit_events(change):
-    return lambda r: replace(r, events=tuple(x for x in (change(e) for e in r.events) if x is not None))
-
-
 # --------------------------------------------------------------------------- Q7, Q8 : embuscades
 
 def ambush_played(state, orders, seed):
@@ -128,15 +123,6 @@ class AmbushCheckpointTests(unittest.TestCase):
         # Flotte vidée par l'embuscade (NBL-D167) : embuscade retirée, la flotte restant sur le monde traversé.
         seed, state, lots = ambush_case("pilote-ordinaire/6", 0)
         self.assertIsNone(cycle(state, lots, seed=seed))
-
-
-def flatten(f):
-    def forge(r):
-        forged, events = f(r), []
-        for e in forged.events:
-            events.extend(e if isinstance(e, tuple) else (e,))
-        return replace(forged, events=tuple(events))
-    return forge
 
 
 # --------------------------------------------------------------------------- Q13 : protections des mondes traversés
@@ -276,7 +262,6 @@ class CargoMartyrsTests(unittest.TestCase):
         state, lots = cargo_fire()
         result = c5.finish(*(o for _, lot in lots for o in lot), state=state, draws=seeded_draws(0))
         self.assertEqual(c5.kinds(result, "martyrs_en_cargaison"), [("FM", "M", "E", 1)])
-
 
 
 # --------------------------------------------------------------------------- NBL-D267 : ordre global des étapes

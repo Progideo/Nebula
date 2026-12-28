@@ -16,12 +16,10 @@ from nebula.knowledge import (
     BlackHoleIntel, DetailedFleet, Knowledge, OwnFleet, WorldDetails, WorldIntel,
     preview, project_report, validate,
 )
-from nebula.publication import GamePublication, PublishedReport
+from nebula.publication import PublishedReport
 from nebula.turns import Mode
-from nebula.web import create_app
 from test_construction_vc import STATE as T02, resolve as resolve_t02
 from test_turns import H, TICK
-from test_web import request
 
 
 STATE = Snapshot(
@@ -121,18 +119,6 @@ class SondageVC(unittest.TestCase):
         fresh = resolve((), replace(STATE, turn=5, revision="t03-b"))
         remembered = next(w for w in project_report(fresh, next_view).knowledge.worlds if w.id == "H")
         self.assertEqual(remembered, hole)
-
-    def test_fiche_de_rapport_tn_identifie_uniquement_chez_l_auteur(self):
-        publication = GamePublication({"a": "A", "b": "B"}, (PublishedReport(A), PublishedReport(B)))
-        publication._resolve(STATE, FrozenOrders(STATE.game, STATE.turn, STATE.revision, (HOLE,)),
-                             lambda key, bound: 9)
-        publication.publish(STATE.turn)
-        app = create_app(publication)
-        a = request(app, "tour=4&monde=H", account="a")["body"]
-        b = request(app, "tour=4&monde=H", account="b")["body"]
-        self.assertIn("Trou noir identifié au tour 04", a)
-        self.assertNotIn("Trou noir", b)
-        self.assertIn("Signalé · non observé", b)
 
     def test_choix_ne_revele_jamais_ce_que_le_sondage_decouvrira(self):
         ordinary = replace(STATE, worlds=tuple(replace(w, kind="ordinaire") if w.id == "H" else w

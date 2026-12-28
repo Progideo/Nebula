@@ -7,15 +7,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import Action, FrozenOrders, Order, Profile, RouteOrder, UnsupportedScenario, resolve_turn
 from nebula.durable import DurableGame
 from nebula.knowledge import BlackHoleIntel, WorldIntel, preview, project_report
-from nebula.publication import PlayerAccessDenied, PublishedReport
+from nebula.publication import PublishedReport
 from nebula.turns import Mode
-from nebula.web import create_app
 from test_black_hole_emigration import A as PRIOR_A, B, STATE as BASE, change
-from test_pilot_end_to_end import get_form, request
 from test_research_turn import MEMBERS, record
 from test_turns import H, TICK
 from parite_fuzz import before_l
@@ -169,43 +166,3 @@ class BlackHoleTraversalTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "traversee_trou_noir_hors_tranche"):
             run(JUMP, state=replace(STATE, profile=BASE.profile))
 
-    def test_sqlite_report_only_after_publication_and_replay_without_db(self):
-        now = H - TICK
-        clock = lambda: now
-        reports = tuple(PublishedReport(view) for view in (A, B))
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "tour.sqlite3"
-            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(STATE, H)) as db:
-                app = create_app(db, clock=clock, enable_submissions=True)
-                address = "/ordres?monde=A0"
-                form, _ = get_form(request(app, address, "compte-A")[2],
-                                   operation="ajouter", action=Action.MOVE.value)
-                self.assertEqual(request(app, "/ordres", "compte-A", dict(form, cible="BH"))[0], "303 See Other")
-                form, _ = get_form(request(app, address, "compte-A")[2], operation="apercu")
-                self.assertEqual(request(app, "/ordres", "compte-A", form)[0], "303 See Other")
-                preview_page = request(app, address, "compte-A")[2]
-                self.assertIn("Aucune sortie ni perte n’est annoncée par l’aperçu.", preview_page)
-                self.assertNotIn("Passage par le trou noir", preview_page)
-                self.assertIsNone(db.receipt("compte-A", 4))
-                self.assertEqual(db.submit("compte-A", 4, (JUMP,)).receipt.order_count, 1)
-                now = H
-                db.close(4)
-                db.prepare_draws(4, draws())
-                db.resolve(4)
-                with self.assertRaises(PlayerAccessDenied):
-                    db.report("compte-A", 4)
-                self.assertEqual(db.report("compte-A"), reports[0])
-                db.publish(4)
-            with DurableGame.reopen(path, clock=clock) as db:
-                self.assertEqual(db.report("compte-A", 3), reports[0])
-                self.assertEqual(db.report("compte-A", 4).orders[0].id, JUMP.id)
-                self.assertFalse(db.report("compte-B", 4).orders)
-                app = create_app(db, clock=clock)
-                a, b = (request(app, "/rapport", account)[2] for account in ("compte-A", "compte-B"))
-                self.assertIn("Passage par le trou noir", a)
-                self.assertNotIn("Passage par le trou noir", b)
-                package = capture_replay(db, 4)
-                expected = db._read()[0]._publication._resolved[4].result
-            path.unlink()
-            self.assertEqual(replay(package), expected)

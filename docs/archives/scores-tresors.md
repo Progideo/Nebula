@@ -318,7 +318,7 @@ le déplacement habituel apparaît selon les droits publiés, sans
 inventaire adverse ni confirmation de trésor. Les profils précédents
 gardent leur refus du déplacement d’une flotte porteuse. Voir
 [les tests moteur](../../tests/test_treasure_fleet_move_turn.py) et
-[la recette durable](../../tests/test_treasure_fleet_move_pilot.py).
+la recette durable.
 Aucun déploiement ni partie réelle.
 
 
@@ -350,7 +350,7 @@ existe une flotte portant le même identifiant. Les profils précédents
 conservent leurs gardes. Ce lot ne raccorde ni la capture ou le
 piratage de flottes porteuses, ni la saisie web de l’inventaire.
 Voir [les tests moteur](../../tests/test_treasure_fleet_gift_turn.py)
-et [la recette durable](../../tests/test_treasure_fleet_gift_pilot.py).
+et la recette durable.
 
 
 ## T09c.13 — Trésors d’une flotte vidée au combat
@@ -377,7 +377,7 @@ L’attribution couverte est celle de l’enveloppe vidée par les tirs
 de ce tour. Elle n’étend pas la capture des flottes déjà vides à
 l’ouverture.
 Voir [les tests moteur](../../tests/test_treasure_fleet_depletion_turn.py)
-et [la recette durable](../../tests/test_treasure_fleet_depletion_pilot.py).
+et la recette durable.
 
 
 ## T09c.14 — Récupérer les trésors d’une flotte déjà vide
@@ -409,7 +409,7 @@ Ni le transfert de coques d’une flotte déjà porteuse au poids 11,
 ni les pertes partielles, les embuscades, les trous noirs et le
 piratage ne sont élargis. Rien ne change pour les rapports joueurs
 et les profils précédents. Voir [les oracles moteur](../../tests/test_treasure_empty_fleet_capture_turn.py)
-et [la recette de récupération sur deux tours](../../tests/test_treasure_empty_fleet_capture_pilot.py).
+et la recette de récupération sur deux tours.
 
 
 ## T09d — Inventaire privé et ordres de trésor sur le web
@@ -443,7 +443,7 @@ poids 10 et 12 sont inchangés. Le parcours suit la
   aux anciens rapports.
 
 Les tests [de publication et de dépôt](../../tests/test_own_treasure_publication.py)
-et [du parcours web](../../tests/test_treasure_web_pilot.py) couvrent
+et du parcours web couvrent
 le transfert entre classes, les deux poids sur une même pièce,
 le refus d’un identifiant caché ou absent, le musée, la publication
 et les preuves d’envoi. Aucun changement de barème, de règle de
@@ -552,7 +552,7 @@ publication à partir d’une partie déjà préparée.
 
 ## T09i — Recetter la finale privée du profil web
 
-La [recette de finale](../../tests/test_terminal_treasure_web_pilot.py)
+La recette de finale
 relie le dépôt web d’un transfert entre deux classes, la résolution
 du dernier tour et l’archive privée de `tresors-web/1`. Elle applique
 le transfert D26 au poids 12 avant le décompte, le musée D23 selon

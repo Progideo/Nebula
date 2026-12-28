@@ -25,12 +25,13 @@ from nebula._jihad_turn import (
     Jihad, JihadLedger, WorldRecord, check_jihad_ledger, is_corrupted, jihad_fire_may_deplete, seed_jihad_ledger,
     settle_counters,
 )
-from nebula._report_html import _MOTIVES, render_page
+from nebula._report_html import _MOTIVES
 from nebula.coloniser import (
     CATALOGUE, MISSIONARY_JIHAD_PROFILE, MISSIONARY_PENALTIES_PROFILE, Action, Event, InvalidTurn,
     Order, Outcome, Profile, UnsupportedScenario, action_supported,
 )
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import JihadIntel, TotalFleet, preview, project_report
 from nebula.local_pilot import next_snapshot, provision_pilot
 from nebula.publication import PublishedReport
@@ -427,23 +428,6 @@ class PublicationTests(unittest.TestCase):
     def state(self, jihads=(Jihad("M", "E", 2),)):
         records = (WorldRecord("M0", "M", (("E", 5), ("M", 9))), WorldRecord("P0", "E", (("P", 3),)))
         return scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), records=records, jihads=jihads)
-
-    def test_missionary_report(self):
-        state = self.state()
-        result = finish(state=state)
-        report = project_report(result, prior_view("M", state))
-        # E0 (propriétaire actuel) et M0 (5 tours d'E) sont vus ; P0 (premier propriétaire E) ne l'est pas.
-        self.assertEqual(report.jihad, JihadIntel("E", 2, 7, ("E0", "M0")))
-        published = PublishedReport._from_candidate(report)
-        self.assertEqual(published.jihad, report.jihad)
-        page = render_page(published, next(w for w in published.knowledge.worlds if w.id == "M0"),
-                           previous=None, route="/rapport")
-        self.assertIn("<h2>Monde M0</h2><p><strong>Monde corrompu par E</strong> · Jihad</p>", page)
-        self.assertIn("Déclaré à E au tour 02 · changement possible à partir du tour 07", page)
-        other = render_page(published, next(w for w in published.knowledge.worlds if w.id == "J0"),
-                            previous=None, route="/rapport") if any(
-            w.id == "J0" for w in published.knowledge.worlds) else ""
-        self.assertNotIn("corrompu", other)
 
     def test_nothing_leaks_to_other_players(self):
         with_jihad, without = finish(state=self.state()), finish(state=self.state(jihads=()))

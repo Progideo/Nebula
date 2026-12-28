@@ -1286,7 +1286,8 @@ def turn_zero_game(home_vi, industries=10):
     R et S sont Robotrons (5 UP, 6 VI par industrie), E Empereur (4 UP, 4 VI), A Antiquaire (5 UP, 6 VI).
     Chaque départ a 10 habitants (plafond 20), `industries` industries, 20 MP et `home_vi` VI.
     """
-    from nebula.galaxy import GalaxySpec, generate_galaxy
+    from galaxie_simple import generate_galaxy
+    from nebula.galaxy import GalaxySpec
     from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
     roles = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
     draft = generate_galaxy(GalaxySpec(18, 10, 50, 4), 99)

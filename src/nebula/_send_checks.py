@@ -32,10 +32,6 @@ class Reminder:
         return f"{self.kind}:{self.subject}"
 
 
-def send_reminders(view: Knowledge, orders: tuple[Order, ...]) -> tuple[str, ...]:
-    return tuple(item.text for item in reminders_of(view, orders))
-
-
 def reminders_of(view: Knowledge, orders: tuple[Order, ...], treasures: tuple[OwnTreasure, ...] = ()) -> tuple[Reminder, ...]:
     """Un identifiant de monde ou de destinataire n'est pas un identifiant de flotte."""
     fleets = set()

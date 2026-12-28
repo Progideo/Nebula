@@ -95,19 +95,6 @@ class ConcurrentAttackCheckpointTests(unittest.TestCase):
                 self.assertIsNone(restore_forged(state, lots, lambda r: r))
 
 
-def edit_events(f):
-    return lambda r: replace(r, events=tuple(x for x in (f(e) for e in r.events) if x is not None))
-
-
-def set_world(r, ident, **kw):
-    """Contrefaçon du monde au cadre « 14 » et au dernier cadre."""
-    labels = [p.phase for p in r.phases]
-    frames = list(r.phases)
-    for i in {labels.index("14"), len(frames) - 1}:
-        frames[i] = replace(frames[i], worlds=tuple(replace(w, **kw) if w.id == ident else w for w in frames[i].worlds))
-    return replace(r, phases=tuple(frames))
-
-
 class ConcurrentAttackOutcomeForgeryTests(unittest.TestCase):
     """Revue du lot I (NBL-D202) : vainqueur, survivants, prise et assaut du chemin concurrent sont rejoués."""
 

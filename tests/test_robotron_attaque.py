@@ -21,7 +21,7 @@ from nebula import _checkpoint
 from nebula.coloniser import (
     ROBOTRON_ATTACK_PROFILE, ROBOTRON_CONSTRUCTION_PROFILE, Action, Fleet, Order, Profile, action_supported, resolve_turn,
 )
-from nebula.knowledge import preview, robotized, robots_report_matches
+from nebula.knowledge import robotized, robots_report_matches
 from nebula.turns import TurnFlowError
 import parite_fuzz
 import test_robotron_combat as r2
@@ -518,38 +518,6 @@ class VisibilityTests(unittest.TestCase):
                          {("erreur", "emigration_vers_monde_robotise_hors_tranche")})
         self.assertIn("emigration_vers_monde_robotise_hors_tranche",
                       {d.code for d in validate(stale, BASE, (emigrate,)).diagnostics})
-
-
-class DraftTests(unittest.TestCase):
-    def test_attack_choices_and_forms(self):
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _form, _label
-        from nebula._draft_web import _order
-        from nebula.drafts import Draft, DraftUnavailable, choices
-        state = setup(war("FM", "M", "E0", 3), war("GM", "M", "E0", 0), war("FJ", "J", "E0", 2))
-        view = r2.view("M", state).knowledge
-        offered = [c for c in choices(view, "E0", PROFILE, own_role="robotron") if c.action is ATTACK]
-        self.assertEqual([c.subject for c in offered], ["FM"])
-        self.assertFalse([c for c in choices(view, "E0", BASE, own_role="robotron") if c.action is ATTACK])
-        self.assertFalse([c for c in choices(view, "E0", PROFILE, own_role="empereur") if c.action is ATTACK])
-        mine = r2.view("M", r2.as_mine(state, "E0")).knowledge
-        self.assertFalse([c for c in choices(mine, "E0", PROFILE, own_role="robotron") if c.action is ATTACK])
-        page = _form("/ordres", view, PROFILE, Draft(1, (), None, "jeton", 1), offered[0], None)
-        self.assertIn("Nombre de robots", page)
-        self.assertIn('step="2"', page)
-        self.assertIn("Deux robots par VC", page)
-        self.assertEqual(_label(view, attack("a", "M", "FM", 4)),
-                         "Lancer une attaque de robots · flotte FM sur E0 · 4 robots")
-        effects = {e.order: e.conditions for e in preview(view, PROFILE, (attack("a", "M", "FM", 4),)).conditional}
-        for condition in effects["a"]:
-            self.assertIn(condition, _CONDITIONS)
-        for code in ("vc_d_attaque_insuffisants", "attaque_robots_mine_hors_tranche",
-                     "attaque_robots_reservee_au_robotron"):
-            self.assertIn(code, _DIAGNOSTICS)
-        values = {"action": ATTACK.value, "sujet": "FM", "quantite": "4"}
-        self.assertEqual(_order(view, PROFILE, values, (), (), None, False, "robotron"),
-                         Order("en-attente", "M", ATTACK, "FM", None, 4))
-        with self.assertRaises(DraftUnavailable):
-            _order(view, PROFILE, values, (), (), None, False, None)
 
 
 class FlowTests(unittest.TestCase):

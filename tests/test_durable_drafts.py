@@ -2,27 +2,18 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from io import BytesIO
 import json
 from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Barrier
 import unittest
-from urllib.parse import urlencode, urlsplit
 
 from nebula.coloniser import Action, Order
 from nebula.drafts import DraftRevisionConflict, DraftStorageError, DraftUnavailable
-from nebula.durable import DurableGame
 from nebula.durable_drafts import DurableDraftStore
-from nebula.publication import PublishedReport
-from nebula.turns import Mode
-from nebula.web import create_app
 from test_coloniser_n import VIEW_A, VIEW_B
-from test_pilot_end_to_end import deposit_form, get_form
-from test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
-from test_turns import H, TICK, TURN
-from test_web import request
+from test_publication import ACCOUNT_A, ACCOUNT_B
 
 
 MOVE = Order("en-attente", VIEW_A.player, Action.MOVE, "FA", "N")
@@ -30,12 +21,6 @@ MOVE = Order("en-attente", VIEW_A.player, Action.MOVE, "FA", "N")
 
 def change(store, draft, operation, account=ACCOUNT_A, view=VIEW_A, **values):
     return store.change(account, view, revision=draft.revision, token=draft.token, operation=operation, **values)
-
-
-def post(app, path, fields, *, account=ACCOUNT_A):
-    payload = urlencode(fields).encode("ascii")
-    return request(app, path=path, account=account, method="POST", CONTENT_LENGTH=str(len(payload)),
-                   CONTENT_TYPE="application/x-www-form-urlencoded", **{"wsgi.input": BytesIO(payload)})
 
 
 class DurableDraftTests(unittest.TestCase):
@@ -149,51 +134,3 @@ class DurableDraftTests(unittest.TestCase):
         retry = change(reopened, draft, "ajouter", order=MOVE)
         self.assertEqual((retry.revision, retry.orders[0].id, retry.token), (1, "o001", draft.token))
 
-    def test_wsgi_existing_deposit_and_receipt_remain_separate_across_reopen(self):
-        clock = lambda: H - TICK
-        reports = tuple(PublishedReport(view) for view in (VIEW_A, VIEW_B, VIEW_C))
-        game_path = self.path.with_name("partie.sqlite3")
-        with DurableGame.create(game_path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                first_turn=(STATE, H)) as game:
-            app = create_app(game, drafts=self.store, enable_submissions=True, clock=clock)
-            page = request(app, "monde=A0", path="/ordres")
-            fields, _ = get_form(page["body"], operation="ajouter", action=Action.MOVE.value)
-            original = post(app, "/ordres", dict(fields, cible="N"))
-            self.assertEqual(original["status"], "303 See Other")
-            page = request(app, path="/ordres")
-            preview, _ = get_form(page["body"], operation="apercu")
-            self.assertEqual(post(app, "/ordres", preview)["status"], "303 See Other")
-            deposit, _ = deposit_form(app, ACCOUNT_A)
-            self.assertIsNone(game.receipt(ACCOUNT_A, TURN))
-            self.assertIsNone(game.receipt(ACCOUNT_B, TURN))
-
-        with DurableGame.reopen(game_path, clock=clock) as game:
-            store = DurableDraftStore.reopen(self.path)
-            app = create_app(game, drafts=store, enable_submissions=True, clock=clock)
-            page = request(app, path="/ordres")
-            self.assertIn("Déplacer FA de A0 vers N", page["body"])
-            self.assertIn("Rapport 03 · révision 1", page["body"])
-            self.assertNotIn("Déplacer FA de A0 vers N", request(app, path="/ordres", account=ACCOUNT_B)["body"])
-            refused = post(app, "/depot", deposit, account=ACCOUNT_B)
-            self.assertEqual(refused["status"], "404 Not Found")
-            self.assertIsNone(game.receipt(ACCOUNT_B, TURN))
-            deposit, _ = deposit_form(app, ACCOUNT_A)
-            accepted = post(app, "/depot", deposit)
-            self.assertEqual(accepted["status"], "303 See Other")
-            anchor = urlsplit(accepted["headers"]["Location"])
-            self.assertEqual((anchor.path, anchor.fragment), ("/depot", "recu"))
-            self.assertIn("<dt>Nombre d’ordres</dt><dd>1</dd>", request(app, anchor.query, path=anchor.path)["body"])
-            original_receipt = game.receipt(ACCOUNT_A, TURN)
-            editor = DurableDraftStore.reopen(self.path)
-            change(editor, editor.read(ACCOUNT_A, VIEW_A), "modifier", row="o001", order=replace(MOVE, target="X"))
-            stale = post(app, "/depot", deposit)
-            self.assertEqual(stale["status"], "409 Conflict")
-            self.assertIn("Le brouillon a changé", stale["body"])
-            self.assertIn("Aperçu périmé", request(app, path="/ordres")["body"])
-            self.assertEqual(game.receipt(ACCOUNT_A, TURN), original_receipt)
-            with sqlite3.connect(self.path) as db:
-                db.execute("UPDATE nebula_drafts SET orders = 'corrompu' WHERE account = ?", (ACCOUNT_A,))
-            self.assertEqual(post(app, "/depot", deposit)["status"], "503 Service Unavailable")
-            self.assertEqual(request(app, path="/ordres")["status"], "503 Service Unavailable")
-            self.assertEqual(request(app, path="/rapport")["status"], "200 OK")
-            self.assertEqual(game.receipt(ACCOUNT_A, TURN), original_receipt)

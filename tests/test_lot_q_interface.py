@@ -6,10 +6,7 @@ signale l'ordre qu'un budget du poids 1 réduit (blocage possible, pertes d'ouve
 d'alliances. Ni le dépôt ni la résolution ne changent : tout ordre du brouillon passe par `knowledge.validate`.
 """
 
-from io import BytesIO
-import re
 import unittest
-from urllib.parse import urlencode
 
 from nebula import coloniser as engine
 from nebula.coloniser import (
@@ -17,13 +14,11 @@ from nebula.coloniser import (
     MISSIONARY_EMIGRATION_PROFILE, MISSIONARY_JIHAD_PROFILE, MISSIONARY_WORLD_FIRE_PROFILE, PROBE_CAPTURE_PILOT_PROFILE,
     TRADE_PILOT_PROFILE, WORLD_FIRE_PROFILE, Action, Order, Profile,
 )
-from nebula._draft_html import _ACTIONS, _CONDITIONS, render_draft
-from nebula._draft_web import draft_page
-from nebula.publication import PublishedTreasureReport
-from nebula.drafts import DRAFT_ACTIONS, GENERAL_ORDERS, Draft, DraftStore, DraftUnavailable, choices
+from nebula._draft_html import _ACTIONS
+from nebula.drafts import DRAFT_ACTIONS, GENERAL_ORDERS, choices
 from nebula.knowledge import (
     ConvertedWorldDetails, DetailedFleet, Knowledge, OwnConvertFleet, OwnPosturedFleet, TotalFleet, WorldDetails,
-    WorldIntel, preview, validate, weight_one_exposure,
+    WorldIntel, preview, weight_one_exposure,
 )
 
 TURN = 3
@@ -59,50 +54,6 @@ def offered(view, profile, role, recipients=("B",)):
     return found
 
 
-def environ(method="GET", query="", body=None):
-    env = {"REQUEST_METHOD": method, "QUERY_STRING": query}
-    if body is not None:
-        data = urlencode(body).encode("ascii")
-        env.update(CONTENT_TYPE="application/x-www-form-urlencoded", CONTENT_LENGTH=str(len(data)),
-                   **{"wsgi.input": BytesIO(data)})
-    return env
-
-
-class DraftHarness:
-    """Le brouillon web tel que `web.py` l'appelle, sans dépôt ni partie réelle."""
-
-    def __init__(self, view, profile, role=None, recipients=("B",), foreign_fleets=()):
-        self.view, self.profile, self.role = view, profile, role
-        self.recipients, self.foreign = recipients, foreign_fleets
-        self.store = DraftStore()
-        # Profils des trésors (`alliances/1`) : rapport à inventaire et dépôt ouvert, comme `web.py`.
-        self.treasures = (PublishedTreasureReport(view, foreign_fleets) if engine.treasure_web_supported(profile)
-                          else None)
-
-    def call(self, env):
-        return draft_page(env, self.view, "compte-a", self.profile, self.store, ROUTE, recipients=self.recipients,
-                          foreign_fleets=self.foreign, own_role=self.role, fiche_role=self.role,
-                          treasure_report=self.treasures, treasure_active=self.treasures is not None)
-
-    def page(self, query=""):
-        return self.call(environ(query=query))[0]
-
-    def post(self, operation, **fields):
-        draft = self.store.read("compte-a", self.view)
-        body = {"operation": operation, "rapport": TURN, "revision": draft.revision, "jeton": draft.token, **fields}
-        return self.call(environ("POST", body=body))
-
-    def add(self, action, subject, **fields):
-        _, location = self.post("ajouter", action=action.value, sujet=subject, **fields)
-        self.assertion(location)
-        return self.store.read("compte-a", self.view).orders[-1]
-
-    @staticmethod
-    def assertion(location):
-        if not location or not location.startswith(ROUTE):
-            raise AssertionError(location)
-
-
 class Q40InventoryTests(unittest.TestCase):
     """Q40 (NBL-D262) : inventaire des ordres du moteur et propositions du brouillon."""
 
@@ -112,13 +63,6 @@ class Q40InventoryTests(unittest.TestCase):
         # « D x P » étaient admis au formulaire sans jamais être proposés.
         self.assertEqual(set(Action) - DRAFT_ACTIONS, set())
         self.assertEqual({a for a in Action if a not in _ACTIONS}, {Action.ROUTE})
-
-    def test_every_preview_condition_has_a_text(self):
-        with open(engine.__file__.replace("coloniser.py", "knowledge.py"), encoding="utf-8") as handle:
-            source = handle.read()
-        body = source[source.index("def preview("):source.index("class DetailedFleet")]
-        codes = set(re.findall(r'"([a-z0-9_]+_[a-z0-9_]+)"', body)) | {"refus_possible_au_poids_1"}
-        self.assertEqual({code for code in codes if code not in _CONDITIONS}, set())
 
     def test_missionary_orders_are_offered(self):
         cases = (
@@ -162,52 +106,6 @@ class Q40InventoryTests(unittest.TestCase):
         # « Z m » : seulement sur son propre monde.
         self.assertEqual({s for a, s in offered(VIEW, AMBUSH_SUPPRESSION_PROFILE, None)
                           if a is Action.SUPPRESS_AMBUSH}, {"A0"})
-
-    def test_web_round_trip_goes_through_validate(self):
-        cases = (
-            (MISSIONARY_DECONVERSION_PROFILE, "missionnaire", Action.UNLOAD_PC, "FA", {"quantite": "2"}),
-            (MISSIONARY_DECONVERSION_PROFILE, "missionnaire", Action.UNLOAD_PC, "FA", {"quantite": ""}),
-            (MISSIONARY_EMIGRATION_PROFILE, "missionnaire", Action.EMIGRATE_CONVERTS, "A0",
-             {"cible": "N", "quantite": "2"}),
-            (MISSIONARY_EMIGRATION_PROFILE, "missionnaire", Action.EMIGRATE_POPULATIONS, "A0",
-             {"cible": "N", "quantite": "3"}),
-            (MISSIONARY_JIHAD_PROFILE, "missionnaire", Action.DECLARE_JIHAD, "A", {"cible": "B"}),
-            (MISSIONARY_CARGO_PROFILE, "missionnaire", Action.LOAD_CONVERTS, "FA", {"quantite": "1"}),
-            (MISSIONARY_CARGO_PROFILE, "missionnaire", Action.UNLOAD_POPULATIONS, "FC", {"quantite": ""}),
-            (WORLD_FIRE_PROFILE, "robotron", Action.FIRE_POPULATIONS, "FB", {}),
-            (WORLD_FIRE_PROFILE, "robotron", Action.FIRE_INDUSTRIES, "FB", {}),
-            (AMBUSH_SUPPRESSION_PROFILE, None, Action.SUPPRESS_AMBUSH, "A0", {}),
-        )
-        for profile, role, action, subject, fields in cases:
-            with self.subTest(action=action.name, fields=fields):
-                harness = DraftHarness(VIEW, profile, role)
-                page = harness.page(urlencode({"rapport": TURN, "monde": "A0" if subject != "FB" else "B0"}))
-                self.assertIn(f'name="action" value="{action.value}"', page)
-                order = harness.add(action, subject, **fields)
-                self.assertEqual((order.action, order.subject), (action, subject))
-                review = validate(VIEW, profile, (order,), own_role=role)
-                self.assertTrue(review.accepted, review.diagnostics)
-                listing = harness.page()
-                self.assertNotIn("Ordre non pris en charge", listing)
-                harness.post("apercu")
-                self.assertIn("Aperçu non officiel", harness.page())
-
-    def test_server_still_decides(self):
-        # Un ordre que le brouillon ne propose pas est refusé sans être enregistré, même forgé à la main.
-        harness = DraftHarness(VIEW, WORLD_FIRE_PROFILE, "robotron")
-        with self.assertRaises(DraftUnavailable):
-            harness.post("ajouter", action=Action.FIRE_POPULATIONS.value, sujet="FA")
-        harness = DraftHarness(VIEW, MISSIONARY_JIHAD_PROFILE, "missionnaire")
-        with self.assertRaises(DraftUnavailable):
-            harness.post("ajouter", action=Action.DECLARE_JIHAD.value, sujet="A", cible="C")
-        self.assertEqual(harness.store.read("compte-a", VIEW).orders, ())
-        # Une quantité au-delà de la cargaison connue est enregistrée puis bloquée par `validate`, comme au dépôt.
-        harness = DraftHarness(VIEW, MISSIONARY_DECONVERSION_PROFILE, "missionnaire")
-        harness.add(Action.UNLOAD_PC, "FA", quantite="9")
-        page = harness.page()
-        self.assertIn("pas assez de matières premières pour ces PC", page)
-        harness.post("apercu")
-        self.assertIn("Aperçu bloqué", harness.page())
 
 
 class Q41WeightOneTests(unittest.TestCase):
@@ -264,25 +162,6 @@ class Q41WeightOneTests(unittest.TestCase):
         self.assertEqual(weight_one_exposure(self.view(), PROBE_CAPTURE_PILOT_PROFILE, order[:0] + (
             Order("o001", "A", Action.RESEARCH_DEP, "A0", None, 9),)), {})
 
-    def test_draft_listing_and_preview_render_the_signal(self):
-        notice = "Monde A0 : au pire 3 UP à la phase 1 pour 9 UP demandées (budget publié : 10 UP)."
-        # Sans aperçu calculé : la liste des ordres porte déjà la condition, sur les seuls ordres exposés.
-        listed = render_draft(self.view(), TRADE_PILOT_PROFILE, Draft(3, self.ORDERS, None, "jeton", 4), "A0", None,
-                              ROUTE, foreign_fleets=self.HOSTILE)
-        self.assertEqual(listed.count("Refus possible à la phase 1"), 2)
-        self.assertEqual(listed.count(notice), 2)
-        row = listed[listed.index('data-ordre="o002"'):]
-        self.assertNotIn("Refus possible", row[:row.index("</article>")])
-        # Avec l'aperçu : la condition de chaque effet et le budget du monde.
-        page = render_draft(self.view(), TRADE_PILOT_PROFILE, Draft(3, self.ORDERS, 3, "jeton", 4), "A0", None,
-                            ROUTE, foreign_fleets=self.HOSTILE)
-        self.assertIn('<ul class="budget-exposure">', page)
-        self.assertIn("Construire des VI sur A0 ; Émigrer des non-convertis de A0 vers N", page)
-        self.assertEqual(page.count("Refus possible à la phase 1"), 4)
-        calm = render_draft(self.view(), TRADE_PILOT_PROFILE, Draft(3, self.ORDERS, 3, "jeton", 4), "A0", None, ROUTE)
-        self.assertNotIn("budget-exposure", calm)
-        self.assertNotIn("Refus possible à la phase 1", calm)
-
     def test_signal_matches_the_engine_when_the_fleet_is_at_war(self):
         # Mêmes galaxies que les recettes de P7 : FA, 8 VC d'A en guerre sur N (à E, 2 VI).
         import parite_fuzz as fuzz
@@ -307,92 +186,8 @@ class Q41WeightOneTests(unittest.TestCase):
                     self.assertTrue(actual)
 
 
-class Q41DepositDialogTests(unittest.TestCase):
-    """Q41 : le rappel avant envoi donne le budget au pire ; le dépôt reste celui de `GameTurns.submit`."""
-
-    def test_confirmation_dialog_reminds_the_weight_one_budget(self):
-        import parite_fuzz as fuzz
-        from nebula.drafts import DraftStore as Store
-        from nebula.publication import PublishedReport
-        from nebula.turns import GameTurns, Mode
-        from nebula.web import create_app
-        from test_parite_depot_resolution import p7_state
-        from test_pilot_end_to_end import get_form
-        from test_turns import H, TICK
-        from test_web import request
-
-        state = p7_state(TRADE_PILOT_PROFILE)
-        members = {"c-" + p.id: p.id for p in state.players}
-        reports = tuple(PublishedReport(*fuzz.view_of(state, p.id)) for p in state.players)
-        clock = lambda: H - TICK  # noqa: E731
-        game = GameTurns(members, reports, clock=clock, mode=Mode.AUTOMATED)
-        game.open(state, H)
-        drafts = Store()
-        app = create_app(game, drafts=drafts, enable_submissions=True, clock=clock)
-        view = game.report("c-E").knowledge
-
-        def send(path, fields):
-            content = urlencode(fields).encode("ascii")
-            return request(app, path=path, account="c-E", method="POST", CONTENT_LENGTH=str(len(content)),
-                           CONTENT_TYPE="application/x-www-form-urlencoded", **{"wsgi.input": BytesIO(content)})
-
-        for action, amount in ((Action.RESEARCH_DEP, 5), (Action.BUILD_VI, 2)):
-            draft = drafts.read("c-E", view)
-            result = send("/ordres", {"operation": "ajouter", "rapport": view.turn, "revision": draft.revision,
-                                      "jeton": draft.token, "action": action.value, "sujet": "N",
-                                      "quantite": amount})
-            self.assertEqual(result["status"], "303 See Other", result.get("body"))
-        listing = request(app, path="/ordres", account="c-E")["body"]
-        self.assertEqual(listing.count("Refus possible à la phase 1"), 1)
-        fields, _ = get_form(listing, field="verifier")
-        dialog = send("/depot", fields)
-        self.assertEqual(dialog["status"], "200 OK")
-        self.assertIn("Monde N : au pire 6 UP à la phase 1 pour 7 UP demandées (budget publié : 10 UP).",
-                      dialog["body"])
-        confirm, _ = get_form(dialog["body"], field="confirmation_envoi")
-        self.assertEqual(send("/depot", confirm)["status"], "303 See Other")
-        self.assertEqual(game.receipt("c-E", view.turn + 1).order_count, 2)
-
-
 class Q42AllianceFormTests(unittest.TestCase):
     """Q42 (NBL-D264) : « A : j » et « E : j » dans un formulaire d'ordres généraux."""
-
-    def harness(self, profile=ALLIANCES_PROFILE):
-        return DraftHarness(VIEW, profile, recipients=("B", "C"))
-
-    def test_one_form_with_both_declarations(self):
-        page = self.harness().page()
-        self.assertIn("<h3>Ordres généraux</h3>", page)
-        self.assertEqual(page.count("<legend>Alliances</legend>"), 1)
-        form = page[page.index("<legend>Alliances</legend>"):]
-        form = form[:form.index("</form>")]
-        self.assertIn('<select name="action" required>', form)
-        self.assertIn('<option value="declarer_allie">Déclarer allié (A : j)</option>', form)
-        self.assertIn('<option value="declarer_ennemi">Déclarer ennemi (E : j)</option>', form)
-        self.assertIn('<option value="B">B</option><option value="C">C</option>', form)
-        self.assertIn("pas réciproque", form)
-        self.assertNotIn("<legend>Déclarer allié</legend>", page)
-        # Sans le profil des alliances, aucun formulaire d'alliances.
-        self.assertNotIn("Alliances", self.harness(engine.MP_LOAD_REPORT_PROFILE).page())
-
-    def test_declare_edit_and_contradiction(self):
-        harness = self.harness()
-        ally = harness.add(Action.DECLARE_ALLY, "A", cible="B")
-        self.assertEqual((ally.action, ally.target), (Action.DECLARE_ALLY, "B"))
-        edit = harness.page(urlencode({"modifier": ally.id}))
-        form = edit[edit.index("<legend>Alliances</legend>"):]
-        self.assertIn('<option value="declarer_allie" selected>', form)
-        self.assertIn('<option value="B" selected>B</option>', form)
-        self.assertIn("Enregistrer la modification", form)
-        _, location = harness.post("modifier", ordre=ally.id, action=Action.DECLARE_ENEMY.value, sujet="A", cible="C")
-        DraftHarness.assertion(location)
-        (changed,) = harness.store.read("compte-a", VIEW).orders
-        self.assertEqual((changed.id, changed.action, changed.target), (ally.id, Action.DECLARE_ENEMY, "C"))
-        harness.add(Action.DECLARE_ALLY, "A", cible="C")
-        self.assertIn("Deux déclarations s’opposent", harness.page())
-        # Un destinataire inconnu du rapport n'est pas enregistré.
-        with self.assertRaises(DraftUnavailable):
-            harness.post("ajouter", action=Action.DECLARE_ALLY.value, sujet="A", cible="Z")
 
     def test_general_orders_are_the_only_orders_without_world(self):
         # Règle de la refonte : tout ordre se crée sur la carte, sauf les ordres généraux.

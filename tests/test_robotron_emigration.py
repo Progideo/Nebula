@@ -22,7 +22,7 @@ from nebula.coloniser import (
     ROBOTRON_ATTACK_PROFILE, ROBOTRON_EMIGRATION_PROFILE, Action, Fleet, MiningWorld, Order, Profile, World,
     action_supported, resolve_turn,
 )
-from nebula.knowledge import preview, robotized, robots_report_matches, validate
+from nebula.knowledge import robotized, robots_report_matches
 from nebula.turns import TurnFlowError
 import parite_fuzz
 import test_robotron_combat as r2
@@ -554,45 +554,6 @@ class VisibilityTests(unittest.TestCase):
         seen = r3.seen_worlds(alone, result, "M")["N"]
         self.assertEqual((seen.seen_turn, seen.details.population), (result.turn, 5))
         self.assertEqual(deposit(lost, "M", emigrate("e", "M", "M0", "N", 2)), set())
-
-
-class DraftTests(unittest.TestCase):
-    def test_choices_forms_and_preview(self):
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _form, _label
-        from nebula._draft_web import _order
-        from nebula.drafts import Draft, choices
-        state = setup(WATCH)
-        view = r2.view("M", state).knowledge
-        actions = {c.action: c for c in choices(view, "M0", PROFILE, own_role="robotron")}
-        self.assertIn(EMIGRATE, actions)
-        self.assertNotIn(Action.EMIGRATE, actions)
-        self.assertEqual(set(actions[EMIGRATE].targets), {"E0", "J0", "N"})
-        base = {c.action for c in choices(view, "M0", BASE, own_role="robotron")}
-        self.assertNotIn(EMIGRATE, base)
-        self.assertIn(Action.EMIGRATE, base)
-        # Un Empereur propriétaire d'un monde robotisé émigre aussi ses robots (NBL-D90).
-        emperor = r2.view("P", state).knowledge
-        self.assertIn(EMIGRATE, {c.action for c in choices(emperor, "P0", PROFILE, own_role="empereur")})
-        page = _form("/ordres", view, PROFILE, Draft(1, (), None, "jeton", 1), actions[EMIGRATE], None)
-        self.assertIn("Nombre de robots", page)
-        self.assertIn("Destination", page)
-        self.assertIn("Une unité de production par robot", page)
-        self.assertEqual(_label(view, emigrate("e", "M", "M0", "N", 3)), "Émigrer 3 robots de M0 vers N")
-        effects = {e.order: e.conditions for e in preview(view, PROFILE, (emigrate("e", "M", "M0", "N", 3),)).conditional}
-        self.assertIn("robots_traites_comme_une_attaque", effects["e"])
-        for condition in effects["e"]:
-            self.assertIn(condition, _CONDITIONS)
-        for code in ("emigration_non_convertis_monde_robotise", "emigration_robots_monde_humain",
-                     "emigration_robots_monde_non_observe_hors_tranche", "emigration_robots_mine_hors_tranche",
-                     "emigration_robots_monde_humain_hors_tranche", "emigration_robots_monde_d_autrui_hors_tranche",
-                     "emigration_robots_et_populations_hors_tranche",
-                     "monde_vide_apres_emigration_de_robots_hors_tranche"):
-            self.assertIn(code, _DIAGNOSTICS)
-        values = {"action": EMIGRATE.value, "sujet": "M0", "cible": "N", "quantite": "3"}
-        self.assertEqual(_order(view, PROFILE, values, (), (), None, False, "robotron"),
-                         Order("en-attente", "M", EMIGRATE, "M0", "N", 3))
-        self.assertEqual({d.code for d in validate(view, PROFILE, (emigrate("e", "M", "M0", "N", 3),)).diagnostics
-                          if d.severity == "erreur"}, set())
 
 
 class FlowTests(unittest.TestCase):

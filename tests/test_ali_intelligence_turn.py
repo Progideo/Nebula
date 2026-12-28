@@ -1,27 +1,19 @@
 """Oracles R02 § IV.3.6 p. 18 : ALI, rapports connus et contre-espionnage."""
 
 from dataclasses import asdict, replace
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 
 from nebula import _checkpoint
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     ALI_INTELLIGENCE_PROFILE, MP_LOADING_RIGHTS_PROFILE, Action, Fleet, FrozenOrdersWithNames,
     InvalidTurn, ObservationResearchPlayer, Order, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
-from nebula.durable import DurableGame
 from nebula.knowledge import DetailedFleet, KnownMilitaryTechnology, TotalFleet, WorldIntel, preview, project_report
-from nebula.publication import PlayerAccessDenied, PublishedReport
+from nebula.publication import PublishedReport
 from nebula.published_names import NamesFreeze, PublishedNames
-from nebula.turns import Mode
-from nebula.web import create_app
 from test_piracy_turn import report_seed
 from test_research_turn import record
 from test_route_turn import no_draw
-from test_turns import H, TICK
-from test_web import request
 
 
 MEMBERS = {f"compte-{player}": player for player in "ABC"}
@@ -153,56 +145,6 @@ class AliIntelligenceTests(unittest.TestCase):
             resolve(previous, (A_ALI,))
         with self.assertRaisesRegex(InvalidTurn, "technologie_invalide"):
             resolve(with_levels(-1, 0))
-
-    def test_private_publication_html_restore_and_replay(self):
-        state = with_levels(0, 2)
-        reports = seeds(state, {"C": ("A",)})
-        now = H - TICK
-        clock = lambda: now
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "ali.sqlite3"
-            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(state, H)) as db:
-                self.assertTrue(db.submit("compte-A", 4, (A_ALI,)).review.accepted)
-                now = H
-                db.close(4)
-                db.prepare_draws(4, {})
-                db.resolve(4)
-                self.assertEqual(db.report("compte-A"), reports[0])
-                with self.assertRaises(PlayerAccessDenied):
-                    db.report("compte-A", 4)
-                with self.assertRaises(PlayerAccessDenied):
-                    db.authorize_exchange("compte-A", ("B",))
-            with DurableGame.reopen(path, clock=clock) as db:
-                db.publish(4)
-                own = db.report("compte-A")
-                self.assertEqual(own.known_military, (KnownMilitaryTechnology("B", 9, 7),))
-                self.assertEqual(db.report("compte-B").known_military, (KnownMilitaryTechnology("A", 3),))
-                self.assertEqual(db.report("compte-C").known_military, ())
-                db.authorize_exchange("compte-A", ("B",))
-                dossier = capture_replay(db, 4)
-                official = db._read()[0]._publication._resolved[4].result
-            with DurableGame.reopen(path, clock=clock) as db:
-                self.assertEqual(db.report("compte-A", 4), own)
-                self.assertEqual(db.report("compte-A", 3), reports[0])
-                app = create_app(db)
-                a = request(app, "monde=N", account="compte-A")["body"]
-                b = request(app, "monde=N", account="compte-B")["body"]
-                c = request(app, account="compte-C")["body"]
-                self.assertIn("B · Défense (DEF) 9 · Attaque (ATT) 7", a)
-                self.assertIn("A · Défense (DEF) 3", b)
-                self.assertNotIn("Attaque (ATT)", b)
-                self.assertNotIn("Niveaux militaires connus", c)
-                self.assertNotIn("13 MP en cargaison", a)
-                self.assertNotIn("compte-B", a)
-                self.assertNotIn("Niveaux militaires connus", request(app, "tour=3", account="compte-A")["body"])
-                unknown = request(app, "tour=4", account="intrus")
-                self.assertEqual(unknown["status"], "404 Not Found")
-                self.assertNotIn("Attaque (ATT)", unknown["body"])
-            path.unlink()
-            self.assertEqual(replay(dossier), official)
-            self.assertNotIn("known_military", dossier)
-            self.assertNotIn("compte-A", dossier)
 
     def test_report_refuses_a_technology_record_for_an_unlisted_pseudonym(self):
         original = seeds(known={"A": ("B",)})[0]

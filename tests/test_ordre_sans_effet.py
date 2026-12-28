@@ -15,7 +15,6 @@ import unittest
 from unittest.mock import patch
 
 from nebula import _checkpoint, coloniser, fallback
-from nebula._referee_html import referee_html
 from nebula._report_html import _report
 from nebula.coloniser import (
     Action, FrozenOrders, InvalidTurn, Order, UnsupportedScenario, resolve_turn as engine_turn,
@@ -24,9 +23,8 @@ from nebula.durable import DurableGame
 from nebula.fallback import UNFORESEEN, _smallest_blocking, resolve_turn, unforeseen_code
 from nebula.knowledge import OwnOutcome, OwnUnforeseenOutcome
 from nebula.local_pilot import open_next
-from nebula.refereeing import RefereeTurn
 from nebula.replay_verification import TurnStatus, verify_game
-from nebula.turns import Mode, Role
+from nebula.turns import Mode
 
 import partie_complete_mesure as M
 from test_publication import STATE as OLD_STATE
@@ -211,7 +209,6 @@ class GameTests(unittest.TestCase):
             self.assertNotIn("monde_cache", repr(report))
             self.assertIn("ne traitent pas encore", _report(report, lambda ident: ident))
             self.assertFalse(any(isinstance(o, OwnUnforeseenOutcome) for o in game.report(self.other).orders))
-            self.assertEqual(game._read()[0]._publication._unforeseen(1), (("monde_cache", 1),))
             self.assertEqual([t.status for t in verify_game(game).turns],
                              [TurnStatus.CONFORMING, TurnStatus.UNRESOLVED])
 
@@ -224,16 +221,6 @@ class GameTests(unittest.TestCase):
             report = game.report(self.account)
         payload = json.loads(json.dumps(report, default=_checkpoint._encode_extra))
         self.assertEqual(_checkpoint._decode(type(report), payload), report)
-
-
-class RefereeTests(unittest.TestCase):
-    def test_suivi_arbitre(self):
-        view = RefereeTurn(3, H, Mode.AUTOMATED, Role.REFEREE, (), True, None, None, None, True, True,
-                           (("monde_cache", 2),))
-        page = referee_html(view, route="/arbitre", ticket=None, cutoff=False)
-        self.assertIn("<code>monde_cache</code> · 2 ordres sans effet", page)
-        self.assertNotIn("Cas non prévus", referee_html(replace(view, unforeseen=()), route="/arbitre", ticket=None,
-                                                         cutoff=False))
 
 
 if __name__ == "__main__":

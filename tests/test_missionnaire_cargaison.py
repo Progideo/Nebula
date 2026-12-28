@@ -26,7 +26,7 @@ from nebula.coloniser import (
 )
 from nebula.knowledge import (
     OwnConvertFleet, OwnPopulationFleet, TotalFleet, WorldIntel, carried_converts, carried_population,
-    convert_cargo_report_matches, population_cargo_report_matches, preview, project_report, validate,
+    convert_cargo_report_matches, population_cargo_report_matches, project_report,
 )
 from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode, TurnFlowError
@@ -448,25 +448,6 @@ class CombatTests(unittest.TestCase):
         big = scene(war("FM", "M", "E0", 0, 8), war("FS", "E", "E0", 1), n=(("FM", 8),), E0={"vp": 1})
         self.assertEqual(deposit(big, "E", shot), set())
 
-    def test_preview_warns_when_a_load_leaves_converts_of_another_faith(self):
-        # E0 (E) : 10 habitants dont 4 convertis de M. « C x N » emmène des non-convertis ; avec la conversion du
-        # poids 15, le monde peut finir entièrement converti et passer à M (R02 § VII.4 p. 44, NBL-D48).
-        state = scene(war("FE", "E", "E0", 3, 8, True), converts=(Converts("E0", "M", 4),))
-        load = order("c", "E", LN, "FE", 5)
-        result = finish(load, state=state)
-        self.assertEqual(kinds(result, "capture_conversion"), [("E0", "M", "E", None)])
-        knowledge = view("E", state).knowledge
-        for action in (LN, LP):
-            effects = {e.order: e.conditions
-                       for e in preview(knowledge, PROFILE, (replace(load, action=action),)).conditional}
-            self.assertIn("monde_entierement_converti_a_verifier", effects["c"])
-        mine = scene(war("FM", "M", "M0", 3, 2, True), converts=(Converts("M0", "M", 4),))
-        effects = {e.order: e.conditions
-                   for e in preview(view("M", mine).knowledge, PROFILE, (order("c", "M", LN, "FM"),)).conditional}
-        self.assertNotIn("monde_entierement_converti_a_verifier", effects["c"])
-        from nebula._draft_html import _CONDITIONS
-        self.assertIn("monde_entierement_converti_a_verifier", _CONDITIONS)
-
     def test_missionary_shooter_pays_or_gains_per_population(self):
         state = scene(target_fleet(), war("FS", "J", "E0", 5), n=(("FM", 4),), c=(("FM", 2),), E0={"vp": 1})
         result = finish(Order("t", "J", FIRE, "FS", "FM"), state=state)
@@ -552,34 +533,6 @@ class VisibilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cargaison_convertis_publiee_invalide"):
             OwnConvertFleet("FM", "M0", 3, 2, 0, True, 3, 0)
 
-    def test_report_page_shows_the_converts(self):
-        from nebula._report_html import _MOTIVES, _world_details
-        state = scene(war("FM", "M", "M0", 3, 2, True), converts=(Converts("M0", "M", 4),))
-        result = finish(order("c", "M", LP, "FM"), state=state)
-        report = project_report(result, m7.met_view("M", state))
-        m0 = next(w for w in report.knowledge.worlds if w.id == "M0")
-        page = _world_details(report, m0, (), lambda ident: f"/monde/{ident}")
-        self.assertIn("FM · 3 VC + 2 VT · 0 MP + 3 non-convertis + 2 convertis en cargaison · En paix", page)
-        self.assertEqual(_MOTIVES["martyrs"], "Martyrs")
-
-    def test_labels_diagnostics_and_conditions(self):
-        from nebula._draft_html import _ACTIONS as _LABELS, _CONDITIONS, _DIAGNOSTICS
-        for action in NEW:
-            self.assertIn(action, _LABELS)
-        for code in ("convertis_reserves_au_missionnaire", "aucun_converti_a_decharger",
-                     "cargaison_convertis_insuffisante"):
-            self.assertIn(code, _DIAGNOSTICS)
-        state = scene(war("FM", "M", "M0", 3, 2, True), converts=(Converts("M0", "M", 4),), c=(("FM", 1),))
-        knowledge = view("M", state).knowledge
-        orders = (order("c", "M", LP, "FM"), order("d", "M", UC, "FM"))
-        effects = {e.order: e.conditions for e in preview(knowledge, PROFILE, orders).conditional}
-        self.assertEqual(set(effects), {"c", "d"})
-        for conditions in effects.values():
-            for condition in conditions:
-                self.assertIn(condition, _CONDITIONS)
-        self.assertEqual({d.code for d in validate(knowledge, PROFILE, orders).diagnostics
-                          if d.severity == "erreur"}, set())
-
 
 class FlowTests(unittest.TestCase):
     def test_checkpoint_replay_and_next_turn(self):
@@ -642,7 +595,8 @@ class FlowTests(unittest.TestCase):
         """Pilote durable : amorce vide, « C 2 P » au monde de départ, puis copie vers le tour suivant."""
         from pathlib import Path
         from tempfile import TemporaryDirectory
-        from nebula.galaxy import GalaxySpec, generate_galaxy
+        from galaxie_simple import generate_galaxy
+        from nebula.galaxy import GalaxySpec
         from nebula.local_pilot import next_snapshot, provision_pilot
         from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
         from test_turns import REFEREE

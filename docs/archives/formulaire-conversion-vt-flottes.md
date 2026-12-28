@@ -21,7 +21,7 @@ résultat reste privé jusqu’à la publication. La cargaison ne suit pas
 les vaisseaux transformés. La lecture et la confidentialité du rapport
 suivent les mêmes règles que pour les autres ordres.
 
-Les [tests WSGI sur SQLite](../../tests/test_merchant_fleet_conversion_web.py)
+Les tests WSGI sur SQLite
 vérifient les choix et les refus, la modification d’une quantité
 insuffisante, la réouverture du brouillon et le parcours jusqu’à la
 publication. Aucun moteur, profil, écran ou chemin HTTP supplémentaire

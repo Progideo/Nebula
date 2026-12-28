@@ -20,8 +20,7 @@ from nebula import _checkpoint
 from nebula.coloniser import (
     POPULATION_CAPTURE_PROFILE, ROBOT_CARGO_PROFILE, Action, Order, RobotCargo, action_supported, resolve_turn,
 )
-from nebula.drafts import choices
-from nebula.knowledge import OwnRobotFleet, carried_robots, preview, robot_cargo_report_matches
+from nebula.knowledge import OwnRobotFleet, carried_robots, robot_cargo_report_matches
 import test_cargaison_capture as c4
 import test_cargaison_declarations as c3
 import test_cargaison_populations as c1
@@ -321,74 +320,6 @@ class ConcurrencyTests(unittest.TestCase):
         self.assertEqual(owner_pop(result, "N"), ("M", 4, True))
         self.assertEqual(deposit(state, "M", *both), set())
 
-    def test_orders_on_a_world_the_unloading_can_take_or_empty_are_refused(self):
-        # NBL-D144 (NBL-D70) : « D x R » chez un déclarant peut prendre P0 (11 robots contre 10) ou le vider
-        # (10 contre 10). Tirer sur ses protections lève alors `protections_non_admissibles_au_poids_14` (son monde
-        # ou un monde neutre) ; des VC vers ses VP ou ses VI, `protection_de_monde_neutre_hors_tranche`.
-        code = "ordre_sur_monde_dispute_par_dechargement_de_robots_hors_tranche"
-        fire = Order("p", "M", Action.FIRE_PROTECTIONS, "GM")
-        to_vp = Order("v", "M", Action.TRANSFER_VC_TO_VP, "FM", None, 1)
-        to_vi = Order("i", "M", Action.TRANSFER_VC_TO_VI, "GM", None, 1)
-        for n, raised in ((11, ("protections_non_admissibles_au_poids_14", None, None)),
-                          (10, ("protections_non_admissibles_au_poids_14", "protection_de_monde_neutre_hors_tranche",
-                                "protection_de_monde_neutre_hors_tranche")),
-                          (4, (None, None, None))):
-            state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", n),),
-                          dp=(("P", "M"),), P0={"vp": 1, "vi": 1})
-            dxr = unload_r("d", "M", "FM")
-            for order, error in zip((fire, to_vp, to_vi), raised):
-                with self.subTest(robots=n, order=order.action):
-                    self.assertEqual(refusal(state, dxr, order), error)
-                    self.assertIsNone(refusal(state, order))
-                    # Refusé dès le dépôt, au pire cas (le propriétaire peut ramener P0 à un robot), et l'ordre
-                    # seul reste accepté. Lot Q (NBL-D265) : 11 robots contre 10 ne prennent pas P0 à coup sûr :
-                    # E, voisin (E0), peut y émigrer au poids 5, et P peut y construire des robots au poids 3.
-                    self.assertEqual(deposit(state, "M", dxr, order), {code})
-                    self.assertEqual(deposit(state, "M", order), set())
-            self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", conditions(state, "M", dxr))
-        # Lot Q, bloc E (Q28, NBL-D259) et NBL-D265 : prise certaine (11 robots contre 10, sans budget de construction
-        # sur P0, seul voisin E0 à M) : les transferts vers les VP et les VI de P0, devenu le sien, sont acceptés et se
-        # résolvent ; le tir sur ses protections reste refusé.
-        state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", 11),),
-                      dp=(("P", "M"),), P0={"vp": 1, "vi": 1, "industries": 0}, E0={"owner": "M"})
-        dxr = unload_r("d", "M", "FM")
-        for order in (fire, to_vp, to_vi):
-            with self.subTest(certain=order.action):
-                certain = order.action is not Action.FIRE_PROTECTIONS
-                self.assertEqual(deposit(state, "M", dxr, order), set() if certain else {code})
-                if certain:
-                    self.assertIsNone(refusal(state, dxr, order))
-        # Monde humain d'autrui (E0, 8 humains, « DP : M ») : 2 robots le vident, 3 le prennent.
-        for n in (2, 3):
-            state = setup(war("FM", "M", "E0", 20), robots=(("FM", n),), dp=(("E", "M"),),
-                          E0={"population": 8, "vp": 1})
-            self.assertIsNotNone(refusal(state, unload_r("d", "M", "FM"), Order("p", "M", Action.FIRE_PROTECTIONS,
-                                                                                 "FM")))
-            self.assertEqual(deposit(state, "M", unload_r("d", "M", "FM"),
-                                     Order("p", "M", Action.FIRE_PROTECTIONS, "FM")), {code})
-        # Chargements, MP, attaque de robots et bombe : l'issue suit le propriétaire du moment, sans levée ; une
-        # condition (ici l'attaque de robots, renfort si P0 est déjà pris).
-        state = setup(war("FM", "M", "P0", 20), war("GM", "M", "P0", 20), robots=(("FM", 11),), dp=(("P", "M"),))
-        load_n = Order("c", "M", Action.ROBOT_ATTACK, "GM", None, 2)
-        self.assertIsNone(refusal(state, unload_r("d", "M", "FM"), load_n))
-        self.assertEqual(deposit(state, "M", unload_r("d", "M", "FM"), load_n), set())
-        self.assertIn("possession_apres_dechargement_de_robots_a_verifier",
-                      conditions(state, "M", unload_r("d", "M", "FM"), load_n))
-        # Aperçu : raisons explicites, libellées dans le brouillon.
-        shown = preview(report("M", state).knowledge, PROFILE, (unload_r("d", "M", "FM"), load_n))
-        effects = {e.order: e.conditions for e in shown.conditional}
-        self.assertIn("monde_d_autrui_pris_ou_vide_au_poids_5", effects["d"])
-        self.assertIn("possession_apres_dechargement_de_robots_a_verifier", effects["c"])
-        from nebula import _draft_html
-        for label in ("monde_d_autrui_pris_ou_vide_au_poids_5", "possession_apres_dechargement_de_robots_a_verifier"):
-            self.assertIn(label, _draft_html._CONDITIONS)
-            self.assertIn(label, _draft_html._DIAGNOSTICS)
-        self.assertIn(code, _draft_html._DIAGNOSTICS)
-        # Ailleurs (son monde, un monde neutre vide), rien ne change.
-        own = setup(war("FM", "M", "M0", 20), war("GM", "M", "M0", 20), robots=(("FM", 2),), M0={"vp": 1})
-        self.assertEqual(deposit(own, "M", unload_r("d", "M", "FM"), Order("v", "M", Action.TRANSFER_VC_TO_VP,
-                                                                           "GM", None, 1)), set())
-
     def test_robots_of_two_players_on_one_world_stay_outside(self):
         fm = replace(war("FM", "M", "N", 4), peaceful=True)
         fp = replace(war("FP", "P", "N", 4), peaceful=True)
@@ -568,24 +499,6 @@ class FlowTests(unittest.TestCase):
         self.assertNotIn("chargement_robots", repr(asdict(app.report("compte-m"))))
         # Le tour suivant s'ouvre sur ce registre ; le rapport doit correspondre à l'instantané.
         app.open(r2.following(state, result, "v5"), H + timedelta(days=7))
-
-    def test_draft_and_preview(self):
-        state = setup(war("FM", "M", "M0", 4), war("FN", "M", "N", 4), robots=(("FN", 2),))
-        knowledge = report("M", state).knowledge
-        offered = {(c.action, c.subject) for c in choices(knowledge, "M0", PROFILE)}
-        self.assertIn((LR, "FM"), offered)
-        self.assertFalse({c.action for c in choices(knowledge, "M0", BASE)} & {LR, UR})
-        offered = {(c.action, c.subject, c.vacant_world) for c in choices(knowledge, "N", PROFILE)}
-        self.assertIn((UR, "FN", True), offered)
-        shown = preview(knowledge, PROFILE, (load_r("c", "M", "FM", 2), unload_r("d", "M", "FN")))
-        self.assertTrue(shown.review.accepted)
-        from nebula import _draft_html
-        for code in (LR.value, UR.value):
-            self.assertIn(Action(code), _draft_html._ACTIONS)
-        for code in ("robots_apres_les_mp_et_les_non_convertis_au_poids_13", "un_robot_reste_sur_le_monde",
-                     "comptes_comme_robots_emigres_au_poids_5", "possession_ou_autorisation_au_poids_5",
-                     "robots_traites_comme_une_attaque"):
-            self.assertIn(code, {**_draft_html._CONDITIONS, **_draft_html._DIAGNOSTICS})
 
     def test_checkpoint_recomputes_the_cargo_and_the_points(self):
         fm = replace(war("FM", "M", "J0", 4), peaceful=True)

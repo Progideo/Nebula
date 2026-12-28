@@ -1,6 +1,6 @@
 # Lot 14d · Recette intégrale du pilote fictif
 
-[La recette](../../tests/test_pilot_end_to_end.py) joint sur de vraies connexions SQLite les écrans [Inscription](inscription-web.md), [Préparation](preparation-web.md), [Dépôt](depot-web.md), [Suivi arbitre](suivi-arbitre-web.md) et [Archive](archive-pilote.md). Elle utilise les formulaires effectivement rendus par WSGI et les commandes internes séparées de lancement, de résolution et de publication. Les trois bases et toutes les identités sont temporaires ou fictives. Aucun serveur réseau, aucun transport de notification et aucun déploiement ne sont utilisés.
+La recette joint sur de vraies connexions SQLite les écrans [Inscription](inscription-web.md), [Préparation](preparation-web.md), [Dépôt](depot-web.md), [Suivi arbitre](suivi-arbitre-web.md) et [Archive](archive-pilote.md). Elle utilise les formulaires effectivement rendus par WSGI et les commandes internes séparées de lancement, de résolution et de publication. Les trois bases et toutes les identités sont temporaires ou fictives. Aucun serveur réseau, aucun transport de notification et aucun déploiement ne sont utilisés.
 
 | Étape | Preuve attendue |
 | --- | --- |
@@ -43,7 +43,7 @@ n'étend pas la portée de chacune de ces règles. Il ne calcule ni
 trésor ni bonus final historique. Les profils de règles non terminaux
 et les pilotes précédents gardent leur contrat et leurs anciens rapports.
 
-Une seconde [recette WSGI/SQLite](../../tests/test_pilot_end_to_end.py) part de
+Une seconde recette WSGI/SQLite part de
 l'inscription et du même gel arbitré. A prépare sa flotte, se déplace et
 investit deux UP en CAR. B ne dépose pas d'ordre. Au dernier tour, A remet
 sa flotte en paix, revient à son départ et dépense treize UP réparties
@@ -66,7 +66,7 @@ Le profil terminal `pilote-ordinaire/4` reprend le moteur des
 sondage et du tir concentré. Les profils v1–v3 et
 `mines-conventions/1` gardent leur droit de terminaison précédent.
 
-Le [dernier tour fictif](../../tests/test_terminal_mining_pilot.py) réunit
+Le dernier tour fictif réunit
 trois joueurs, dont un ONR. Une mine produit 8 MP grâce à sa naissance,
 une autre passe à un tour de possession après une émigration et ne
 produit pas, une sonde perd un seul MP excédentaire et deux demi-tirs
@@ -117,7 +117,7 @@ partie à la [traversée directe d’un trou noir](traversee-trou-noir.md) et
 aux [livraisons marchandes](marchand-livraisons.md). Les profils v1 à v5
 et les profils expérimentaux conservent leurs capacités antérieures.
 
-Dans le [test de fin de partie](../../tests/test_terminal_trade_pilot.py),
+Dans le test de fin de partie,
 A décharge dix MP sur un marché à quatre industries et envoie une autre
 flotte dans un trou noir. B ne dépose rien. L’accord se fait sur le lot
 gelé, puis le résultat reste privé tant que le tour n’est pas publié.
@@ -137,7 +137,7 @@ Le profil fictif `pilote-ordinaire/7` prolonge la recette v6 avec le
 et la [capture d'enveloppes vides](enveloppes-vides.md). Les autres
 profils, dont v6, ne gagnent aucun ordre ni effet.
 
-Dans le [test de finale](../../tests/test_terminal_exploration_pilot.py), A
+Dans le test de finale, A
 prépare un sondage VI et une traversée directe dans le brouillon, puis
 dépose explicitement les deux ordres. B est ONR. Au poids 2, le VI est
 consommé. Au poids 14, la traversée vide la flotte. B n'en récupère que
@@ -167,7 +167,7 @@ le [contrat des relances](relances-ordres.md) et le
 masquage reprennent [R02 § IV.3.6, p. 18](https://nebula.ludimail.net/regles/Regles_Nebula.pdf)
 et sa [tranche M03e](recherche-technologique.md#m03e--renseignements-ali-et-contre-espionnage).
 
-Le [test de répétition](../../tests/test_pilote_ali_relances.py) utilise le profil
+Le test de répétition utilise le profil
 `renseignements-ali/1`, un instantané fictif avant le tour 4, deux fichiers
 SQLite temporaires et une horloge UTC injectée. Les échéances des trois
 tours sont espacées de sept jours. Le mode est automatique avec validation

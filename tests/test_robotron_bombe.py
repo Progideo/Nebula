@@ -21,7 +21,7 @@ from nebula.coloniser import (
     action_supported, resolve_turn,
 )
 from nebula.knowledge import (
-    BombedWorldIntel, BombTotalFleet, OwnBombFleet, bombs_report_matches, carries_bomb, preview, validate,
+    BombedWorldIntel, BombTotalFleet, OwnBombFleet, bombs_report_matches, carries_bomb,
 )
 from nebula.turns import TurnFlowError
 import parite_fuzz
@@ -534,67 +534,6 @@ class VisibilityTests(unittest.TestCase):
         # K, Robotron, publie ses propres motifs à zéro ; E, Empereur, n'en a pas.
         self.assertNotIn(MOTIVE, repr(asdict(r3.report_of(state, result, "E"))))
         self.assertEqual(points(result, "K")[MOTIVE], 0)
-
-
-class DraftTests(unittest.TestCase):
-    def test_choices_forms_and_preview(self):
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _form, _label
-        from nebula._draft_web import _order
-        from nebula._report_html import _MOTIVES
-        from nebula.drafts import Draft, choices
-        state = setup(war("FM", "M", "N", 1, peaceful=True), war("GM", "M", "N", 30, 1, peaceful=True),
-                      bombs=("FM",))
-        view = r2.view("M", state).knowledge
-        actions = {(c.action, c.subject) for c in choices(view, "N", PROFILE, own_role="robotron")}
-        self.assertIn((DROP, "FM"), actions)
-        self.assertNotIn((DROP, "GM"), actions)
-        self.assertIn((BUILD, "GM"), actions)
-        self.assertNotIn((BUILD, "FM"), actions)
-        # Non proposée à une flotte porteuse ou que la construction viderait (25 VC, aucun VT).
-        crowded = r2.view("M", setup(war("FM", "M", "N", 30, 1, peaceful=True), war("GM", "M", "N", 25, peaceful=True),
-                                     war("HM", "M", "N", 25, 1, peaceful=True), bombs=("FM",))).knowledge
-        built = {c.subject for c in choices(crowded, "N", PROFILE, own_role="robotron") if c.action is BUILD}
-        self.assertEqual(built, {"HM"})
-        self.assertFalse({c.action for c in choices(view, "N", BASE, own_role="robotron")} & {DROP, BUILD})
-        # Toute classe admise construit et largue (NBL-D96).
-        emperor = r2.view("E", setup(war("FE", "E", "N", 30, 1, peaceful=True))).knowledge
-        self.assertIn((BUILD, "FE"), {(c.action, c.subject) for c in choices(emperor, "N", PROFILE,
-                                                                            own_role="empereur")})
-        choice = next(c for c in choices(view, "N", PROFILE, own_role="robotron") if c.action is DROP)
-        page = _form("/ordres", view, PROFILE, Draft(1, (), None, "jeton", 1), choice, None)
-        self.assertIn("Larguer la bombe FM", page)
-        self.assertNotIn('name="quantite"', page)
-        self.assertEqual(_label(view, drop("d", "M", "FM")), "Larguer la bombe · flotte FM sur N")
-        self.assertEqual(_label(view, build("b", "M", "GM")), "Construire la bombe · flotte GM")
-        orders = (drop("d", "M", "FM"), build("b", "M", "GM"))
-        effects = {e.order: e.conditions for e in preview(view, PROFILE, orders).conditional}
-        for ident in ("d", "b"):
-            for condition in effects[ident]:
-                self.assertIn(condition, _CONDITIONS)
-        for code in ("bombe_ordre_invalide", "bombe_flotte_invalide", "constructions_de_bombe_multiples",
-                     "bombe_deja_transportee", "bombe_absente", "bombe_flotte_ou_orbite_non_autorisee",
-                     "bombe_mine_hors_tranche", "bombe_et_attaque_robots_hors_tranche", "vc_de_bombe_insuffisants",
-                     "bombe_flotte_videe_hors_tranche", "bombe_cargaison_hors_tranche"):
-            self.assertIn(code, _DIAGNOSTICS)
-        for motive in (MOTIVE, INDUSTRY_MOTIVE, r5.MOTIVE):
-            self.assertIn(motive, _MOTIVES)
-        self.assertEqual(_order(view, PROFILE, {"action": DROP.value, "sujet": "FM"}, (), (), None, False, "robotron"),
-                         Order("en-attente", "M", DROP, "FM"))
-        self.assertEqual({d.code for d in validate(view, PROFILE, orders).diagnostics if d.severity == "erreur"},
-                         set())
-        self.assertIn("bombe_ordre_invalide", {d.code for d in validate(
-            view, PROFILE, (Order("d", "M", DROP, "FM", None, 3),)).diagnostics})
-
-    def test_report_page_marks_the_bomb(self):
-        from nebula._report_html import _world_details
-        state = setup(war("FM", "M", "E0", 1, peaceful=True), war("GM", "M", "E0", 30, 1, peaceful=True),
-                      bombs=("FM", "GM"))
-        result = finish(drop("d", "M", "FM"), state=state)
-        report = r3.report_of(state, result, "M")
-        e0 = next(w for w in report.knowledge.worlds if w.id == "E0")
-        page = _world_details(report, e0, (), lambda ident: f"/monde/{ident}")
-        self.assertIn("Monde bombé", page)
-        self.assertIn("GM · 30 VC + 1 VT · 0 MP en cargaison · En paix · Transporte la bombe", page)
 
 
 class FlowTests(unittest.TestCase):

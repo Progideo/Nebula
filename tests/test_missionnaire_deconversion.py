@@ -349,15 +349,6 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(effect.conditions, ("cargaison_disponible_au_poids_9", "orbite_avant_deplacement",
                                              "deconversion_aleatoire"))
 
-    def test_draft_labels(self):
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _label
-        state = setup(cargo("FE", "E", "E0", 3, 0, 3))
-        self.assertEqual(_label(prior_view("E", state), Order("e-pc", "E", PC, "FE")),
-                         "Décharger des produits de consommation (PC) · flotte FE · Quantité maximale")
-        self.assertIn("cargaison_pc_insuffisante", _DIAGNOSTICS)
-        for condition in ("cargaison_disponible_au_poids_9", "deconversion_aleatoire"):
-            self.assertIn(condition, _CONDITIONS)
-
 
 class PointsTests(unittest.TestCase):
     def test_no_class_of_the_profile_scores_for_pc(self):

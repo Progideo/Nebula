@@ -19,7 +19,8 @@ from nebula.knowledge import Knowledge, OwnFleet, TotalFleet, WorldIntel, projec
 from nebula.local_pilot import next_snapshot, provision_pilot
 from nebula.publication import PublishedReport
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.turns import GameTurns, Mode
 from test_turns import H, REFEREE, TICK
 

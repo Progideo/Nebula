@@ -25,7 +25,7 @@ phases, sans ajouter de syntaxe à l’écran.
 Le [cas de moteur](../../tests/test_treasure_route_turn.py) distingue
 la saisie d’un chemin valide, l’effet au poids 14 et les interactions
 hors tranche. L’aperçu ne calcule pas les dangers cachés du trajet.
-La [recette du pilote](../../tests/test_treasure_route_pilot.py) confirme
+La recette du pilote confirme
 le dépôt depuis le composeur, la reprise du résultat et le rejeu des
 deux tours sans base SQLite. Le déchargement ultérieur ne modifie
 pas l’inventaire du rapport précédent.

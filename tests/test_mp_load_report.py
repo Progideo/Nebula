@@ -5,20 +5,15 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
 
 from nebula import _checkpoint
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import Action, Event, Fleet, MP_CONTENTION_PROFILE, MP_LOAD_REPORT_PROFILE, MpLoadOutcome, Order, Outcome
 from nebula.durable import DurableGame
 from nebula.knowledge import OwnMpLoadOutcome, OwnOutcome, project_report
-from nebula.local_pilot import open_next
 from nebula.turns import Mode
-from nebula.web import create_app
 from test_ali_intelligence_turn import MEMBERS, resolve, seeds
 from test_merchant_reload_turn import run as settle
 from test_mp_contention_turn import FORBIDDEN, INVITED, OWNER, initial, key
-from test_pilot_end_to_end import request
 from test_radar_projection import change
 from test_research_turn import record
 from test_treasure_fleet_depletion_turn import ESCORT, SHOT, SMALL, armed_state
@@ -142,70 +137,6 @@ class MpLoadReport(TestCase):
             own = record(observed(result, state, order.player).orders, order.id)
             self.assertIs(type(own), OwnOutcome)
             self.assertNotIn("amount", _checkpoint._encode_extra(own))
-
-    def test_publication_restart_archive_and_replay_keep_only_the_players_realized_amount(self):
-        state = replace(market(5), final_turn=5)
-        now = H - TICK
-        clock = lambda: now
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "rapport-chargements.sqlite"
-            with DurableGame.create(path, MEMBERS, seeds(state), clock=clock,
-                                    mode=Mode.AUTOMATED, first_turn=(state, H)) as game:
-                before = game.report(A, 3)
-                for account, order in ((A, INVITED), (B, OWNER), (C, FORBIDDEN)):
-                    self.assertEqual(game.submit(account, 4, (order,)).receipt.order_count, 1)
-                now = H
-                game.close(4)
-                game.prepare_draws(4, {})
-                game.resolve(4)
-                result4 = game._read()[0]._publication._resolved[4].result
-                web = create_app(game, enable_archive=True, clock=clock)
-                self.assertEqual(request(web, "/rapport?tour=4", A)[0], "404 Not Found")
-                self.assertEqual(request(web, "/archive", A)[0], "404 Not Found")
-
-            with DurableGame.reopen(path, clock=clock) as game:
-                with patch("nebula.publication.resolve_turn", side_effect=AssertionError("tour recalculé")):
-                    game.resolve(4)
-                    game.publish(4)
-                    game.publish(4)
-                web = create_app(game, enable_archive=True, clock=clock)
-                reports4 = tuple(game.report(account, 4) for account in (A, B, C))
-                self.assertEqual(game.report(A, 3), before)
-                for account, order, amount in ((A, INVITED, 2), (B, OWNER, 3), (C, FORBIDDEN, 0)):
-                    page = self.page(web, "/rapport?tour=4", account)
-                    status = "appliqué" if amount else "sans effet"
-                    self.assertIn(f"<li>{order.id} · phase 13 · {status} · {amount} MP chargées</li>", page)
-                    for other, value in ((INVITED, 2), (OWNER, 3), (FORBIDDEN, 0)):
-                        if other != order:
-                            self.assertNotIn(other.id, page)
-                            self.assertNotIn(f"{value} MP chargées", page)
-
-                open_next(game, 4, H + TICK, "rapport-chargement-5")
-                self.assertIsNotNone(game.submit(B, 5, (OWNER,)).receipt)
-                now = H + TICK
-                game.close(5)
-                game.prepare_draws(5, {})
-                game.resolve(5)
-                result5 = game._read()[0]._publication._resolved[5].result
-                game.publish(5)
-                self.assertEqual(tuple(game.report(account, 4) for account in (A, B, C)), reports4)
-                self.assert_own_load(game.report(B, 5), OWNER, 0)
-                self.assertIn("0 MP chargées", self.page(web, "/rapport?tour=5", B))
-                self.assertIn("3 MP chargées", self.page(web, "/rapport?tour=4", B))
-                archive = self.page(web, "/archive", B)
-                self.assertIn('href="/rapport?tour=4"', archive)
-                self.assertIn('href="/rapport?tour=5"', archive)
-                self.assertNotIn("MP chargées", archive)
-                dossier = tuple(capture_replay(game, turn) for turn in (4, 5))
-            path.unlink()
-            self.assertEqual(tuple(replay(package) for package in dossier), (result4, result5))
-
-    def page(self, web, url, account):
-        status, _, html = request(web, url, account)
-        self.assertEqual(status, "200 OK", url)
-        for identity in MEMBERS:
-            self.assertNotIn(identity, html)
-        return html
 
     def test_checkpoint_rejects_changes_to_the_weight_13_or_the_published_amount(self):
         state = market(5)

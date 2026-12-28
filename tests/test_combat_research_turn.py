@@ -11,7 +11,8 @@ from nebula.coloniser import (
     Order, POPULATION_PROFILE, ResearchPlayer, UnsupportedScenario,
 )
 from nebula.durable import DurableGame
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import Diagnostic, preview, project_report
 from nebula.local_pilot import open_next, provision_pilot
 from nebula.publication import PublishedReport

@@ -13,7 +13,7 @@ signale que la possession et le stock seront contrôlés au poids 11. Il ne
 confirme ni acquisition ni transformation. Les champs, les choix et les
 diagnostics ne consultent aucun état non publié.
 
-Les [tests WSGI sur SQLite](../../tests/test_merchant_world_conversion_web.py)
+Les tests WSGI sur SQLite
 couvrent les deux actions, le contrôle de la destination, le profil précédent,
 le changement de quantité après réouverture, le cas conditionnel d’émigration,
 puis le dépôt explicite et la publication privée du résultat.

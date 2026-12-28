@@ -9,11 +9,20 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
-from wsgiref.simple_server import make_server
+from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 from nebula.service import Settings, build_site, create_game, entry_link
 from test_board_web import PLAYERS
-from treasure_fixture import HOST, QuietLocalHandler
+
+
+HOST = "127.0.0.1"
+
+
+class QuietLocalHandler(WSGIRequestHandler):
+    timeout = 3
+
+    def log_message(self, format, *args):
+        pass
 
 
 def main():

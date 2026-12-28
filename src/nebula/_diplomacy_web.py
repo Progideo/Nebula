@@ -6,7 +6,6 @@ from re import fullmatch
 from typing import Optional
 from urllib.parse import parse_qs, urlencode
 
-from ._diplomacy_html import render_diplomacy
 from ._draft_web import _params
 from .diplomacy import Conversations, DiplomacySource
 from .knowledge import Knowledge
@@ -63,7 +62,7 @@ def _thread(value: str) -> str:
 
 def diplomacy_page(
     environ, source: DiplomacySource, conversations: Conversations,
-    account: str, route: str, secret: bytes, render=render_diplomacy,
+    account: str, route: str, secret: bytes, render,
 ) -> tuple[str, str, Optional[str]]:
     view = _read(source, account)
     query = _params(environ.get("QUERY_STRING", ""), 4096)

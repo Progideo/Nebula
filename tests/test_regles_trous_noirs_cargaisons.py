@@ -9,16 +9,14 @@ from dataclasses import replace
 
 from nebula._black_hole_turn import BlackHolePassage
 from nebula._checkpoint import _decode, _encode_extra
-from nebula._draft_html import _route_form
-from nebula._draft_route import RouteSelection, next_steps, route_origin
 from nebula.coloniser import (
-    ALLIANCES_PROFILE, COMPLETE_PROFILE, Action, BombLedger, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
+    COMPLETE_PROFILE, Action, BombLedger, Fleet, Order, PopulationCargo, RobotCargo, RouteOrder,
     resolve_turn,
 )
-from nebula.drafts import Draft, choices
+from nebula.drafts import choices
 from nebula.knowledge import (
-    BlackHoleIntel, Knowledge, OwnBombFleet, OwnLoadedBombFleet, OwnPosturedFleet, WorldDetails,
-    WorldIntel, _unload_pool, project_report, validate,
+    Knowledge, OwnBombFleet, OwnLoadedBombFleet, WorldDetails,
+    WorldIntel, _unload_pool, project_report,
 )
 
 import partie_complete_mesure as M
@@ -143,21 +141,6 @@ class BlackHoleRouteTests(TripCase):
             raw = json.loads(json.dumps(passage, default=_encode_extra))
             self.assertEqual("people_lost" in raw, bool(lost))
             self.assertEqual(_decode(BlackHolePassage, raw), passage)
-
-    def test_depot_et_formulaire(self):
-        view = Knowledge(self.state.game, self.empire, 4, 3, (
-            WorldIntel("A", 4, ("B",), None, None), WorldIntel("B", 4, ("A", "T"), None, None), BlackHoleIntel("T", 1),
-        ), (OwnPosturedFleet("F", "A", 5, 0, 0, True),), ())
-        order = RouteOrder("r", self.empire, A.ROUTE, "F", None, None, ("B", "T"))
-        for profile, ok in ((COMPLETE_PROFILE, True), (ALLIANCES_PROFILE, False)):
-            refused = {d.code for d in validate(view, profile, (order,)).diagnostics if d.severity == "erreur"}
-            self.assertEqual("trajet_non_autorise" not in refused, ok, refused)
-            self.assertEqual("T" in next_steps(view, profile, "A", ("B",)), ok)
-            self.assertEqual(route_origin(view, profile, RouteSelection("F", ("B", "T")), complete=True) == "A", ok)
-        self.assertEqual(next_steps(view, COMPLETE_PROFILE, "A", ("B", "T")), ())
-        form = _route_form("/ordres", view, COMPLETE_PROFILE, Draft(0, (), None, "jeton", 4), "A",
-                           RouteSelection("F", ("B",)), None)
-        self.assertIn("Ajouter l’étape T · Trou noir identifié", form)
 
 
 class MixedLoadTests(TripCase):

@@ -22,7 +22,6 @@ from nebula.coloniser import (
     CATALOGUE, ROBOT_CARGO_PROFILE, WORLD_FIRE_PROFILE, Action, InvalidTurn, Order, UnsupportedScenario,
     action_supported, resolve_turn,
 )
-from nebula.knowledge import preview
 from nebula.turns import GameTurns, Mode
 import test_robotron_cargaison as r8
 import test_robotron_combat as r2
@@ -244,25 +243,6 @@ class OutsideSliceTests(unittest.TestCase):
 
 
 class FlowTests(unittest.TestCase):
-    def test_preview_conditions(self):
-        state = setup(war("FM", "M", "J0", 4), war("GM", "M", "J0", 4))
-        report = r2.view("M", state)
-        shown = preview(report.knowledge, PROFILE, (fire("a", "M", "FM"), fire("b", "M", "GM", FI)),
-                        foreign_fleets=report.foreign_fleets)
-        self.assertTrue(shown.review.accepted, shown.review)
-        conditions = {e.order: e.conditions for e in shown.conditional}
-        self.assertIn("monde_vide_devient_neutre", conditions["a"])
-        self.assertIn("vi_detruits_avant_les_industries", conditions["b"])
-        # Libellés du brouillon : toutes les conditions et erreurs R9 sont traduites (`_CONDITIONS` est une
-        # recherche stricte) ; le brouillon ne propose pas encore ces ordres (limite documentée).
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _label
-        for ident in ("a", "b"):
-            for condition in conditions[ident]:
-                self.assertIn(condition, _CONDITIONS)
-        for code in ("tir_monde_ou_orbite_non_autorise", "tir_monde_mine_hors_tranche",
-                     "tir_monde_et_protections_hors_tranche", "flotte_vide_pour_tir"):
-            self.assertIn(code, _DIAGNOSTICS)
-        self.assertEqual(_label(report.knowledge, fire("a", "M", "FM")), "Tirer sur les populations du monde avec FM")
 
     def test_checkpoint_recomputes_the_fire(self):
         state = setup(war("FM", "M", "J0", 10), J0={"vp": 2})

@@ -22,7 +22,7 @@ from nebula.coloniser import (
     action_supported, resolve_turn,
 )
 from nebula.knowledge import (
-    OwnPopulationFleet, carried_population, population_cargo_report_matches, preview, validate,
+    OwnPopulationFleet, carried_population, population_cargo_report_matches, validate,
 )
 from nebula.turns import TurnFlowError
 import test_robotron_combat as r2
@@ -707,64 +707,6 @@ class VisibilityTests(unittest.TestCase):
         self.assertTrue(population_cargo_report_matches(foreign.knowledge, ()))
         with self.assertRaisesRegex(ValueError, "cargaison_populations_publiee_invalide"):
             OwnPopulationFleet(*(getattr(fe, n) for n in ("id", "world", "vc", "vt", "cargo_mp", "peaceful")), 0)
-
-
-class DraftTests(unittest.TestCase):
-    def test_choices_forms_and_preview(self):
-        from nebula._draft_html import _CONDITIONS, _DIAGNOSTICS, _form, _label
-        from nebula._draft_web import _order
-        from nebula.drafts import Draft, choices
-        state = setup(war("FE", "E", "E0", 3, 2, True), war("GE", "E", "E0", 3, 0, True),
-                      war("HE", "E", "N", 3, 0, True), cargo=(("FE", 2),))
-        view = r2.view("E", state).knowledge
-        actions = {(c.action, c.subject) for c in choices(view, "E0", PROFILE, own_role="empereur")}
-        self.assertTrue({(LOAD, "FE"), (LOAD, "GE"), (UNLOAD, "FE")} <= actions)
-        self.assertNotIn((UNLOAD, "GE"), actions)
-        self.assertFalse({c.action for c in choices(view, "N", PROFILE, own_role="empereur")} & {LOAD, UNLOAD})
-        self.assertFalse({c.action for c in choices(view, "E0", BASE, own_role="empereur")} & {LOAD, UNLOAD})
-        # « Charger » seulement s'il reste de la place (sans VT : VC > MP + cargaison ; avec VT, la CAR non
-        # publiée peut en laisser) et si le monde a plus d'un habitant (NBL-D109).
-        full = setup(war("FE", "E", "E0", 2, 0, True), replace(war("GE", "E", "E0", 3, 0, True), cargo_mp=3),
-                     war("HE", "E", "E0", 3, 0, True), replace(war("JE", "E", "E0", 1, 1, True), cargo_mp=1),
-                     cargo=(("FE", 2), ("JE", 1)))
-        full_view = r2.view("E", full).knowledge
-        loads = {c.subject for c in choices(full_view, "E0", PROFILE, own_role="empereur") if c.action is LOAD}
-        self.assertEqual(loads, {"HE", "JE"})
-        lone = r2.view("E", setup(war("HE", "E", "E0", 3, 0, True), E0={"population": 1})).knowledge
-        self.assertNotIn(LOAD, {c.action for c in choices(lone, "E0", PROFILE, own_role="empereur")})
-        choice = next(c for c in choices(view, "E0", PROFILE, own_role="empereur") if c.action is UNLOAD)
-        page = _form("/ordres", view, PROFILE, Draft(1, (), None, "jeton", 1), choice, None)
-        self.assertIn("Décharger des populations non converties FE", page)
-        self.assertIn("Nombre de non-convertis (facultatif)", page)
-        self.assertIn("Phase 5", page)
-        self.assertEqual(_label(view, load("c", "E", "GE")),
-                         "Charger des populations non converties · flotte GE · Quantité maximale")
-        self.assertEqual(_label(view, unload("d", "E", "FE", 2)), "Décharger des populations non converties · flotte FE")
-        orders = (unload("d", "E", "FE", 2), load("c", "E", "GE"))
-        effects = {e.order: e.conditions for e in preview(view, PROFILE, orders).conditional}
-        self.assertEqual(set(effects), {"d", "c"})
-        for ident in ("d", "c"):
-            for condition in effects[ident]:
-                self.assertIn(condition, _CONDITIONS)
-        for code in ("ordres_populations_multiples", "cargaison_populations_monde_d_autrui_hors_tranche",
-                     "cargaison_populations_et_mine_hors_tranche", "dechargement_sur_monde_robotise_hors_tranche",
-                     "aucun_non_converti_sur_monde_robotise", "aucune_population_a_decharger",
-                     "cargaison_populations_insuffisante", "cargaison_de_populations_hors_tranche",
-                     "chargements_populations_concurrents_hors_tranche", "possession_au_poids_5_a_verifier",
-                     "possession_au_poids_13_a_verifier"):
-            self.assertIn(code, _DIAGNOSTICS)
-        self.assertEqual(_order(view, PROFILE, {"action": LOAD.value, "sujet": "GE"}, (), (), None, False, "empereur"),
-                         Order("en-attente", "E", LOAD, "GE"))
-        self.assertEqual({d.code for d in validate(view, PROFILE, orders).diagnostics if d.severity == "erreur"}, set())
-
-    def test_report_page_shows_the_cargo(self):
-        from nebula._report_html import _world_details
-        state = setup(war("FE", "E", "E0", 3, 2, True))
-        result = finish(load("c", "E", "FE"), state=state)
-        report = r3.report_of(state, result, "E")
-        e0 = next(w for w in report.knowledge.worlds if w.id == "E0")
-        page = _world_details(report, e0, (), lambda ident: f"/monde/{ident}")
-        self.assertIn("FE · 3 VC + 2 VT · 0 MP + 5 non-convertis en cargaison · En paix", page)
 
 
 class FlowTests(unittest.TestCase):

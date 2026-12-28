@@ -53,7 +53,7 @@ dépose un sondage après réouverture du brouillon, puis vérifie que son
 résultat n'apparaît qu'après publication, dans le rapport de son auteur.
 Les scénarios v1 et v6 restent également exécutés.
 
-Les [tests WSGI/SQLite](../../tests/test_recette_multirole.py) vérifient les
+Les tests WSGI/SQLite vérifient les
 rôles, les transitions et les refus sans ouvrir de socket. La
 [recette de reprise](recette-pilote-integrale.md) couvre séparément les
 incidents de publication. Les tests sans navigateur ne suffisent pas à
@@ -138,7 +138,7 @@ sélectionne [le profil D29](chargements-concurrents.md) dans le
 lanceur fictif. Les profils précédents gardent leurs options
 et le même contrat de confidentialité pour le fichier de plan.
 
-La [recette Chromium](../../tests/browser/recette_mp_concurrents.test.cjs)
+La recette Chromium
 isole la phase de chargement. Le propriétaire demande 6 MP et un
 joueur autorisé en demande 4, pour un stock commun de 5. Les
 joueurs déposent séparément, puis retrouvent respectivement 3 et
@@ -161,7 +161,7 @@ isolées de Chromium sur une partie fictive. Le donneur B est Antiquaire.
 Il détient douze trésors au sol sur N et un diamant dans chacune
 de ses deux flottes.
 Le destinataire A est Empereur et sa flotte est à la même orbite.
-Le scénario [du dépôt web](../../tests/test_treasure_web_pilot.py)
+Le scénario du dépôt web
 contrôle aussi les soumissions refusées et les données masquées.
 
 | Étape | Vérification dans Chromium |
@@ -214,10 +214,10 @@ ce parcours avec une qualification de toutes les classes.
 L’écran de jeu est aussi joué sous Firefox et WebKit, par un job séparé (NBL-D423).
 
 Le job **Recette navigateur · Chromium** du [workflow de tests](../../.github/workflows/tests.yml)
-exécute les [parcours multirôles](../../tests/browser/recette_multirole.test.cjs),
+exécute les parcours multirôles,
 dont le lancement avec plan de trésors,
-les [parcours des trésors](../../tests/browser/recette_tresors.test.cjs)
-et la [recette du partage des chargements](../../tests/browser/recette_mp_concurrents.test.cjs)
+les parcours des trésors
+et la recette du partage des chargements
 à chaque pull request et sur `main`. Il ouvre des contextes isolés dans
 Chromium sans interface graphique. Il utilise les lanceurs ci-dessus
 et envoie ses commandes opérateur sur l’entrée standard, sans ajouter de

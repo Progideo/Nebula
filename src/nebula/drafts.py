@@ -1,7 +1,6 @@
 """Brouillons privés et transitions, séparés des dépôts et du moteur."""
 
 from dataclasses import dataclass, replace
-from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Optional, Protocol, Union
@@ -459,10 +458,6 @@ def choices(view: Knowledge, world: Optional[str], profile: Profile = Profile(),
                                            vacant_world=details.owner is None)
                                for f in own_fleets if carried_robots(f))
     return tuple(options)
-
-
-def treasure_entry_anchor(action: Action, piece: OwnTreasure) -> str:
-    return f"saisie-tresors-{action.value}-{sha256(piece.id.encode('utf-8')).hexdigest()}"
 
 
 def world_of(view: Knowledge, order: Order, own_treasures: tuple[OwnTreasure, ...] = (),

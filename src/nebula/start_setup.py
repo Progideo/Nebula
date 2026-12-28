@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass, replace
 from fractions import Fraction
-from typing import Mapping
 from unicodedata import normalize
 
 from .coloniser import Fleet, Player, World
-from .galaxy import DraftGalaxy, distances, validate_galaxy
+from .galaxy import DraftGalaxy, validate_galaxy
 from .knowledge import Knowledge, OwnFleet, WorldDetails, WorldIntel, identify_explorer_black_holes
 from .publication import PlayerAccessDenied, PublishedReport
 from .turns import Mode
@@ -69,30 +68,6 @@ class ArchiveStartSettings(StartSettings):
 
 
 @dataclass(frozen=True)
-class Crown:
-    jumps: int
-    worlds: int
-    industries: int
-    mining_capacity: int
-
-
-def summarize_crowns(
-    galaxy: DraftGalaxy, resources: Mapping[str, tuple[int, int]],
-) -> tuple[tuple[str, tuple[Crown, ...]], ...]:
-    """Distances de déplacement ordinaire et dotations, sans identité ni seuil."""
-    summaries = []
-    for origin in galaxy.starts:
-        paths = distances(galaxy, origin)
-        groups = []
-        for radius in range(1, 5):
-            members = tuple(dots for world, dots in resources.items() if paths.get(world) == radius)
-            groups.append(Crown(radius, len(members), sum(value[0] for value in members),
-                                sum(value[1] for value in members)))
-        summaries.append((origin, tuple(groups)))
-    return tuple(summaries)
-
-
-@dataclass(frozen=True)
 class StartDossier:
     """À conserver côté arbitre. Seule report(compte) sert un document joueur."""
 
@@ -114,12 +89,6 @@ class StartDossier:
             if report.knowledge.player == name:
                 return report
         raise PlayerAccessDenied()
-
-    def crowns(self) -> tuple[tuple[str, tuple[Crown, ...]], ...]:
-        """Couronnes privées C1–C4. Indicateurs descriptifs, sans seuil inventé."""
-        resources = {world.id: (world.industries, world.mining_capacity) for world in self.worlds}
-        return summarize_crowns(self.galaxy, resources)
-
 
 def _canonical_name(value):
     return normalize("NFKC", value).casefold()

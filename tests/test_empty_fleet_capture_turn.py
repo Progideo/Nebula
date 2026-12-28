@@ -2,23 +2,15 @@
 
 from dataclasses import replace
 from itertools import product
-from pathlib import Path
-from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import (
     EMPTY_FLEET_CAPTURE_PROFILE as PROFILE, Fleet, MERCHANT_CONVERSION_PROFILE, TRADE_PILOT_PROFILE, UnsupportedScenario,
 )
-from nebula.durable import DurableGame
 from nebula.knowledge import OwnFleet, WorldIntel, project_report
 from nebula.ordinary_capture import CaptureOutsideSlice, CaptureSite, OrbitFleet, classify_ordinary_capture
-from nebula.publication import PlayerAccessDenied, PublishedReport
-from nebula.turns import Mode
-from nebula.web import create_app
-from test_black_hole_traversal import A, B, JUMP, MEMBERS, STATE as BASE, change, draws, record, run
-from test_pilot_end_to_end import request
-from test_turns import H, TICK
+from nebula.publication import PublishedReport
+from test_black_hole_traversal import A, B, JUMP, STATE as BASE, change, draws, record, run
 from parite_fuzz import before_p3
 
 
@@ -146,34 +138,3 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertFalse(project_report(ordinary, A).knowledge.encounters)
         self.assertFalse(project_report(ordinary, B).knowledge.encounters)
 
-    def test_sqlite_report_and_replay_keep_the_captured_posture_and_private_result(self):
-        initial = defended()
-        now = H - TICK
-        clock = lambda: now
-        reports = tuple(report_with_fleets(view, initial) for view in (A, B))
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "arbitrage.sqlite3"
-            with DurableGame.create(path, MEMBERS, reports, clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(initial, H)) as db:
-                self.assertEqual(db.submit("compte-A", 4, (JUMP,)).receipt.order_count, 1)
-                now = H
-                db.close(4)
-                db.prepare_draws(4, draws("T", 5, ()))
-                db.resolve(4)
-                with self.assertRaises(PlayerAccessDenied):
-                    db.report("compte-B", 4)
-                db.publish(4)
-            with DurableGame.reopen(path, clock=clock) as db:
-                for account, prior in zip(("compte-A", "compte-B"), reports):
-                    self.assertEqual(db.report(account, 3), prior)
-                    self.assertFalse(db.report(account).knowledge.encounters)
-                self.assertFalse(record(db.report("compte-B").knowledge.own_fleets, "SONDE").peaceful)
-                a, b = (request(create_app(db, clock=clock), "/rapport", account)[2]
-                        for account in ("compte-A", "compte-B"))
-                self.assertIn("Passage par le trou noir", a)
-                self.assertNotIn("Passage par le trou noir", b)
-                self.assertEqual(record(db.report("compte-A").knowledge.worlds, "T"), WorldIntel("T"))
-                dossier = capture_replay(db, 4)
-                result = db._read()[0]._publication._resolved[4].result
-            path.unlink()
-            self.assertEqual(replay(dossier), result)

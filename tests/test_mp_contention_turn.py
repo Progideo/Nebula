@@ -1,25 +1,13 @@
 """D29 au poids 13, avec les plus forts restes D05 et le score net D28."""
 
 from dataclasses import replace
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
 
-from nebula.arbitration_replay import capture_replay, replay
 from nebula.coloniser import Action, Draw, Event, Fleet, MERCHANT_RELOAD_PROFILE, MP_CONTENTION_PROFILE, Order, UnsupportedScenario
-from nebula.durable import DurableGame
-from nebula.knowledge import WorldDetails
-from nebula.publication import PlayerAccessDenied
-from nebula.turns import Mode
-from nebula.web import create_app
-from test_ali_intelligence_turn import MEMBERS
-from test_merchant_reload_turn import market, published, run
+from test_merchant_reload_turn import market, run
 from test_merchant_trade_turn import RELOAD, TRADE_A, TRADE_C
-from test_pilot_end_to_end import request
 from test_radar_projection import change
 from test_research_turn import record
-from test_turns import H, TICK
 
 
 OWNER = replace(RELOAD, id="demande-proprietaire", amount=6)
@@ -180,57 +168,3 @@ class MpContentionTurn(TestCase):
         with self.assertRaisesRegex(UnsupportedScenario, "^conflit_chargement_mp_hors_tranche$"):
             run(state, replace(OWNER, amount=4), INVITED)
 
-    def test_locked_draws_survive_sqlite_and_are_not_in_published_reports(self):
-        state = initial(1)
-        turn = state.turn
-        player_key, fleet_key = key(state, "chargements_mp_joueurs"), key(state, "chargements_mp_flottes/A")
-        a1, a2, owner = replace(INVITED, amount=1), replace(INVITED_SECOND, amount=1), replace(OWNER, amount=2)
-        a_prior, b_prior, c_prior = published(state)
-        market_intel = record(b_prior.knowledge.worlds, "B0")
-        # A a observé l'orbite mais ne voit ni les permissions privées
-        # réelles ni la demande du propriétaire.
-        observed = replace(market_intel, details=WorldDetails(
-            "B", 30, 30, 30, 1, 0, 0, 0,
-        ))
-        a_prior = replace(a_prior, knowledge=replace(a_prior.knowledge, worlds=tuple(
-            observed if w.id == observed.id else w for w in a_prior.knowledge.worlds
-        )))
-        now = H - TICK
-        clock = lambda: now
-        with TemporaryDirectory() as folder:
-            path = Path(folder) / "partage-mp.sqlite"
-            with DurableGame.create(path, MEMBERS, (a_prior, b_prior, c_prior), clock=clock, mode=Mode.AUTOMATED,
-                                    first_turn=(state, H)) as game:
-                self.assertEqual(game.submit("compte-A", turn, (a2, a1)).receipt.order_count, 2)
-                self.assertEqual(game.submit("compte-B", turn, (owner,)).receipt.order_count, 1)
-                now = H
-                batch = game.close(turn)
-                game.prepare_draws(turn, {player_key: (2, 0), fleet_key: (2, 1)})
-                game.resolve(turn)
-                expected = game._read()[0]._publication._resolved[turn].result
-                self.assertEqual(loads(expected), {"A-charge-2": 1})
-                self.assertEqual(expected.draws, (Draw(player_key, 2, 0), Draw(fleet_key, 2, 1)))
-                with self.assertRaises(PlayerAccessDenied):
-                    game.report("compte-A", turn)
-
-            with DurableGame.reopen(path, clock=clock) as game:
-                self.assertEqual(game.close(turn), batch)
-                with patch("nebula.publication.resolve_turn", side_effect=AssertionError("tour recalculé")):
-                    game.resolve(turn)
-                    game.publish(turn)
-                    game.publish(turn)
-                a, b, c = (game.report(f"compte-{player}", turn) for player in "ABC")
-                self.assertEqual(tuple((o.id, o.applied) for o in a.orders), ((a1.id, False), (a2.id, True)))
-                self.assertEqual(tuple((o.id, o.applied) for o in b.orders), ((owner.id, False),))
-                self.assertEqual(c.orders, ())
-                self.assertEqual(record(a.knowledge.own_fleets, a2.subject).cargo_mp, 1)
-                self.assertEqual(record(b.knowledge.own_fleets, owner.subject).cargo_mp, 0)
-                web = create_app(game, clock=clock)
-                for account, hidden in (("compte-A", (owner.id,)), ("compte-B", (a1.id, a2.id)),
-                                        ("compte-C", (owner.id, a1.id, a2.id))):
-                    status, _, html = request(web, f"/rapport?tour={turn}", account)
-                    self.assertEqual(status, "200 OK")
-                    self.assertTrue(all(token not in html for token in (*hidden, player_key[3], fleet_key[3], *MEMBERS)))
-                dossier = capture_replay(game, turn)
-            path.unlink()
-            self.assertEqual(replay(dossier), expected)

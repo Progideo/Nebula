@@ -8,13 +8,12 @@ les robots), § VI.5 p. 31 (20 points par tour par monde robotisé possédé), �
 NBL-D72 à NBL-D76. Base `robotron-combat/1` (NBL-D67 à NBL-D71).
 """
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import timedelta
 import unittest
 
 import nebula.coloniser as engine
 from nebula import _checkpoint
-from nebula._report_html import _MOTIVES, _report
 from nebula.coloniser import (
     ROBOTRON_COMBAT_PROFILE, ROBOTRON_ROBOTS_PROFILE, Action, InvalidTurn, MiningWorld,
     Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
@@ -23,7 +22,6 @@ from nebula.coloniser import (
 from nebula.knowledge import (
     RobotIndustryWorldDetails, RobotWorldDetails, project_report, robotized, robots_report_matches,
 )
-from nebula.publication import PublishedReport
 from nebula.turns import GameTurns, Mode, TurnFlowError
 import parite_fuzz
 import test_robotron_combat as r2
@@ -313,12 +311,6 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(finish(*orders, state=state), first)
 
 
-def world_page(report, ident):
-    from nebula._report_html import _world_details
-    intel = next(w for w in report.knowledge.worlds if w.id == ident)
-    return _world_details(report, intel, (), lambda name: "#" + name)
-
-
 def engine_validate(report, orders):
     from nebula.knowledge import validate
     review = validate(report.knowledge, PROFILE, orders, foreign_fleets=report.foreign_fleets)
@@ -339,19 +331,6 @@ class VisibilityTests(unittest.TestCase):
         self.assertTrue(all(w.details is None for w in unseen))
         # Les autres mondes publiés ne portent pas de robots.
         self.assertFalse(robotized(seen_worlds(state, result, "E")["E0"].details))
-
-    def test_report_page_and_private_motive(self):
-        state = setup(war("FE", "E", "M0", 1, peaceful=True))
-        result = finish(state=state)
-        own = PublishedReport._from_candidate(report_of(state, result, "M"))
-        page = _report(own, lambda ident: "#" + ident)
-        self.assertIn("Mondes robotisés · +20", page)
-        self.assertIn("10R · robots", world_page(own, "M0"))
-        self.assertEqual(_MOTIVES[MOTIVE], "Mondes robotisés")
-        other = PublishedReport._from_candidate(report_of(state, result, "E"))
-        self.assertNotIn(MOTIVE, repr(asdict(other)))
-        self.assertIn("10R · robots", world_page(other, "M0"))
-        self.assertNotIn("R · robots", world_page(other, "E0"))
 
 
 class FlowTests(unittest.TestCase):

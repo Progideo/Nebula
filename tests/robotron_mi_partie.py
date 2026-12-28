@@ -53,7 +53,8 @@ from nebula.coloniser import (
     Order, RouteOrder, Snapshot, UnsupportedScenario, World, resolve_turn,
 )
 from nebula.population import plan_capacity
-from nebula.galaxy import GalaxySpec, generate_galaxy
+from galaxie_simple import generate_galaxy
+from nebula.galaxy import GalaxySpec
 from nebula.knowledge import (
     BlackHoleIntel, TotalFleet, carried_population, carried_robots, carries_bomb,
     robotized,
