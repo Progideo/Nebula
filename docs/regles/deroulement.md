@@ -5,12 +5,13 @@
 - De 7 à 24 joueurs, avec au moins un joueur de chacune des sept classes. L’administrateur peut lancer une partie plus tôt : un joueur absent tient alors
   chaque classe restée libre, et n’envoie jamais d’ordre.
 - L’univers est tiré au hasard, à raison de 21 mondes par joueur (de 16 à 30, au choix, dans une partie privée). Ses bords se rejoignent. Un monde a de 1 à 8 liaisons ; certains sont des trous noirs.
+- Tous les départs se valent à trois sauts : chacun a 3, 7 puis 8 mondes autour de lui, aucun trou noir, presque autant de liaisons, et des mondes de valeur proche (NBL-D504).
 - Chacun part avec cinq flottes vides, en guerre, et un monde : 50 populations pour 100 places, 30 industries, 30 MP, 2 de capacité minière, 1 VI et 1 VP.
   Le Robotron a 40 robots au lieu des 50 populations ; celles du Missionnaire sont toutes converties.
 - Le dernier tour est la moyenne des vœux des inscrits (de 10 à 40), arrondie au plus proche, la demie au nombre pair (NBL-D466). Un absent n’y compte pas (NBL-D512). Il reste secret jusqu’à la fin.
 - Le plus grand score au dernier tour gagne. À égalité, les joueurs sont ex æquo.
 
-Fichiers : `creation/launch.py`, `creation/archive_galaxy.py`, `site/departures.py`.
+Fichiers : `creation/launch.py`, `creation/archive_galaxy.py`, `creation/map_balance.py`, `creation/start_balance.py`, `site/departures.py`.
 
 ## Un tour
 

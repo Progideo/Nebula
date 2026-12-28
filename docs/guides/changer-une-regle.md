@@ -19,7 +19,7 @@
 | Message d’un refus ou d’une condition | `ecrans/diagnostic_texts.py` |
 | Couleurs, tailles, disposition des pages | `ecrans/charte/`, un fichier par sujet |
 | Relire et envoyer ses ordres | `ecrans/board_pages.py` (`send_page`) ; le bouton de l’en-tête : `ecrans/board_header.py`. Le style `.principal` est commun à tous les boutons principaux |
-| Création des parties | `creation/launch.py`, puis `archive_galaxy.py` (univers), `start_setup.py` et `start_cruel.py` (départs), `start_balance.py`, `treasure_setup.py` |
+| Création des parties | `creation/launch.py`, puis `archive_galaxy.py` (univers), `map_balance.py` (égalité des liaisons), `start_setup.py` et `start_cruel.py` (départs), `start_balance.py`, `treasure_setup.py` |
 
 Un nouvel ordre a besoin d’une ligne dans `Action` et dans `CATALOGUE` (`regles/orders.py`), avec sa phase et son code historique
 (et dans `DIPLOMATIC_ACTIONS` s’il n’existe pas sans diplomatie), puis d’un contrôle du moteur (`regles/order_shape.py`, `CHECKS` dans `regles/control.py`), d’un contrôle à l’envoi

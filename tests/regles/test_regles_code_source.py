@@ -424,6 +424,22 @@ class StartTests(unittest.TestCase):
             mean = sum(values) / count
             self.assertTrue(all(0.9 <= v / mean <= 1.1 for v in values), values)
 
+    def test_carte_egale_autour_des_departs(self):
+        """À trois sauts : autant de mondes, aucun trou noir, presque autant de liaisons et de valeur pour chaque départ."""
+        roles = sorted(CLASSES)
+        for count in (7, 13):
+            start, _ = prepare_start("essai", tuple(Seat(f"c{i}", f"J{i}", roles[i % 7]) for i in range(count)), seed=5)
+            worlds, fleets = {w.id: w for w in start.worlds}, Counter(f.world for f in start.fleets if f.owner is None)
+            near = surroundings(start.galaxy, 3)
+            self.assertEqual({len(names) for names in near.values()}, {18})
+            for home, names in near.items():
+                within = [worlds[name] for name in (home, *surroundings(start.galaxy, 2)[home])]
+                self.assertFalse(any(worlds[other].kind == "trou_noir" for world in within for other in world.links))
+            links = [sum(len(worlds[name].links) for name in names) for names in near.values()]
+            self.assertLessEqual(max(links) - min(links), 6)
+            values = [sum(worth(worlds[name], fleets[name]) for name in names) for names in near.values()]
+            self.assertLessEqual(max(values) / min(values), 1.12)
+
 
 class ThingTests(SourceCase):
     """Chaque action de la Chose, tirages imposés (NBL-D467)."""

@@ -2,12 +2,14 @@
 
 Au tour 0 de 18 parties de 1997 à 2003, toutes les liaisons suivent une ligne, une colonne ou une diagonale. Chaque départ a
 trois voisins et, à un ou deux près, autant de mondes que les autres à deux puis à trois sauts.
+Les liaisons et les trous noirs sont en plus répartis également autour des départs.
 """
 
 from math import ceil, sqrt
 from random import Random
 
 from .galaxy import ARCHIVE_VERSION, DraftGalaxy, GalaxyError, GalaxySpec, MapWorld, validate_galaxy
+from .map_balance import NearLinks, level_links
 
 FILLING = 0.71      # Part des cases occupées (de 0,60 à 0,87 dans les archives).
 LINKS = 3.4         # Liaisons par monde, en moyenne (de 2,8 à 5,2).
@@ -155,18 +157,29 @@ def _connect(board: _Map, cells, homes, first, second, holes, target: int) -> No
         found = third(one, other)
         if found and found[1] not in reach[found[0]] and fits(one, other) and board.room(one, other):
             join(one, other)
-    for hole in sorted(holes):
-        exits = [other if one == hole else one for _, one, other in pairs if hole in (one, other)]
-        exits = [cell for cell in exits if cell not in holes and board.room(cell)]
-        for cell in exits[:rng.choice((1, 2, 2, 3))]:
-            board.join(hole, cell)
-    lengths = [[pair for pair in plain if low <= pair[0] < high] for low, high in ((1, 2), (2, 3), (3, _LONGEST + 1))]
-    lengths, weights = zip(*((group, weight) for group, weight in zip(lengths, (70, 18, 12)) if group))
+    _open_holes(board, pairs, holes, second)
+    rings = {home: (*([world for world in ring if ring[world] == home] for ring in (first, second)), reach[home])
+             for home in homes}
+    near = NearLinks(links, rings)
+    level_links(near, [pair for pair in plain if near.near(pair[1]) or near.near(pair[2])],
+                lambda one, other: board.room(one, other) and fits(one, other), join, rng)
+    far = [pair for pair in plain if not near.near(pair[1]) and not near.near(pair[2])]
     missing = target - sum(map(len, links.values())) // 2
-    for _ in range(60 * len(cells)):
+    for _ in range(60 * len(cells) if far else 0):  # Le reste va loin des départs, de préférence en liaisons courtes.
         if missing <= 0:
             break
-        _, one, other = rng.choice(rng.choices(lengths, weights)[0])
-        if other not in links[one] and board.room(one, other) and fits(one, other):
+        _, one, other = min(rng.choice(far), rng.choice(far))
+        if other not in links[one] and board.room(one, other):
             join(one, other)
             missing -= 1
+
+
+def _open_holes(board: _Map, pairs, holes, second) -> None:
+    """Relie chaque trou noir à un, deux ou trois mondes, jamais à moins de quatre sauts d'un départ."""
+    for hole in sorted(holes):
+        exits = [other if one == hole else one for _, one, other in pairs if hole in (one, other)]
+        exits = [cell for cell in exits if cell not in holes and cell not in second and board.room(cell)]
+        if not exits:
+            raise GalaxyError("trou_noir_isole")
+        for cell in exits[:board.rng.choice((1, 2, 2, 3))]:
+            board.join(hole, cell)

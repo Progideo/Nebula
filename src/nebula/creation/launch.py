@@ -15,7 +15,8 @@ from nebula.regles.research import CLASSES
 from nebula.regles.state import Fleet, World
 from nebula.regles.treasure_scores import SpecialTreasure
 from .archive_galaxy import generate_archive_galaxy
-from .galaxy import GalaxyError
+from .galaxy import DraftGalaxy, GalaxyError
+from .map_balance import map_gap
 from .start_balance import level_worlds, share_fleets, surroundings, worth
 from .start_cruel import draw_world, level_cruel, share_cruel_fleets
 from .start_setup import ArchiveStartSettings, ChosenEntry, EntryChoice, Resources, StartDossier, freeze_start
@@ -26,8 +27,9 @@ WORLDS_PER_PLAYER = 21
 MIN_WORLDS_PER_PLAYER, MAX_WORLDS_PER_PLAYER = 16, 30
 MIN_TURNS, MAX_TURNS = 10, 40
 CRUEL_PLAYERS, CRUEL_ROLE = 8, "empereur"  # Mode CRUEL (NBL-D468).
-_MAPS = 12  # Univers comparés ; le plus égal entre les joueurs est gardé.
-_ATTEMPTS = 200
+_MAPS = 40  # Cartes comparées ; celle dont les départs se valent le plus est gardée.
+_FURNISHINGS = 12  # Répartitions des ressources comparées sur cette carte ; la plus égale est gardée.
+_ATTEMPTS = 400
 _HOME = Resources(50, 100, 30, 30, 2, 1, 1)  # R02 § III.2 p. 9 et toutes les archives.
 # R02 § III.6 p. 12 : le trésor le plus recherché de chaque classe est le croisement de son nom et de son adjectif.
 _NOUNS = ("couronne", "épée", "croix", "statue", "machine", "arche", "monnaie")
@@ -106,6 +108,21 @@ def _spread(start: StartDossier) -> float:
     return (max(values) - min(values)) * len(values) / sum(values)
 
 
+def _fairest_map(worlds: int, players: int, rng: Random) -> DraftGalaxy:
+    """La carte la plus égale entre les départs, parmi `_MAPS` tirages réussis."""
+    maps = []
+    for _ in range(_ATTEMPTS):
+        try:
+            maps.append(generate_archive_galaxy(worlds, players, round(0.85 * players), rng.getrandbits(64)))
+        except GalaxyError:
+            continue
+        if len(maps) == _MAPS:
+            break
+    if not maps:
+        raise GalaxyError("generation_impossible_avec_ces_parametres")
+    return min(maps, key=map_gap)
+
+
 def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] = None,
                   seed: Optional[int] = None, thing: bool = True, cruel: bool = False) -> tuple[StartDossier, TreasureSetup]:
     """Dossier privé et trésors d'une partie automatique. `seed` sert aux essais ; sinon le tirage est secret.
@@ -124,21 +141,10 @@ def prepare_start(game: str, seats: tuple[Seat, ...], *, worlds: Optional[int] =
     settings = ArchiveStartSettings(game, _HOME, Resources(0, 0, 0, 0, 0), duration_min=MIN_TURNS, duration_max=MAX_TURNS,
                                     mode=Mode.AUTOMATED)
     entries = tuple(ChosenEntry(s.account, (EntryChoice(s.role, s.pseudonym, s.final_turn),), 0) for s in seats)
-    best, found = None, 0
-    for _ in range(_ATTEMPTS):
-        try:
-            draft = generate_archive_galaxy(worlds, count, round(0.85 * count), rng.getrandbits(64))
-        except GalaxyError:
-            continue
+    draft = _fairest_map(worlds, count, rng)
+    starts = []
+    for _ in range(_FURNISHINGS):
         homes = rng.sample(draft.starts, count)
-        start = _furnish(freeze_start(draft, settings, entries, tuple(zip((s.pseudonym for s in seats), homes))), rng, cruel)
-        spread = _spread(start)
-        if best is None or spread < best[0]:
-            best = spread, start
-        found += 1
-        if found == _MAPS:
-            break
-    if best is None:
-        raise GalaxyError("generation_impossible_avec_ces_parametres")
+        starts.append(_furnish(freeze_start(draft, settings, entries, tuple(zip((s.pseudonym for s in seats), homes))), rng, cruel))
     seal = token_hex(32) if seed is None else f"{rng.getrandbits(256):064x}"
-    return best[1], TreasureSetup(treasure_catalogue(count, thing=thing), seal, EVEN_VERSION)
+    return min(starts, key=_spread), TreasureSetup(treasure_catalogue(count, thing=thing), seal, EVEN_VERSION)
