@@ -10,7 +10,7 @@ import random
 import unittest
 
 from nebula.coloniser import (
-    Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, UnsupportedScenario, _check_snapshot, resolve_turn,
+    Action, BombLedger, Event, Order, PopulationCargo, RouteOrder, _check_snapshot, resolve_turn,
 )
 from nebula.coloniser import complete_destructions
 from nebula.destruction_scores import (

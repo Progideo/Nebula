@@ -24,6 +24,14 @@ PYTHONPATH=src python3 -m unittest discover -s tests          # toute la suite, 
 PYTHONPATH=src:tests python3 -m unittest test_board_web -v    # un seul fichier
 ```
 
+Un contrôle signale le code qui devient moins lisible : fonction ou fichier trop long, code inutile, imports circulaires.
+Il demande `ruff` :
+
+```sh
+pip install ruff==0.17.8
+python3 outils/controle_lisibilite.py
+```
+
 GitHub Actions lance la même suite en trois parts (`tests/part_de_suite.py`) et joue en parallèle des parties fictives dans Chromium, Firefox et WebKit.
 
 ## Où commencer

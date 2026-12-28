@@ -11,7 +11,7 @@ population détruite, +2 en Jihad), § VI.4.2 p. 30 (« ce qu'une flotte ne peut
 § VII.1.2 pp. 36–38 (cargaison de la défense), § VIII.1 pp. 46–47 (poids 5 et 13). NBL-D130 à NBL-D135.
 """
 
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import asdict, fields, replace
 from datetime import timedelta
 import random
@@ -22,8 +22,7 @@ from nebula import _checkpoint
 from nebula._jihad_turn import Jihad
 from nebula.coloniser import (
     CATALOGUE, MISSIONARY_CARGO_PROFILE, MISSIONARY_JIHAD_PROFILE, Action, ConvertCargo, Converts, FrozenOrders,
-    InvalidTurn, Order, PopulationCargo, Profile, World, UnsupportedScenario, action_supported, check_convert_cargo,
-    resolve_turn,
+    InvalidTurn, Order, PopulationCargo, Profile, World, UnsupportedScenario, action_supported, resolve_turn,
 )
 from nebula.knowledge import (
     OwnConvertFleet, OwnPopulationFleet, TotalFleet, WorldIntel, carried_converts, carried_population,

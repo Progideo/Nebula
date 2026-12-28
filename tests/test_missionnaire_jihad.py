@@ -27,7 +27,7 @@ from nebula._jihad_turn import (
 )
 from nebula._report_html import _MOTIVES, render_page
 from nebula.coloniser import (
-    CATALOGUE, MISSIONARY_JIHAD_PROFILE, MISSIONARY_PENALTIES_PROFILE, Action, Event, Fleet, InvalidTurn,
+    CATALOGUE, MISSIONARY_JIHAD_PROFILE, MISSIONARY_PENALTIES_PROFILE, Action, Event, InvalidTurn,
     Order, Outcome, Profile, UnsupportedScenario, action_supported,
 )
 from nebula.galaxy import GalaxySpec, generate_galaxy
@@ -37,7 +37,7 @@ from nebula.publication import PublishedReport
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start
 from nebula.turns import GameTurns, Mode
 from test_missionnaire_conversion import (
-    MISSIONARY_CODES, Draws, final, motives, prior_view, refusal_code, seeded_draws, war,
+    MISSIONARY_CODES, Draws, motives, prior_view, refusal_code, seeded_draws, war,
 )
 from test_missionnaire_deconversion import M5_CODES, PC, deconversion_orders
 from test_missionnaire_emigration import M4_CODES

@@ -1,6 +1,5 @@
 """NBL-D436 à NBL-D489 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
 
-import random
 import unittest
 from collections import Counter
 from dataclasses import replace

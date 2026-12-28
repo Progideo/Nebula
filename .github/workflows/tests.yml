@@ -33,6 +33,12 @@ jobs:
           python-version: "3.12"
       - name: Recette unitaire et intégration locale
         run: python tests/part_de_suite.py ${{ matrix.part }} 3
+      # Dans un job déjà obligatoire, pour que ce contrôle bloque aussi une fusion.
+      - name: Contrôle de lisibilité
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: |
+          python -m pip install --disable-pip-version-check --quiet ruff==0.17.8
+          python outils/controle_lisibilite.py
 
   browser:
     name: Recette navigateur · Chromium

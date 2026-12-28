@@ -21,7 +21,7 @@ import unittest
 
 from nebula import _checkpoint
 from nebula.coloniser import (
-    CAPTURE_PROFILE, MINING_CONVENTIONS_PROFILE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_CONVERTS_PROFILE, MISSIONARY_POSSESSION_PROFILE,
+    MINING_CONVENTIONS_PROFILE, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_CONVERTS_PROFILE, MISSIONARY_POSSESSION_PROFILE,
     Action, CombatPlayer, Converts, Event, Fleet, FrozenOrders, HIDDEN_BUDGET_REFUSAL, InvalidTurn, MiningWorld, ObservationResearchPlayer, Order, Snapshot,
     UnsupportedScenario, World, action_supported, local_mining_workforce_supported, resolve_turn,
 )

@@ -1,0 +1,18 @@
+# Contrôle automatique du code. Les seuils viennent d'AGENTS.md ; l'existant toléré est dans outils/ecarts_toleres.json.
+required-version = "==0.17.8"
+target-version = "py312"
+line-length = 120
+
+[lint]
+# F : code inutile ou erreurs ; E501 : lignes trop longues ; C901 : fonctions trop compliquées ; PLR0913 : trop de paramètres.
+select = ["F", "E501", "C901", "PLR0913"]
+
+[lint.per-file-ignores]
+# Les tests ne suivent encore que la première règle.
+"tests/**" = ["E501", "C901", "PLR0913"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 5

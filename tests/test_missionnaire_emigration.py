@@ -19,10 +19,10 @@ import nebula.coloniser as engine
 from nebula import _checkpoint
 from nebula.coloniser import (
     CATALOGUE, EMIGRATIONS, MISSIONARY_CONVERSION_PROFILE, MISSIONARY_EMIGRATION_PROFILE, Action, Converts, Event,
-    Fleet, FrozenOrders, InvalidTurn, MiningWorld, Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
+    Fleet, FrozenOrders, InvalidTurn, Order, Profile, UnsupportedScenario, action_supported, resolve_turn,
 )
 from nebula.knowledge import (
-    BlackHoleIntel, ConvertedIndustryWorldDetails, ConvertedWorldDetails, WorldIntel, preview, project_report,
+    BlackHoleIntel, ConvertedIndustryWorldDetails, ConvertedWorldDetails, preview, project_report,
     validate,
 )
 from nebula.local_pilot import next_snapshot, provision_pilot

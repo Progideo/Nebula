@@ -12,7 +12,7 @@ import unittest
 
 from nebula import _ambush_turn
 from nebula import coloniser as engine
-from nebula.coloniser import Action, Fleet, Order, RouteOrder, UnsupportedScenario
+from nebula.coloniser import Action, Fleet, Order, UnsupportedScenario
 from nebula.duel import NavalForce, resolve_ambush_attack, resolve_concentrated_ambush
 import parite_fuzz as pf
 from parite_fuzz import before_d

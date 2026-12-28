@@ -6,7 +6,7 @@ import re
 from tempfile import TemporaryDirectory
 import unittest
 
-from nebula.coloniser import Action, INDUSTRY_PROFILE, ORDINARY_PILOT_PROFILE, POPULATION_PROFILE
+from nebula.coloniser import Action, ORDINARY_PILOT_PROFILE, POPULATION_PROFILE
 from nebula.drafts import DraftStore
 from nebula.durable import DurableGame
 from nebula.publication import PublishedReport

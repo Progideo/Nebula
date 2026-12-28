@@ -13,7 +13,7 @@ import unittest
 
 from nebula import _ambush_turn
 from nebula import coloniser as engine
-from nebula.coloniser import Action, Event, Fleet, Order, UnsupportedScenario
+from nebula.coloniser import Action, Fleet, Order, UnsupportedScenario
 import parite_fuzz
 from parite_fuzz import before_d, before_m
 from test_ambush_turn import ROUTE, STATE, run

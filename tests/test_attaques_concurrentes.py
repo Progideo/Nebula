@@ -8,7 +8,7 @@ le tour combiné, qui levait `attaques_robots_concurrentes_hors_tranche` (NBL-D8
 from dataclasses import replace
 import unittest
 
-from nebula.coloniser import Action, Event, Order, UnsupportedScenario, WORLD_FIRE_PROFILE, robot_attack_clash, robot_clash_disturbed
+from nebula.coloniser import Action, Event, Order, WORLD_FIRE_PROFILE, robot_attack_clash, robot_clash_disturbed
 import test_robotron_combat as r2
 from test_robotron_attaque import attack, deposit, finish, setup, world
 from test_missionnaire_conversion import war
@@ -171,7 +171,7 @@ class EmptiedFleetFrameTests(unittest.TestCase):
     """Revue du lot H : `flotte_vide` si et seulement si la flotte est vide au cadre « 14 »."""
 
     def test_reason_with_inflated_losses_and_vc_left_is_refused(self):
-        from test_tours_combines import FIRE_FJ, PARTIAL, attack_states, forge_attack, partial_state
+        from test_tours_combines import FIRE_FJ, PARTIAL, attack_states, partial_state
 
         for name, state in attack_states():
             with self.subTest(name):

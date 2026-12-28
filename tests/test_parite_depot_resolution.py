@@ -1817,7 +1817,6 @@ class P8CheckpointTests(unittest.TestCase):
 
     def test_an_idle_shot_publishes_neither_a_shot_nor_a_loss(self):
         # Contrefaçon : pertes ajoutées à la cible d'un tir sans effet, au nom du tireur ou sur l'enveloppe visée.
-        from nebula import _checkpoint
         for shooter, target, reason in ((envelope("FA", "A", peaceful=False), armed("FE", "E", 5), "flotte_vide"),
                                         (armed("FA", "A", 4), envelope("FE", "E", peaceful=False), "cible_vide")):
             state = galaxy(V7, {}, shooter, target)

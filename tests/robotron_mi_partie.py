@@ -55,7 +55,7 @@ from nebula.coloniser import (
 from nebula.population import plan_capacity
 from nebula.galaxy import GalaxySpec, generate_galaxy
 from nebula.knowledge import (
-    BlackHoleIntel, DetailedFleet, TotalFleet, carried_population, carried_robots, carries_bomb,
+    BlackHoleIntel, TotalFleet, carried_population, carried_robots, carries_bomb,
     robotized,
 )
 from nebula.start_setup import ChosenEntry, EntryChoice, Resources, StartSettings, freeze_start

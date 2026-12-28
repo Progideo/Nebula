@@ -19,7 +19,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from ._combat_turn import (
-    _DEFENCE, _force, attack_power, jihad_bonus, number_order, split_grouped_loss, split_in_turn,
+    _DEFENCE, _force, attack_power, jihad_bonus, number_order, split_grouped_loss,
 )
 from .duel import NavalForce, resolve_concentrated, resolve_exchange, shot_loss
 

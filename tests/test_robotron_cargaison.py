@@ -13,7 +13,6 @@ from collections import Counter
 from dataclasses import asdict, replace
 from datetime import timedelta
 import json
-import random
 import unittest
 
 import nebula.coloniser as engine
