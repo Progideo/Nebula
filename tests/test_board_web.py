@@ -466,12 +466,13 @@ class BoardTests(unittest.TestCase):
     def clock(self):
         return self.now
 
-    def raw(self, path, body=None, kind="application/x-www-form-urlencoded", cookie=""):
+    def raw(self, path, body=None, kind="application/x-www-form-urlencoded", cookie="", method=None):
         parts, seen = urlsplit(path), {}
 
         def start(state, headers, *_):
             seen.update(status=int(state[:3]), headers=dict(headers))
-        environ = {"REQUEST_METHOD": "GET" if body is None else "POST", "PATH_INFO": parts.path, "QUERY_STRING": parts.query,
+        environ = {"REQUEST_METHOD": method or ("GET" if body is None else "POST"),
+                   "PATH_INFO": parts.path, "QUERY_STRING": parts.query,
                    "CONTENT_LENGTH": str(len(body or b"")), "CONTENT_TYPE": kind, "SCRIPT_NAME": "",
                    "wsgi.input": BytesIO(body or b""), "HTTP_COOKIE": cookie}
         seen["body"] = b"".join(self.app(environ, start)).decode()
@@ -1048,6 +1049,18 @@ class BoardTests(unittest.TestCase):
             for name in ("Cassiopée", "Ariane"):
                 refused = self.call("/messages/anonyme", write | {"destinataire": name, "message": "x"})
                 self.assertIn("n’est pas possible", refused["body"])
+
+    def test_adresse_inconnue_et_en_tetes(self):
+        for path, form in (("/ailleurs", None), ("/carte/ailleurs", None), ("/ailleurs", {"operation": "ajouter"})):
+            with self.subTest(path=path, form=form):
+                unknown = self.call(path, form)
+                self.assertEqual(unknown["status"], 404)
+                self.assertIn("Page introuvable", unknown["body"])
+        page, head = self.call("/carte"), self.call("/carte", method="HEAD")
+        self.assertEqual((page["status"], head["status"], head["body"]), (200, 200, ""))
+        self.assertEqual(head["headers"]["Content-Length"], str(len(page["body"].encode())))
+        for answer in (page, head, unknown):
+            self.assertEqual(answer["headers"]["Cache-Control"], "private, no-store")
 
     def test_conversation_ouverte_puis_poursuivie(self):
         with self.meeting():

@@ -3,13 +3,15 @@
 from dataclasses import fields, replace
 from html import unescape
 import re
+from types import SimpleNamespace
 import unittest
 
 from nebula._draft_html import _form, _label, _meva_overflows
 from nebula._draft_web import command
 from nebula.coloniser import COMPLETE_PROFILE, Action, Order
 from nebula.drafts import DraftStore, DraftUnavailable, choices
-from nebula.knowledge import DetailedFleet, MevaWorldDetails, OwnPosturedFleet, WorldDetails, validate
+from nebula.knowledge import DetailedFleet, MevaWorldDetails, OwnPosturedFleet, OwnTreasure, WorldDetails, validate
+from nebula.treasure_inventory import TreasureLocation
 from test_lot_q_interface import VIEW
 
 ROLES = ("empereur", "marchand", "pirate", "antiquaire", "explorateur", "missionnaire", "robotron")
@@ -35,10 +37,11 @@ class Board:
         return _form("/carte", self.view, COMPLETE_PROFILE, self.draft, choice, edit)
 
     def send(self, operation, **values):
+        treasures = values.pop("treasure_report", None)
         draft = self.draft
         base = {"operation": operation, "rapport": str(self.view.turn), "revision": str(draft.revision), "jeton": draft.token}
         return command({**base, **values}, self.view, "compte-a", COMPLETE_PROFILE, self.store, foreign_fleets=FOREIGN,
-                       recipients=RECIPIENTS, treasure_report=None, treasure_active=False, own_role=self.role)
+                       recipients=RECIPIENTS, treasure_report=treasures, treasure_active=treasures is not None, own_role=self.role)
 
 
 def filled(form):
@@ -104,6 +107,25 @@ class OrderFormTests(unittest.TestCase):
         view = replace(view, own_fleets=tuple(OwnPosturedFleet(f, "N", 5, 0, 0, False) for f in ("F1", "F2")))
         self.assertEqual(_meva_overflows(view, orders), {})
         self.assertEqual(_meva_overflows(view, (*orders, replace(orders[0], id="3", amount=1))), {"N": 3})
+
+    def test_meva_never_engages_more_than_the_fleet(self):
+        board = Board("explorateur")
+        effect = next(c for c in board.choices() if c.action is Action.MEVA and c.subject == "FA").targets[0]
+        with self.assertRaises(ValueError):
+            board.send("ajouter", action=Action.MEVA.value, sujet="FA", cible=effect, quantite="6")
+        board.send("ajouter", action=Action.MEVA.value, sujet="FA", cible=effect, quantite="5")
+        self.assertEqual([o.amount for o in board.draft.orders], [5])
+
+    def test_only_own_treasures_can_be_moved(self):
+        aboard = OwnTreasure("T1", "Statue", TreasureLocation.FLEET, "FA", "A0")
+        report = SimpleNamespace(knowledge=VIEW, foreign_fleets=FOREIGN, own_treasures=(aboard,))
+        board = Board("antiquaire")
+        for treasure, known in (("T2", report), ("T1", None)):  # Trésor d'un autre, puis partie sans trésor.
+            with self.subTest(treasure=treasure), self.assertRaises(DraftUnavailable):
+                board.send("ajouter", action=Action.UNLOAD_TREASURE.value, sujet=treasure, treasure_report=known)
+        self.assertEqual(board.draft.orders, ())
+        board.send("ajouter", action=Action.UNLOAD_TREASURE.value, sujet="T1", treasure_report=report)
+        self.assertEqual([o.subject for o in board.draft.orders], ["T1"])
 
 
 if __name__ == "__main__":

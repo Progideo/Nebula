@@ -69,7 +69,7 @@ from nebula.knowledge import (
 from nebula.published_names import NamesFreeze, PublishedNames
 
 
-# Profils mesurés : demandés par le lot, lançables par `examples/recette_multirole.py`
+# Profils mesurés : demandés par le lot, lançables quand le lot a été écrit
 # (v1, v6, v7, rapport-chargements-mp) et maillons intermédiaires de la chaîne.
 PROFILES = (
     ("trajet-ordinaire/1", ROUTE_PROFILE),
