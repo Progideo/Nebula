@@ -39,7 +39,7 @@ def plan_vessel_transfers(orders: tuple["Order", ...], catalogue: Mapping["Actio
 
     Les types, l'orbite et l'existence des deux extrémités sont déjà contrôlés.
     La possession du monde source, elle, peut avoir changé au poids 5. Des vaisseaux se versent
-    aussi aux protections d'un monde neutre, qui reste neutre (NBL-D392). La cargaison peut alors dépasser la place
+    aussi aux protections d'un monde neutre, qui reste neutre (NBL-D392). La cargaison peut dépasser la place
     restante : l'appelant retire l'excédent (NBL-D376). Chaque ordre prend au plus ce que les précédents ont laissé
     (NBL-D443).
     """

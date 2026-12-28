@@ -42,9 +42,6 @@ VIEW_B = Knowledge(
 
 BUILD = Order("z-construire", "A", Action.BUILD_VC, "A0", "FA", 3)
 MOVE = Order("a-deplacer", "A", Action.MOVE, "FA", "N")
-EMIGRATE = Order("m-emigrer", "A", Action.EMIGRATE, "A0", "N", 2)
-
-
 def resolve(orders, state=STATE, draw=None):
     if draw is None:
         def draw(key, bound):

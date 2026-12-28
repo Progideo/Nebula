@@ -9,19 +9,14 @@ pp. 44–45 (capture d'un monde robotisé), § VIII.1 pp. 46–47, légende p. 5
 from dataclasses import replace
 import unittest
 
-from nebula.partie.known_worlds import robotized
 from nebula.partie.projection import project_report
-from nebula.partie.report_matches import robots_report_matches
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from nebula.regles.state import MiningWorld
-from tests.aides.parties import avec
 from tests.regles import test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
-MOTIVE = "mondes_robotises"
 # Carte de `test_robotron_combat` (celle de `test_missionnaire_conversion`) : E0 (E), J0 (J), K0 (K), M0 (M), N (neutre,
 # 8 habitants), P0 (P). J, K et M sont des Robotrons ; E et P des Empereurs. M0 (Robotron M) et P0 (Empereur P) sont
 # robotisés.
@@ -73,66 +68,6 @@ def humans(state):
 # --- Tirage : mondes robotisés ajoutés au générateur de `test_robotron_combat`
 
 
-def robot_state(rng, seed):
-    """Départ de `fuzz_state` (`test_robotron_combat`) dont environ 40 % des mondes possédés sont robotisés.
-
-    Robots au-delà du plafond une fois sur trois (jusqu'à 30 de plus, sans limite de surpopulation),
-    mondes robotisés de chaque classe (Robotron, Empereur, Antiquaire), mines robotisées industrielles
-    avec assez de robots pour leurs industries et l'extraction maximale de 10 (NBL-D76).
-    """
-    state = robotron_combat.fuzz_state(rng, seed)
-    worlds, chosen = [], []
-    for w in state.worlds:
-        if w.owner and rng.random() < 0.4:
-            if isinstance(w, MiningWorld):
-                count = (w.industries + 10 if w.industries else w.mining_capacity + 1) + rng.randint(0, 20)
-            elif rng.random() < 0.35:
-                count = w.cap + rng.randint(1, 30)
-            else:
-                count = rng.randint(1, max(1, w.cap))
-            w = replace(w, population=count)
-            chosen.append(w.id)
-        worlds.append(w)
-    return avec(state, game=f"r3-{seed}", profile=PROFILE, worlds=tuple(worlds), robots=tuple(sorted(chosen)))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_robotron_robots` sur un tour publié : robots inchangés, points, populations, visibilité."""
-    robots = set(state.robots)
-    before = {w.id: w for w in state.worlds}
-    stats["mondes_robotises_vus"] += len(robots)
-    stats["robots_modifies"] += result.robots != state.robots
-    for ident in robots:
-        w = world(result, ident)
-        stats["robots_modifies"] += (w.population, w.owner) != (before[ident].population, before[ident].owner)
-        stats["robots_au_dela_du_plafond"] += w.population > w.cap
-    roles = {p.id: p.role for p in state.players}
-    for p in state.players:
-        owned = [w for w in result.final.worlds if w.owner == p.id]
-        got = motives(result, p.id)
-        if roles[p.id] == "robotron":
-            expected = 20 * sum(w.id in robots for w in owned)
-            stats["points_robotises_incoherents"] += got.get(MOTIVE) != expected
-            stats["points_robotises"] += expected
-        else:
-            stats["motif_robotise_a_tort"] += MOTIVE in got
-        if roles[p.id] == "empereur":
-            stats["populations_incoherentes"] += got["populations"] != sum(
-                w.population for w in owned if w.id not in robots) // 10
-        knowledge = app.report("c-" + p.id).knowledge
-        stats["visibilite_incoherente"] += not robots_report_matches(knowledge, state.robots)
-        for w in knowledge.worlds:
-            if w.seen_turn == knowledge.turn and w.details is not None and robotized(w.details):
-                stats["robots_publies"] += 1
-                stats["robots_publies_hors_population"] += w.details.robots != w.details.population
-
-
-
-
-def emigrate(ident, player, source, target, amount):
-    return order(ident, player, Action.EMIGRATE, source, target, amount)
-
-
 class RulesTests(unittest.TestCase):
     def test_guard_keeps_the_published_robots_beyond_the_limit(self):
         # Robots au-delà du plafond : pas de perte d'ouverture, le budget publié est garanti (NBL-D76).
@@ -163,8 +98,7 @@ class RulesTests(unittest.TestCase):
 
     def test_guard_on_the_envelopes_of_a_robotized_world(self):
         # Mi-partie, graine 11 : sur un monde robotisé industriel et protégé, une flotte qui entre en guerre rend neutre
-        # l'enveloppe du propriétaire (NBL-D15, deux camps) ; le relevé du blocage change et la résolution lève. La
-        # garde compare l'issue des enveloppes avec et sans le lot (NBL-D76).
+        # l'enveloppe du propriétaire (NBL-D15, deux camps), et le relevé du blocage change.
         state = setup(war("FM", "M", "M0", 0), war("FE", "E", "M0", 5, peaceful=True),
                       M0={"industries": 3, "vi": 1})
         to_war = order("e", "E", Action.SET_WAR, "FE")

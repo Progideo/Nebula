@@ -8,7 +8,6 @@ immédiatement actives » au poids 1 ; déchargements au poids 5 « comptées co
 chargements au poids 13, puis « Résolution des conflits lors du chargement »). NBL-D119 à NBL-D124.
 """
 
-from collections import Counter
 from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
@@ -19,7 +18,7 @@ from nebula.partie.known_fleets import carried_population
 from nebula.partie.turn_records import Mode, TurnFlowError
 from nebula.partie.turns import GameTurns
 from nebula.regles.errors import InvalidTurn
-from nebula.regles.orders import COMPLETE_PROFILE, POPULATION_DECLARATIONS, Action, Order
+from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import resoudre
 from tests.partie.test_turns import H, TICK
 from tests.regles import test_cargaison_populations as cargaison_populations, test_robotron_combat as robotron_combat
@@ -27,8 +26,6 @@ from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
-BASE = COMPLETE_PROFILE
-LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
 CP, NCP = Action.GRANT_LOAD_POPULATION, Action.REVOKE_LOAD_POPULATION
 DP, NDP = Action.GRANT_UNLOAD_POPULATION, Action.REVOKE_UNLOAD_POPULATION
 # Carte de `test_robotron_bombe` (voir `test_cargaison_populations`) : E0 (Empereur E), J0 et K0 (Robotrons J et K)
@@ -210,95 +207,6 @@ class FlowTests(unittest.TestCase):
 
 
 # --- Tirage : générateurs `test_cargaison_populations` étendus aux droits et au monde d'autrui
-
-
-def rights_state(rng, seed):
-    """Départ de `cargo_state` (`test_cargaison_populations`) dans `cargaison-populations/2`, avec des droits tirés
-    (un sens sur quatre)."""
-    state = cargaison_populations.cargo_state(rng, seed)
-    ids = sorted(p.id for p in state.players)
-    pairs = [(a, b) for a in ids for b in ids if a != b]
-    return replace(state, game=f"c3-{seed}", profile=PROFILE,
-                   population_loading_grants=tuple(p for p in pairs if rng.random() < 0.25),
-                   population_unloading_grants=tuple(p for p in pairs if rng.random() < 0.25))
-
-
-def rights_orders(rng, state, ident):
-    """Lot de `combat_orders` (`test_cargaison_populations`), plus des chargements et déchargements de ses flottes sur
-    les mondes d'autrui (souvent avec droit), plusieurs flottes sur un même monde, et des déclarations « CP », « NCP
-    », « DP », « NDP » vers d'autres joueurs, rencontrés ou non, parfois contradictoires (refus attendus au dépôt)."""
-    orders = list(cargaison_populations.combat_orders(rng, state, ident))
-    busy = {(o.action, o.subject) for o in orders}
-    owners = {w.id: w.owner for w in state.worlds}
-    carried = {e.fleet: e.count for e in state.population_cargo or ()}
-    out = []
-    for f in state.fleets:
-        if f.owner != ident or owners.get(f.world) in (None, ident):
-            continue
-        if (LOAD, f.id) not in busy and rng.random() < 0.5:
-            out.append(load(f"{ident.lower()}-e{len(out)}", ident, f.id,
-                            None if rng.random() < 0.5 else rng.randint(1, 12)))
-        if (UNLOAD, f.id) not in busy and carried.get(f.id) and rng.random() < 0.5:
-            out.append(unload(f"{ident.lower()}-e{len(out)}", ident, f.id,
-                              None if rng.random() < 0.6 else rng.randint(1, carried[f.id])))
-    others = sorted(p.id for p in state.players if p.id != ident)
-    for _ in range(rng.choice((0, 0, 1, 2, 3))):
-        action = rng.choice((CP, CP, DP, DP, NCP, NDP))
-        out.append(declare(f"{ident.lower()}-d{len(out)}", ident, action, rng.choice(others)))
-    orders += out
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_cargaison_populations` (`test_cargaison_populations.check_turn`), puis ceux de
-    `test_cargaison_declarations`.
-
-    Chaque chargement (poids 13) et déchargement (poids 5) se fait sur un monde de l'auteur ou d'un joueur qui l'a
-    déclaré ; registres = ouverture + déclarations du lot gelé ; partage : chaque flotte reçoit sa demande
-    (min(x, place après les MP)) sauf si la population chargeable est épuisée (un habitant reste) ; aucun registre
-    ni déclaration dans un rapport (NBL-D123).
-    """
-    cargaison_populations.check_turn(stats, state, result, app)
-    resolved = app._publication._resolved[result.turn]
-    orders = resolved.batch.orders
-    frame13 = result.phase("13")
-    worlds13 = {w.id: w for w in frame13.worlds}
-    fleets13 = {f.id: f for f in frame13.fleets}
-    cars = {p.id: p.car for p in result.players}
-    events = {e.subject: e for e in result.events if e.kind == "chargement_populations"}
-    unloads = Counter()
-    for e in result.events:
-        if e.kind == "dechargement_populations":
-            unloads[e.subject] += e.amount
-    opening = {e.fleet: e.count for e in state.population_cargo or ()}
-    per_world = Counter()
-    for o in orders:
-        if o.action is not LOAD or o.subject not in events:
-            continue
-        e = events[o.subject]
-        f = fleets13[o.subject]
-        per_world[e.target] += 1
-        before = opening.get(f.id, 0) - unloads[f.id]
-        room = f.vc + f.vt * cars[f.owner] - f.cargo_mp - before
-        request = min(room, o.amount if o.amount is not None else room)
-        stats["partage_incoherent_c3"] += e.amount > request or (
-            e.amount < request and worlds13[e.target].population != 1)
-        if worlds13[e.target].owner != o.player:
-            stats["chargements_chez_autrui"] += 1
-    stats["mondes_charges_par_plusieurs_flottes"] += sum(n > 1 for n in per_world.values())
-    stats["mondes_charges_par_plusieurs_joueurs"] += sum(
-        len({e.player for e in events.values() if e.target == w}) > 1 for w in per_world)
-    frame5 = {w.id: w.owner for w in result.phase("5").worlds}
-    stats["dechargements_chez_autrui"] += sum(
-        e.kind == "dechargement_populations" and frame5.get(e.target) != e.player for e in result.events)
-    stats["declarations_appliquees"] += sum(e.kind in {a.value for a in POPULATION_DECLARATIONS}
-                                            for e in result.events)
-    for p in state.players:
-        published = repr(asdict(app.report("c-" + p.id)))
-        stats["fuite_declarations"] += any(word in published for word in (
-            "chargeur_population", "dechargeur_population", "population_loading_grants",
-            "population_unloading_grants"))
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from .state import Fleet
 class AmbushLeg:
     """Embuscade subie sur un monde traversé, par une ou plusieurs auteures (NBL-D243).
 
-    `authors` : flottes (identifiant de flotte) et protections (identifiant du monde, Q22) qui tirent ensemble ;
+    `authors` : flottes (identifiant de flotte) et protections (identifiant du monde) qui tirent ensemble ;
     `losses` : pertes publiées, `(genre, auteure, montant, protections)` dans l'ordre de publication (VC, VT, MP, puis
     non-convertis, convertis et robots à bord, NBL-D356 ; auteures dans l'ordre de leurs identifiants), parts de NBL-D60
     au prorata de la puissance exacte. `protections` dit si l'auteure est un monde : une flotte et un monde peuvent porter
@@ -74,7 +74,7 @@ def route_trail(subject: str, player: str, path: tuple, ambush: Optional[Ambush]
 
 
 def _shield_force(world, player, bonus=0) -> NavalForce:
-    """Q22 : les VI et VP ont les caractéristiques d'un VC (R02 § III.5.1 p. 10 : « Il n'existe aucune différence
+    """Les VI et VP ont les caractéristiques d'un VC (R02 § III.5.1 p. 10 : « Il n'existe aucune différence
     (mise à part leur dénomination) entre les VI, VP et VC »), sans cargaison, au niveau ATT du propriétaire
     (+4 en Jihad, `bonus`, NBL-D356)."""
     return NavalForce(world.vi + world.vp, 0, 0, _ATTACK[player.att + bonus], _DEFENCE[player.defence], 1)

@@ -1,32 +1,13 @@
 """L'indicateur public des mises en valeur et leur formulaire (R02 § VI.6.2 pp. 33–35 ; NBL-D31, NBL-D35, NBL-D39).
 """
 
-from dataclasses import astuple
 import unittest
 
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_fleets import OwnFleet
-from nebula.partie.known_worlds import BlackHoleIntel, MevaWorldDetails, WorldDetails, WorldIntel
+from nebula.partie.known_worlds import BlackHoleIntel, MevaWorldDetails, WorldIntel
 from nebula.partie.order_choices import meva_places
-from nebula.partie.projection import project_report
-from nebula.partie.publication import PublishedReport
 from tests.regles.test_explorer_meva_turn import STATE
-
-
-WARNING = "Au-delà de {} places, tous les VC engagés seront perdus (D35)."
-
-
-def plain(details):
-    return WorldDetails(*astuple(details)[:8])
-
-
-def prior(player, turn=3, worlds=()):
-    fleets = {"A": ("FA",), "B": ("FB",), "C": ("FC",)}[player]
-    return Knowledge(STATE.game, player, turn, 3, worlds, tuple(OwnFleet(f, "W1", 2, 0, 0) for f in fleets))
-
-
-def report_of(result, player, worlds=()):
-    return PublishedReport._from_candidate(project_report(result, prior(player, worlds=worlds)))
 
 
 def view(count=3, *, seen=3, vc=3, extra=()):

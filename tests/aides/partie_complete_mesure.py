@@ -8,7 +8,7 @@
 
 `tours_amorce` à -1 : 5 à 10 tours, tirés au sort.
 
-Déroulement, comme dans `robotron_mi_partie` :
+Déroulement :
 
 - vrai départ de 7 à 10 joueurs, chaque classe au moins une fois, sur 40 à 70 mondes (moins ne suffit pas à séparer les
   départs) ; mondes libres retouchés, départ d'un Robotron robotisé une fois sur deux, une flotte sur deux à 25 à 35 VC ;
@@ -124,7 +124,7 @@ def code_of(err):
 
 FORMATS = {
     # nom : (joueurs min, max, largeur, hauteur, mondes de base, mondes par joueur au-delà du minimum, marge tirée)
-    "petit": (7, 10, 10, 9, 40, 7, 8),      # 40 à 70 mondes (à S1-c).
+    "petit": (7, 10, 10, 9, 40, 7, 8),      # 40 à 70 mondes.
     "moyen": (12, 16, 20, 18, 150, 30, 30),  # 12 à 16 joueurs, 150 à 300 mondes.
 }
 
@@ -215,7 +215,7 @@ def make_start(rng, seed, classes=CLASSES, fmt="petit", final_turn=None, treasur
         state = replace(state, treasures=draw_treasures(random.Random(seed * 7919 + 17), state, home_of,
                                                           treasures == "flottes"))
     _check_snapshot(state)
-    # Comme `DurableGame.create` : rapports privés des trésors du tour zéro (inventaire vide en S1-a).
+    # Comme `DurableGame.create` : rapports privés des trésors du tour zéro (inventaire vide).
     reports = seed_treasure_reports(state, reports)
     return state, reports, dict(start.bindings)
 
@@ -829,7 +829,7 @@ class Game(robots_mi_partie.Game):
         return None, (replay == result, result)
 
     def submit(self, pid, orders):
-        """Dépôt réel ; Chaque ordre refusé est compté une fois par code (`REFUS`, tours de fuzz)."""
+        """Dépôt réel ; chaque ordre refusé est compté une fois par code (`REFUS`, tours de fuzz)."""
         ok, errs = super().submit(pid, orders)
         refusals = getattr(self, "refusals", None)
         if refusals is not None:
@@ -1728,7 +1728,7 @@ def piracy_secret(report, orders):
 
 def emigrating_unobserved(report, orders):
     """Émigrations propres aux classes réunies (« E x P », « E x C », robots) vers un monde que le rapport
-    n'observe pas ce tour, comme `rm.entering_unobserved` pour « E x N » : le dépôt n'y pose qu'une condition
+    n'observe pas ce tour, comme `robots_mi_partie.entering_unobserved` pour « E x N » : le dépôt n'y pose qu'une condition
     (`place_a_verifier_au_poids_5`), la population et le plafond du jour n'étant pas publiés."""
     k = report.knowledge
     fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn
@@ -1744,7 +1744,7 @@ MINE_OPENING_CODES = ("mine_robotisee_main_d_oeuvre_hors_tranche", "surpopulatio
 
 
 def black_hole_exits(report, orders):
-    """Revue de S1 (B1, NBL-D306) : sauts directs vers un trou noir que la vue du joueur connaît. Le trou noir est
+    """Sauts directs vers un trou noir que la vue du joueur connaît. Le trou noir est
     connu, mais la sortie est tirée parmi tous les mondes ordinaires (NBL-D14) : ce qui attend la flotte à l'arrivée
     reste inconnu au dépôt. La perte de coques, elle, est prévisible : une levée de cargaison vivante n'est jamais
     excusée par cette sortie (`classify_alone`)."""
@@ -1753,7 +1753,7 @@ def black_hole_exits(report, orders):
 
 
 def classify_alone(g, report, orders, seedk, binding, bad):
-    # Revue de S1 (B1, NBL-D306) : un trou noir connu (`BlackHoleIntel`, sans `details`) n'est pas un monde non observé.
+    # Un trou noir connu (`BlackHoleIntel`, sans `details`) n'est pas un monde non observé.
     hidden = robots_mi_partie.entering_unobserved(report, orders, known_black_holes=True) | emigrating_unobserved(report, orders)
     if hidden:
         rest = tuple(o for o in orders if o.id not in hidden)
@@ -1762,7 +1762,7 @@ def classify_alone(g, report, orders, seedk, binding, bad):
             return "monde_non_observe"
         apart = chain(g.state, tuple(o for o in orders if o.id in hidden), seedk, binding)
         if code_of(other[1]) != code_of(bad[1]) and apart and code_of(apart[1]) == code_of(bad[1]):
-            # Revue de S1 (mesure de fin, graine 205, partie 2050023) : le lot lève pour deux causes indépendantes.
+            # Le lot lève pour deux causes indépendantes.
             # Les ordres vers un monde non observé lèvent à eux seuls le code mesuré ; le reste du lot lève un autre
             # code, classé à son tour : le lot n'est excusé que si ce reste l'est aussi (sinon « SEUL »).
             return "SEUL" if classify_alone(g, report, rest, seedk, binding, other) == "SEUL" else "monde_non_observe"
@@ -1874,7 +1874,7 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
         elif mode == "bot":
             stats["lots_amorce"] += len(lots)
             if warm_alone and lots and not base:
-                # Revue de S1 (M2, NBL-D308) : chaque lot d'amorce accepté est aussi résolu seul, puis suivi de trois
+                # Chaque lot d'amorce accepté est aussi résolu seul, puis suivi de trois
                 # tours sans ordre, comme un lot de fuzz (invariant NBL-D70) ; classé `bot|levee_reelle` ou
                 # `bot|<excuse>` dans `AMORCES_SEULES`.
                 for pid, (orders, report) in lots.items():
@@ -1902,7 +1902,7 @@ def game(seed, rng, warm, fuzz_turns, out, classes=CLASSES, traces=None, fmt="pe
                 combined_codes[(mode, code_of(err))] += 1
                 # Levée réelle si un lot seul lève déjà ce tour avec le même code (garde en défaut), sinon
                 # information cachée entre joueurs (ordres ou cargaisons d'autrui).
-                # Revue de S1 (M2, NBL-D308) : un lot seul qui lève n'est une levée réelle que si `classify_alone` ne
+                # Un lot seul qui lève n'est une levée réelle que si `classify_alone` ne
                 # l'excuse pas (monde non observé, sortie de trou noir, cargaison d'autrui) ; sinon son excuse est notée.
                 kinds = set()
                 for q in sorted(lots):

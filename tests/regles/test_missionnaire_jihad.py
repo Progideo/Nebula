@@ -28,7 +28,7 @@ from tests.aides.parties import avec, rapport
 from tests.partie.test_turns import H, TICK
 from tests.regles.test_missionnaire_conversion import motives, prior_view, seeded_draws, war
 from tests.regles.test_missionnaire_martyrs import (
-    STATE as M6_STATE, combat_state as m6_combat_state, finish as m6_finish, setup as m6_setup,
+    STATE as M6_STATE, finish as m6_finish, setup as m6_setup,
 )
 
 
@@ -358,38 +358,6 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual((gain(first, "K"), penalty(first, "K")), (4, 0))
 
 
-def jihad_state(rng, seed, profile=PROFILE):
-    """`combat_state` de `test_missionnaire_martyrs` avec les règles de `test_missionnaire_jihad`, avec Jihad et
-    compteurs de corruption tirés au hasard."""
-    state = m6_combat_state(rng, seed)
-    ids = [p.id for p in state.players]
-    roles = {p.id: p.role for p in state.players}
-    jihads = tuple(Jihad(m, rng.choice([i for i in ids if i != m]), rng.randint(1, state.turn - 1))
-                   for m in sorted(ids) if roles[m] == "missionnaire" and rng.random() < 0.6)
-    records = []
-    for w in state.worlds:
-        first = w.owner if w.owner is not None else (rng.choice(ids) if rng.random() < 0.4 else None)
-        counts = {i: rng.randint(1, 7) for i in ids if rng.random() < 0.3}
-        if w.owner is not None and rng.random() < 0.5:
-            counts[w.owner] = counts.get(w.owner, 0) + 1
-        if first is not None or counts:
-            records.append(WorldRecord(w.id, first, tuple(sorted(counts.items()))))
-    return replace(state, profile=profile, jihad=JihadLedger(jihads, tuple(records)))
-
-
-def jihad_orders(rng, state, ident):
-    roles = {p.id: p.role for p in state.players}
-    if roles[ident] != "missionnaire" and rng.random() < 0.9:
-        return ()
-    if rng.random() < 0.4:
-        return ()
-    target = rng.choice([p.id for p in state.players] + ["Z"])
-    orders = [Order(f"{ident.lower()}-j0", ident, J, ident, target)]
-    if rng.random() < 0.05:
-        orders.append(Order(f"{ident.lower()}-j1", ident, J, ident, rng.choice([p.id for p in state.players])))
-    return tuple(orders)
-
-
 def outcome(state, orders, seed):
     try:
         return finish(*orders, state=state, draws=seeded_draws(seed)), None
@@ -414,8 +382,8 @@ OVERKILL = "tir_en_jihad_destruction_complete_hors_tranche"
 def overkill_orders(rng, state, ident):
     """Ordres tirés au hasard pour la garde du dépôt (NBL-D63) : tirs de M sur E ou P, ripostes, fuites.
 
-    Aucun tir concentré de deux joueurs sur une même flotte : c'est la limite de la base que
-    M6 partage (le dépôt d'un joueur ignore les tirs des autres).
+    Aucun tir concentré de deux joueurs sur une même flotte : le dépôt d'un joueur ignore
+    les tirs des autres.
     """
     here = [f for f in state.fleets if f.vc + f.vt]
     own = [f for f in here if f.owner == ident]
@@ -443,8 +411,7 @@ def overkill_orders(rng, state, ident):
 
 
 class JihadOverkillTests(unittest.TestCase):
-    """Un tir en Jihad qui peut vider une flotte de la cible est admis au dépôt (NBL-D191) : la base le résout (P8,
-    NBL-D163) et le dépôt l'accepte, sans levée à la résolution (NBL-D63)."""
+    """Un tir en Jihad qui peut vider une flotte de la cible est admis au dépôt (NBL-D191) et se résout (NBL-D163)."""
 
     def test_large_enough_fleet_is_accepted(self):
         # Pire cas : DEF 1 inconnu, cargaison pleine (coefficient doublé) : 3 × 2 = 6 pertes au plus.
@@ -454,13 +421,13 @@ class JihadOverkillTests(unittest.TestCase):
         result = finish(fire, state=state)
         self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 3})
         self.assertEqual(gain(result, "M"), 6)
-        # Six VC : refusés autrefois, acceptés désormais (NBL-D191).
+        # Six VC : assez pour vider la flotte, et pourtant admis (NBL-D191).
         six = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), jihads=(Jihad("M", "E", 1),))
         self.assertEqual(submit_codes(six, "M", (fire,)), set())
 
     def test_multi_turn_fuzz_no_refusal_at_resolution(self):
         """Deux tours avec ordres puis deux sans ordre : aucun lot accepté ne lève à la résolution,
-        sauf une limite de la base que M6 lève aussi, sur le même lot sans déclaration."""
+        sauf si le même lot sans déclaration lève aussi."""
         rng = random.Random(20261223)
         stats = Counter()
         for seed in range(150):

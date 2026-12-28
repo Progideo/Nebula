@@ -4,11 +4,9 @@
 import gc
 import unittest
 
-from nebula.regles.orders import Action, Order, RouteOrder
+from nebula.regles.orders import Action, Order
 from nebula.regles.state import Fleet, World
-from tests.aides import parties
 from tests.aides.parties import avec
-from tests.partie.test_turns import H, TICK
 
 
 def tearDownModule():
@@ -17,17 +15,6 @@ def tearDownModule():
 
 def world(ident, links, owner=None, population=5, cap=8, industries=0, mp=5, vp=0, vi=0, mining=0):
     return World(ident, tuple(sorted(links)), (1, 2), owner, population, cap, industries, mp, mining, vp, vi)
-
-
-def deposit(state, player, *orders):
-    """Codes d'erreur du vrai dépôt (`GameTurns.submit`) d'une partie ouverte sur l'instantané."""
-    app = parties.partie(state, lambda: H - TICK)
-    review = app.submit("compte-" + player.lower(), state.turn, tuple(orders)).review
-    return {d.code for d in review.diagnostics if d.severity == "erreur"}
-
-
-def route(ident, fleet, *path, player="A"):
-    return RouteOrder(ident, player, Action.ROUTE, fleet, None, None, tuple(path))
 
 
 class BlockadeBudgetDependentsTests(unittest.TestCase):

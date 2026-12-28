@@ -1,4 +1,4 @@
-"""La construction de vaisseaux et ce qu'elle consomme (R02 § IV, poids 3 ; stocks au poids 11)."""
+"""Un VT construit ce tour se transfère, mais comme un VT, jamais comme un VC (R02 § IV, poids 3 et 11)."""
 
 from dataclasses import replace
 import unittest
@@ -17,10 +17,6 @@ def player(p):
 
 SHIPYARD = avec(STATE, profile=COMPLETE_PROFILE, players=tuple(map(player, STATE.players)))
 VT = replace(BUILD, id="vt", action=Action.BUILD_VT, amount=1)
-VI = Order("vi", "A", Action.BUILD_VI, "A0", amount=1)
-VP = replace(VI, id="vp", action=Action.BUILD_VP)
-
-
 class ShipyardTests(unittest.TestCase):
 
 

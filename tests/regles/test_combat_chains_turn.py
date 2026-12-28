@@ -4,13 +4,10 @@ from dataclasses import replace
 from itertools import permutations
 import unittest
 
-from nebula.partie.knowledge import Knowledge
-from nebula.partie.known_fleets import DetailedFleet, OwnFleet, TotalFleet
-from nebula.partie.known_worlds import WorldIntel
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet, FrozenOrders, ObservationResearchPlayer, World
-from tests.aides.parties import avec, etat, rapport, resoudre
+from tests.aides.parties import avec, etat, resoudre
 
 
 STATE = etat(
@@ -34,18 +31,6 @@ def no_draw(*_):
 
 def resolve(*orders, state=STATE):
     return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), no_draw)
-
-
-def own_report(viewer):
-    own = next(f for f in STATE.fleets if f.owner == viewer)
-    cls = DetailedFleet if viewer == "A" else TotalFleet
-    visible = tuple(cls(f.id, f.owner, f.world, f.vc, 0) if viewer == "A"
-                    else cls(f.id, f.owner, f.world, f.vc)
-                    for f in STATE.fleets if f.owner != viewer)
-    knowledge = Knowledge(STATE.game, viewer, STATE.turn - 1, 3,
-                          (WorldIntel("N", 3, ("S",)), WorldIntel("S")),
-                          (OwnFleet(own.id, own.world, own.vc, 0, 0),))
-    return rapport(knowledge, visible)
 
 
 def counts(frame):

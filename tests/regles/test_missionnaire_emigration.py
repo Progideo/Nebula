@@ -40,9 +40,9 @@ from tests.regles.test_missionnaire_possession import DurableGame_reopen, dossie
 PROFILE = COMPLETE_PROFILE
 STATE = replace(M3_STATE, profile=PROFILE)
 EN, EC, EP = Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS
-# Relevé de blocage qui change à l'étape de capture : limite de la base (P2).
+# Relevé de blocage qui change à l'étape de capture.
 CAPTURE_STEP_SURVEY = frozenset(("blocage_industriel_variable_hors_tranche",))
-# Refus propres au Jamais levés à la résolution d'un lot accepté.
+# Refus propres à l'émigration de convertis, jamais levés à la résolution d'un lot accepté.
 M4_CODES = frozenset(("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants",
                       "emigration_populations_insuffisantes"))
 
@@ -397,7 +397,7 @@ def emigration_orders(rng, state, ident):
     """« E x N », « E x C » et « E x P », plus des postures du poids 1.
 
     Les déplacements, tirs et transferts de `test_missionnaire_conversion` font surtout lever les limites de la base
-    (blocage variable) : M3 les recette déjà ; ici, le tour 4 vise l'émigration.
+    (blocage variable) : `test_missionnaire_conversion` les couvre déjà ; ici, le tour 4 vise l'émigration.
     """
     orders = []
     for f in state.fleets:
@@ -405,7 +405,7 @@ def emigration_orders(rng, state, ident):
             orders.append(Order(f"{ident.lower()}-p{len(orders)}", ident,
                                 Action.SET_PEACE if not f.peaceful else Action.SET_WAR, f.id))
     counts = {c.world: c.count for c in state.converts}
-    # Évitait la limite de la base `emigration_et_blocage_hors_tranche` (non contrôlée au dépôt, « M09d »), levée depuis
+    # Évitait la limite de la base `emigration_et_blocage_hors_tranche`, levée depuis
     # NBL-D103 ; le tirage est gardé pour les mesures de `test_missionnaire_emigration` : ni départ ni arrivée sur un
     # monde où un autre joueur a des VC en guerre. Une flotte en paix peut passer en guerre au poids 1 : toute flotte
     # étrangère armée compte.
@@ -449,7 +449,7 @@ def outcome(state, orders, seed):
 
 
 class ThreeTurnFuzzTests(unittest.TestCase):
-    """Critère du lot : aucun refus à la résolution imputable à M4, et aucun refus aux tours sans ordre."""
+    """Aucun refus propre à l'émigration à la résolution, et aucun refus aux tours sans ordre."""
 
     def test_three_turns_the_last_two_without_orders(self):
         rng = random.Random(20261215)
@@ -474,8 +474,7 @@ class ThreeTurnFuzzTests(unittest.TestCase):
                     code, base_code = refusal_code(refusal), refusal_code(base_refusal)
                     self.assertNotIn(code, M4_CODES | MISSIONARY_CODES)
                     self.assertIsNotNone(base_refusal)
-                    # La base s'arrête plus tôt à l'étape de capture (enveloppes), là où NBL-D48/NBL-D52 laissent M4
-                    # aller jusqu'à la reprise du relevé (NBL-D55).
+                    # Sans Missionnaire, le refus peut venir plus tôt, à l'étape de capture (NBL-D48, NBL-D55).
                     self.assertTrue(code == base_code
                                     or {code, base_code} <= BASE_CAPTURE_STEP | CAPTURE_STEP_SURVEY)
                     stats["tour_4_refus_de_la_base"] += 1
@@ -505,9 +504,6 @@ class ThreeTurnFuzzTests(unittest.TestCase):
                     "conflits_a_l_arrivee", "conflits_de_foi", "prises_par_conversion", "depots_repris",
                     "refus_m4_au_depot"):
             self.assertGreater(stats[key], 0, (key, stats))
-
-
-PROTECTIONS = (Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)
 
 
 if __name__ == "__main__":

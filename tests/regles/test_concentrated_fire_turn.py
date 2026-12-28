@@ -14,10 +14,6 @@ STATE = avec(BASE, profile=COMPLETE_PROFILE,
 C_TO_B = Order("tour-c", "C", Action.FIRE, "FC", "FB")
 
 
-def record(fleets, ident):
-    return next(f for f in fleets if f.id == ident)
-
-
 def run(*orders, state=STATE):
     return resolve(*orders, state=state)
 

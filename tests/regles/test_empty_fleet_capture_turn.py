@@ -75,7 +75,7 @@ class EmptyFleetCaptureTests(unittest.TestCase):
         self.assertEqual(record(result.final.fleets, A_EMPTY.id), A_EMPTY)
         self.assertEqual(tuple((e.subject, e.player) for e in result.events if e.kind == "capture_flotte_vide"),
                          ((B_EMPTY.id, "A"), (NEUTRAL.id, "A")))
-        # V6 prend les deux enveloppes pour A comme NBL-D15, le monde reste neutre (NBL-D105).
+        # A prend les deux enveloppes (NBL-D15) ; le monde, lui, reste neutre (NBL-D105).
         fallback = run(state=replace(initial, profile=COMPLETE_PROFILE))
         self.assertEqual((fallback.final.worlds, fallback.final.fleets), (result.final.worlds, result.final.fleets))
 

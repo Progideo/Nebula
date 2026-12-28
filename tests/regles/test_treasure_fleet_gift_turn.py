@@ -5,7 +5,6 @@ import unittest
 
 from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from nebula.regles.treasure_inventory import TreasureLocation
 from tests.regles.test_research_turn import record
 from tests.regles.test_treasure_fleet_move_turn import MOVE
 from tests.regles.test_treasure_transfer_turn import INITIAL as TRANSFER_INITIAL
@@ -13,7 +12,6 @@ from tests.regles.test_treasure_unload_turn import DIAMOND, PIECE, RELIC, SUPPOR
 from tests.regles.test_world_gift_turn import GIFT as GIFT_WORLD, published, run
 
 
-WORLD, FLEET = TreasureLocation.WORLD, TreasureLocation.FLEET
 GIVE = Order("cadeau-flotte-B", "B", Action.GIFT_FLEET, SUPPORT.id, "C")
 INITIAL = replace(TRANSFER_INITIAL, profile=COMPLETE_PROFILE)
 

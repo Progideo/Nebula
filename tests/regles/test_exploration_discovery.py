@@ -4,15 +4,6 @@ from dataclasses import FrozenInstanceError
 from unittest import TestCase
 
 from nebula.regles.exploration import Discovery, ExplorationMemory, discover, observation_points
-from nebula.regles.state import World
-
-
-P = "Explorateur A"
-OTHER = "Joueur B"
-
-
-def site(ident, *, owner=None, vi=0, vp=0, kind="ordinaire"):
-    return World(ident, (), (0, 0), owner, 1, 1, 0, 0, 0, vp, vi, kind=kind)
 
 
 class ExplorationDiscoveryTests(TestCase):

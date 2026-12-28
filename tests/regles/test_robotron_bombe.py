@@ -8,7 +8,6 @@ larguée sur un monde, celui-ci est entièrement détruit » ; « L'ordre de lar
 détruits), § VIII.1 p. 47 (poids 14 et 15), notations p. 49 (`F#102`, `M#28`). NBL-D96 à NBL-D102.
 """
 
-from collections import Counter, defaultdict
 from dataclasses import asdict, replace
 from datetime import timedelta
 import unittest
@@ -19,7 +18,7 @@ from nebula.partie.known_fleets import BombTotalFleet, OwnBombFleet, carries_bom
 from nebula.partie.known_worlds import BombedWorldIntel
 from nebula.partie.report_matches import bombs_report_matches
 from nebula.partie.turn_records import TurnFlowError
-from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
+from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import BombLedger, Fleet
 from tests.aides.parties import avec, resoudre
 from tests.partie.test_turns import H, TICK
@@ -31,7 +30,6 @@ from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
-BASE = COMPLETE_PROFILE
 DROP, BUILD = Action.DROP_BOMB, Action.BUILD_BOMB
 MOTIVE, INDUSTRY_MOTIVE = "bombes_larguees", "industries_detruites"
 # Carte de `test_robotron_emigration` : M0 (Robotron M, 10 robots, 10 industries) et P0 (Empereur P, 10 robots, 10
@@ -82,118 +80,6 @@ def razed(w):
 
 
 # --- Tirage : bombes ajoutées aux générateurs de `test_robotron_combat` à `test_robotron_emigration`
-
-
-def bomb_state(rng, seed):
-    """Départ de `emigration_state` (`test_robotron_emigration`), avec des bombes et des flottes assez grandes pour en
-    construire.
-
-    Une flotte sur quatre transporte une bombe (`F#`), toute classe et neutres compris ; trois fois sur dix,
-    une flotte reçoit 20 à 35 VC, parfois sans aucun VT (une bombe la viderait). Une fois sur cinq, un monde
-    ordinaire est déjà marqué bombé.
-    """
-    state = robotron_emigration.emigration_state(rng, seed)
-    fleets = [replace(f, vc=f.vc + rng.randint(20, 35), vt=f.vt if rng.random() < 0.7 else 0)
-              if rng.random() < 0.3 else f for f in state.fleets]
-    carriers = sorted(f.id for f in fleets if rng.random() < 0.25)
-    marked = sorted(w.id for w in state.worlds if w.kind == "ordinaire" and rng.random() < 0.05)
-    return avec(state, game=f"r7-{seed}", profile=PROFILE, fleets=tuple(fleets),
-                   bombs=BombLedger(tuple(carriers), tuple(marked)))
-
-
-def bomb_orders(rng, state, ident):
-    """Lot de `test_robotron_emigration` puis bombes, tirées de l'instantané sans filtre de tranche (refus compris).
-
-    Une flotte porteuse largue sa bombe une fois sur deux (ses autres ordres exclusifs retirés quatre fois sur cinq) ;
-    une flotte d'au moins 25 VC en construit une deux fois sur cinq, une autre parfois (refus). Rarement : largage
-    sans bombe, construction en double. Une fois sur deux, seuls quelques ordres de `test_robotron_emigration`.
-    """
-    orders = list(robotron_emigration.emigration_orders(rng, state, ident))
-    if rng.random() < 0.5:
-        orders = rng.sample(orders, min(len(orders), rng.randint(0, 3)))
-    carriers = set(state.bombs.fleets)
-    out = []
-
-    def new(action, fleet):
-        out.append(Order(f"{ident.lower()}-b{len(out)}", ident, action, fleet))
-
-    for f in state.fleets:
-        if f.owner != ident:
-            continue
-        if f.id in carriers and rng.random() < 0.5 or rng.random() < 0.02:
-            if rng.random() < 0.8:
-                orders = [o for o in orders if not (o.subject == f.id and CATALOGUE[o.action].exclusive)]
-            new(DROP, f.id)
-        if rng.random() < (0.4 if f.vc >= 25 else 0.03):
-            new(BUILD, f.id)
-            if rng.random() < 0.03:
-                new(BUILD, f.id)
-    orders += out
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_robotron_bombe` sur un tour publié : mondes rasés, registre des bombes, VC des
-    constructions, points, visibilité ; sans bombe larguée, ceux de `test_robotron_emigration` (robots, points des
-    populations tuées)."""
-    hit = {e.subject: e.player for e in result.events if e.kind == "monde_bombe"}
-    dropped = Counter(e.player for e in result.events if e.kind == "largage_bombe")
-    carriers_out = {e.subject for e in result.events if e.kind == "largage_bombe"}
-    built = {e.subject for e in result.events if e.kind == "construction_bombe"}
-    stats["bombes_larguees"] += sum(dropped.values())
-    stats["mondes_bombes"] += len(hit)
-    stats["bombes_construites"] += len(built)
-    if not hit:
-        robotron_emigration.check_turn(stats, state, result, app)
-    opening = state.bombs or BombLedger()
-    stats["registre_incoherent"] += result.bombs != BombLedger(
-        tuple(sorted(set(opening.fleets) - carriers_out | built)), tuple(sorted(set(opening.worlds) | set(hit))))
-    landed = defaultdict(set)  # Robots lancés sur le monde bombé au même tour (NBL-D239).
-    for e in result.events:
-        if e.kind == "attaque_robots" and e.target in hit:
-            landed[e.target].add(e.player)
-    for ident in hit:
-        w = world(result, ident)
-        if ident in landed:
-            # La bombe d'abord, puis les robots prennent le monde rasé (ou le laissent neutre et vide, A4).
-            stats["bombe_et_robots"] += 1
-            stats["monde_bombe_incoherent"] += (
-                (w.cap, w.industries, w.vi, w.vp, w.mp) != (0, 0, 0, 0, 0)
-                or (ident in result.robots) != (w.owner is not None)
-                or w.owner not in landed[ident] | {None} or bool(w.population) != (w.owner is not None))
-            continue
-        stats["monde_bombe_incoherent"] += not razed(w) or ident in result.robots
-    before = {f.id: f for f in result.phase("14").fleets}
-    after = {f.id: f for f in result.phase("capture").fleets}
-    roles = {p.id: p.role for p in state.players}
-    for ident in built:
-        stats["vc_de_bombe_incoherents"] += after[ident].vc != before[ident].vc - 25 or not after[ident].vc + after[ident].vt
-    killed, humans = Counter(), Counter()
-    for e in result.events:
-        if e.kind == "industries_detruites_par_bombe":
-            killed[e.player] += e.amount
-        elif e.kind == "populations_tuees_par_bombe":
-            humans[e.player] += e.amount
-        elif (e.kind == "populations_tuees" and e.phase == "5" and roles[e.player] != "robotron"
-              and result.robot_cargo is None):
-            # −1 par humain tué par les robots émigrés d'un Empereur ou d'un Antiquaire (NBL-D219). Dès
-            # `test_robotron_cargaison`, `test_robotron_cargaison.without_landing_kills` retire ces points avant ce
-            # contrôle.
-            humans[e.player] += e.amount
-    for p in state.players:
-        got = points(result, p.id)
-        if roles[p.id] == "robotron":
-            stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(INDUSTRY_MOTIVE)) != (
-                200 * dropped[p.id], 2 * killed[p.id])
-        else:
-            stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(robotron_attaque.MOTIVE)) != (
-                -100 * dropped[p.id] or None, -humans[p.id] or None)
-            stats["motif_a_tort"] += INDUSTRY_MOTIVE in got
-        report = app.report("c-" + p.id)
-        stats["bombes_publiees_incoherentes"] += not bombs_report_matches(report, result.bombs)
-        published = repr(asdict(report))
-        stats["fuite_bombe"] += "largage_bombe" in published or "monde_bombe" in published
 
 
 class RulesTests(unittest.TestCase):

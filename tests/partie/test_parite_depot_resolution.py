@@ -60,9 +60,9 @@ class MineBlockadeTests(unittest.TestCase):
         result = run(state=replace(MINE, profile=COMPLETE_PROFILE))
         self.assertEqual((a0(result).mp, a0(result).active), (26, 25))
 
-    def test_a_change_of_the_survey_during_the_turn_is_resumed_since_p2(self):
-        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1 ; refus avant P2,
-        # relevé repris depuis NBL-D103 (voir `VariableBlockadeTests`).
+    def test_a_change_of_the_survey_during_the_turn_is_resumed(self):
+        # Une flotte en guerre qui arrive sur la mine change le relevé du poids 1, qui est repris
+        # (NBL-D103, voir `VariableBlockadeTests`).
         arriving = set_fleet(set_fleet(MINE, "FB", world="N"), "FA", world="A0")
         arrival = Order("arrivee", "B", Action.MOVE, "FB", "A0")
         departure = Order("depart", "A", Action.EMIGRATE, "A0", "N", amount=1)
@@ -83,15 +83,15 @@ class MineWorkforceTests(unittest.TestCase):
     """NBL-D13 à la mise au point dans les profils du blocage qui ne l'avaient pas (NBL-D89)."""
 
     def test_a_besieged_mine_no_longer_refuses_the_next_turn(self):
-        # Limite de NBL-D55 levée : A0, mine d'A de capacité 1 au compteur 1, 10 industries,
+        # A0, mine d'A de capacité 1 au compteur 1, 10 industries,
         # 5 habitants (plafond 5), 3 MP, 1 VI ; 10 VC de B en guerre. Le siège ramène
-        # l'activité à 0 et A0 extrait 1 MP (4 MP), avant comme après P4.
+        # l'activité à 0 et A0 extrait 1 MP (4 MP).
         state = avec(MINE, fleets=tuple(f for f in MINE.fleets if f.id != "FA"),
                         worlds=tuple(replace(w, industries=10, population=5, cap=5, mp=3, vi=1, vp=0)
                                      if w.id == "A0" else w for w in MINE.worlds))
         first = run(state=state)
         self.assertEqual((a0(first).mp, a0(first).active), (4, 0))
-        # Depuis P4 : 5 habitants, 1 à l'extraction ; 4 industries possibles, toutes bloquées.
+        # 5 habitants, 1 à l'extraction ; 4 industries possibles, toutes bloquées.
         second = idle_turns(state, first, 1)
         self.assertIn(Event("1", "blocage_industriel", "A0", "A", amount=4), second.events)
         self.assertEqual((a0(second).population, a0(second).mp, a0(second).active), (5, 5, 0))
@@ -172,7 +172,6 @@ class VariableBlockadeTests(unittest.TestCase):
     Oracle R02 p. 22 (`situation_blocage_industriel.STATE`, `blocage-industriel/1`) : A0, monde d'A de
     30 industries, 100 habitants, 25 MP, 3 VI et 1 VP ; FA, 2 VC d'A en paix ; FB, 10 VC de B
     en guerre. Défense 9 : 1 UP bloquée au poids 1, budget 24 UP, 24 industries actives sans ordre.
-    Chaque cas est refusé avant P2 (`before_p2`) et résolu depuis.
     """
 
     def outcome(self, *orders, state=STATE, code="blocage_industriel_variable_hors_tranche"):
@@ -331,8 +330,7 @@ class CaptureTests(unittest.TestCase):
 
     def test_neutral_protections_are_a_war_camp(self):
         # N neutre, sans population, 1 VI ; FA (4 VC d'A) en guerre ; FV, enveloppe d'E. Le VI du neutre et FA font deux
-        # camps : FV devient neutre, en guerre ; N garde son VI. v7 porte NBL-D15, pas les protections du neutre ;
-        # `neutralisation-mines/1` non plus.
+        # camps : FV devient neutre, en guerre ; N garde son VI.
         result = self.check((V7, COMPLETE_PROFILE, V6), "enveloppe_protection_neutre_hors_tranche",
                             {"population": 0, "vi": 1}, armed("FA", "A", 4), envelope("FV", "E"))
         self.assertEqual(self.fleet(result, "FV"), envelope("FV", None, peaceful=False))
@@ -372,18 +370,6 @@ def deposit_codes(state, *orders, player="A", car=True):
     own_car = next(p.car for p in state.players if p.id == player) if car else None
     review = validate(view, state.profile, orders, foreign_fleets=foreign, own_car=own_car)
     return {d.code: d.orders for d in review.diagnostics if d.severity == "erreur"}, review
-
-
-def submitted(state, player, *orders):
-    """Erreurs du dépôt réel (`GameTurns.submit`), qui lit la CAR de la fiche du joueur."""
-    from nebula.partie.turn_records import Mode
-    from nebula.partie.turns import GameTurns
-    from tests.partie.test_turns import H, TICK
-    reports = tuple(rapport(*parties.vue(state, p.id)) for p in state.players)
-    app = GameTurns({"c-" + p.id: p.id for p in state.players}, reports, clock=lambda: H - TICK, mode=Mode.AUTOMATED)
-    app.open(state, H)
-    review = app.submit("c-" + player, state.turn, orders).review
-    return {d.code for d in review.diagnostics if d.severity == "erreur"}
 
 
 def p6_galaxy(profile, n, *fleets):
@@ -510,7 +496,7 @@ def fire(ident, player, shooter, target, conditional=False):
 
 
 def p8_check(test, state, orders, code, idle=3):
-    """Refusé sous `before_p8` avec `code`, résolu ensuite, et les `idle` tours suivants sans ordre aussi."""
+    """Le lot est résolu, et les `idle` tours suivants sans ordre aussi."""
     result = played(state, *orders)
     p3_idle_turns(state, result, idle)
     return result
@@ -646,7 +632,7 @@ class TraversalTests(unittest.TestCase):
     Embuscades) » : un trajet par un monde dont les protections sont visées lit l'état d'après ces tirs."""
 
     def test_a_route_through_a_world_whose_protections_are_destroyed_passes(self):
-        # N, monde d'E à 1 VI : FA (4 VC) le détruit ; FB passe par N vers E0. Le dépôt de P6 l'admet (tir de l'auteur).
+        # N, monde d'E à 1 VI : FA (4 VC) le détruit ; FB passe par N vers E0. Le dépôt l'admet : l'auteur tire lui-même.
         for profile in (V7, COMPLETE_PROFILE, COMPLETE_PROFILE):
             state = galaxy(profile, {"owner": "E", "vi": 1}, armed("FA", "A", 4),
                            armed("FB", "A", 3, world="A0"))

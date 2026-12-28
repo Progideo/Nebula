@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from nebula.partie.known_fleets import TotalFleet
 from nebula.partie.known_worlds import WorldDetails
-from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec, rapport
 from tests.regles.test_ambush_turn import STATE as AMBUSH, report
@@ -15,10 +15,6 @@ from tests.regles.test_research_turn import record
 STATE = avec(AMBUSH, profile=COMPLETE_PROFILE, final_turn=4,
                 fleets=(*AMBUSH.fleets, Fleet("chasseur", "A", "B0", 6, 0, 0),
                         Fleet("transport", "B", "B0", 0, 1, 1)))
-FIRE = Order("tir-distinct", "A", Action.FIRE, "chasseur", "transport")
-REFEREE = "compte-arbitre-fictif"
-
-
 def previous_reports():
     a, b = (report(prior, STATE) for prior in (A_REPORT, B_REPORT))
     home = record(STATE.worlds, "B0")

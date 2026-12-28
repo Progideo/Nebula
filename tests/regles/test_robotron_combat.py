@@ -21,7 +21,7 @@ from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action, Order, RouteOrder
 from nebula.regles.result import following_snapshot
 from nebula.regles.state import Fleet, FrozenOrders, MiningWorld, World
-from tests.aides.parties import avec, etat, rapport, resoudre
+from tests.aides.parties import avec, rapport, resoudre
 from tests.partie.test_turns import H, TICK
 from tests.regles.test_missionnaire_conversion import STATE as M3_STATE, prior_view, seeded_draws, war
 
@@ -71,10 +71,6 @@ def motives(result, ident):
 
 def lost(result, ident):
     return {e.kind: e.amount for e in result.events if e.subject == ident and e.kind.startswith("perte_")}
-
-
-def traces(result):
-    return [(e.subject, e.player, e.target, e.amount) for e in result.events if e.kind == TRACE]
 
 
 def as_emperors(state, profile=BASE):
@@ -187,7 +183,7 @@ class GuardTests(unittest.TestCase):
 
     def test_empty_target(self):
         state = setup(war("FM", "M", "E0", 6), Fleet("FZ", "E", "E0", 0, 0, 0, False), war("FE", "E", "E0", 30))
-        # Sans effet depuis P8 (NBL-D164), le tir sur une enveloppe publiée n'est plus refusé (NBL-D191).
+        # Un tir sur une flotte vide est sans effet (NBL-D164) ; le dépôt l'admet (NBL-D191).
         shot = Order("m", "M", FIRE, "FM", "FZ")
         self.assertNotIn("combat_flotte_vide_hors_tranche", deposit(state, "M", shot))
         self.assertIsNone(chain(state, (shot,), 0, 3))
@@ -219,16 +215,16 @@ class GuardTests(unittest.TestCase):
                 # Résolu ici (DEF 1), mais le DEF de J n'est pas publié : au pire (12), 2 VC et 3 VT en laissent une.
                 ((Order("b", "M", Action.TRANSFER_VC_TO_VI, "FM", None, 1),), None)):
             with self.subTest(orders=len(orders), amount=orders[0].amount):
-                self.assertIsNone(refusal(state, shot, *orders))  # NBL-D12 (NBL-D163).
-                self.assertEqual(deposit(state, "M", shot, *orders), set())  # NBL-D191.
+                self.assertIsNone(refusal(state, shot, *orders))  # Résolu (NBL-D163).
+                self.assertEqual(deposit(state, "M", shot, *orders), set())  # Admis au dépôt (NBL-D191).
                 self.assertIsNone(chain(state, (shot, *orders), 0, 3))
                 self.assertEqual(deposit(state, "M", *orders), set())
         self.assertEqual(deposit(state, "M", shot), set())
         # VP versés par une autre flotte de l'auteur vers un monde qui n'a que des VI.
         vi_only = setup(war("FM", "M", "J0", 3), war("GM", "M", "J0", 3), J0={"vi": 1, "population": 3})
         to_vp = Order("b", "M", Action.TRANSFER_VC_TO_VP, "GM", None, 2)
-        self.assertIsNone(refusal(vi_only, shot, to_vp))  # NBL-D12 ; la garde refuse toujours (NBL-D163).
-        self.assertEqual(deposit(vi_only, "M", shot, to_vp), set())  # NBL-D191.
+        self.assertIsNone(refusal(vi_only, shot, to_vp))  # Résolu (NBL-D163).
+        self.assertEqual(deposit(vi_only, "M", shot, to_vp), set())  # Admis au dépôt (NBL-D191).
         self.assertIsNone(chain(vi_only, (shot, to_vp), 0, 3))
         self.assertEqual(deposit(vi_only, "M", shot), set())
         # Destruction totale certaine au DEF maximal, protections du lot comprises : acceptée et résolue.
@@ -313,7 +309,7 @@ class GuardTests(unittest.TestCase):
         return {bad[1] for k in range(seeds) if (bad := chain(state, orders, k, idle))}
 
     def test_route_longer_than_the_dep_after_research(self):
-        # B1 : DEP 3 de M, crédit 8 sur 10 UP par niveau. 1 UP de recherche ne suffit pas pour
+        # DEP 3 de M, crédit 8 sur 10 UP par niveau. 1 UP de recherche ne suffit pas pour
         # 4 sauts : l'aperçu l'admet sous condition, la base lève `dep_insuffisant`.
         state = setup(war("FM", "M", "M0", 4, peaceful=True), war("FQ", "M", "N", 1, peaceful=True),
                       players={"M": {"dep_credit": 8}}, M0={"industries": 10, "population": 20, "mp": 30})
@@ -326,7 +322,7 @@ class GuardTests(unittest.TestCase):
         self.assertIsNone(refusal(state, route, enough))
 
     def test_war_on_a_protected_industrial_mine(self):
-        # B3 : E0, mine d'E (4 industries, 5 VP). Depuis NBL-D55, la base relève le blocage d'une
+        # E0, mine d'E (4 industries, 5 VP). Depuis NBL-D55, la base relève le blocage d'une
         # mine : la mise en guerre seule se résout ; depuis NBL-D103, la garde l'accepte, et
         # la base reprend le relevé quand les VC d'une flotte en guerre changent en cours de tour.
         mine = {"industries": 4, "vp": 5, "population": 20, "cap": 30}
@@ -436,19 +432,19 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.draws_raising(safe, conv, idle=1), set())
 
     def test_capture_risk_is_incremental(self):
-        # FE (E, attitude non publiée) et l'enveloppe neutre FX sur N vide. Si FE est en guerre, la base lève déjà sans
-        # aucun ordre : le départ en paix de FM n'y change rien.
+        # FE (E, attitude non publiée) et l'enveloppe neutre FX sur N vide. Que FE soit en guerre ou non, le départ en paix
+        # de FM est admis et le tour se résout.
         state = setup(war("FM", "M", "N", 2, peaceful=True), war("FE", "E", "N", 3, peaceful=True),
                       Fleet("FX", None, "N", 0, 0, 0, False), N={"population": 0})
         move = Order("m", "M", Action.MOVE, "FM", "M0")
         self.assertEqual(deposit(state, "M", move), set())
         self.assertEqual(self.draws_raising(state, move, idle=3), set())
         hostile = avec(state, fleets=tuple(replace(f, peaceful=False) if f.id == "FE" else f for f in state.fleets))
-        # Depuis NBL-D105, la base attribue FX à E (NBL-D15) : plus de levée sans ordre.
+        # En guerre, E prend FX (NBL-D15, NBL-D105).
         self.assertEqual(self.draws_raising(hostile), set())
 
     def test_other_profiles_are_unchanged_at_deposit(self):
-        # La garde ne vaut que pour `robotron-combat/1` : la base accepte le même tir au dépôt.
+        # Sans Robotron, le même tir est admis au dépôt.
         state = setup(war("FM", "M", "E0", 6), war("FE", "E", "E0", 3))
         fire = Order("m", "M", FIRE, "FM", "FE")
         self.assertEqual(deposit(as_emperors(state), "M", fire), set())
@@ -475,182 +471,6 @@ class VisibilityTests(unittest.TestCase):
 
 # --- Tirage non biaisé, sur les vrais rapports publiés -------------------------------------------
 
-MAXIMA = {"robotron": (10, 10), "empereur": (12, 10), "antiquaire": (10, 12)}
-ROLES = (("R", "robotron"), ("S", "robotron"), ("E", "empereur"), ("A", "antiquaire"))
-RESEARCH = (Action.RESEARCH_ATT, Action.RESEARCH_DEF, Action.RESEARCH_CAR, Action.RESEARCH_DEP,
-            Action.RESEARCH_RAD, Action.RESEARCH_ALI)
-
-
-def fuzz_state(rng, seed):
-    """Petite galaxie : deux Robotrons, un Empereur, un Antiquaire ; ATT, DEF, DEP, RAD, ALI et crédits aléatoires.
-
-    Mondes industriels, protections (souvent mixtes), stocks de MP, mondes possédés en surpopulation
-    (jusqu'au plafond plus 10), mines possédées (protégées ou non, industrielles ou non) ou neutres ;
-    chaîne de mondes (longs trajets) et raccourcis ; DEP de 3 à 7 avec crédit ; flottes de 1 à 25
-    vaisseaux, VT souvent chargés, postures aléatoires, le plus souvent dans une à trois orbites
-    communes (dont les mines).
-    """
-    from nebula.regles.state import ObservationResearchPlayer
-    count = rng.randint(5, 8)
-    ids = [f"W{i}" for i in range(count)]
-    links = {w: set() for w in ids}
-    for i in range(count - 1):
-        links[ids[i]].add(ids[i + 1])
-        links[ids[i + 1]].add(ids[i])
-    for _ in range(rng.randint(0, count // 2)):
-        a, b = rng.sample(ids, 2)
-        links[a].add(b)
-        links[b].add(a)
-    owners = [p for p, _ in ROLES]
-    rng.shuffle(owners)
-    worlds = []
-    for i, w in enumerate(ids):
-        owner = owners[i] if i < 4 else (rng.choice(owners) if rng.random() < 0.4 else None)
-        population = rng.randint(1, 40) if owner else rng.choice((0, 0, rng.randint(1, 15)))
-        cap = rng.randint(population, population + 30)
-        industries = rng.choice((0, rng.randint(1, 10), rng.randint(5, 25))) if owner else 0
-        if owner and rng.random() < 0.25:
-            cap = max(1, population - rng.randint(1, 10))  # Surpopulation d'ouverture.
-            industries = rng.choice((industries, population))
-        vi, vp = (rng.choice((0, 0, rng.randint(1, 8))), rng.choice((0, 0, rng.randint(1, 8)))) if owner else (0, 0)
-        world = World(w, tuple(sorted(links[w])), (i, 3 * i), owner, population, cap, industries,
-                      rng.randint(0, 30), 0, vp, vi)
-        roll = rng.random()
-        if owner and roll < 0.22:
-            data = {f.name: getattr(world, f.name) for f in fields(World)}
-            capacity = rng.randint(1, 4)
-            industries = min(industries, 6)
-            population = industries + capacity + rng.randint(1, 10)
-            data.update(mining_capacity=capacity, industries=industries, population=population,
-                        cap=max(cap, population))
-            if rng.random() < 0.5:
-                data.update(vi=0, vp=0)
-            world = MiningWorld(**data, possession_turns=rng.randint(1, 5))
-        elif not owner and roll < 0.15:
-            world = replace(world, mining_capacity=rng.randint(1, 4))
-        worlds.append(world)
-    players = []
-    for ident, role in ROLES:
-        att, defence, dep = rng.randint(1, MAXIMA[role][0]), rng.randint(1, MAXIMA[role][1]), rng.randint(3, 7)
-        players.append(ObservationResearchPlayer(
-            ident, role, rng.choice((0, 1)), rng.randint(1, 3), dep, rng.randint(1, 3), 0, att, defence,
-            dep_credit=rng.randint(0, 9) if dep < 7 else 0, car_credit=rng.randint(0, 7),
-            att_credit=rng.randint(0, 3) if att < MAXIMA[role][0] else 0,
-            def_credit=rng.randint(0, 3) if defence < MAXIMA[role][1] else 0))
-    mines = [w.id for w in worlds if w.mining_capacity and w.owner]
-    arenas = rng.sample(ids, rng.randint(1, 3)) + (mines[:1] if rng.random() < 0.5 else [])
-    fleets = []
-    for ident, _ in ROLES:
-        mine = [w.id for w in worlds if w.owner == ident]
-        for n in range(rng.randint(1, 4)):
-            size = rng.randint(1, 25)
-            vt = rng.choice((0, 0, rng.randint(0, size)))
-            cargo = rng.randint(0, vt) if vt and rng.random() < 0.6 else 0
-            roll = rng.random()
-            where = rng.choice(arenas) if roll < 0.6 else rng.choice(mine) if roll < 0.8 else rng.choice(ids)
-            fleets.append(Fleet(f"F{ident}{n}", ident, where, size - vt, vt, cargo, rng.random() < 0.3))
-    return etat(f"r2-{seed}", 1, "v1", PROFILE, 40, tuple(players), tuple(worlds),
-                    tuple(sorted(fleets, key=lambda f: f.id)))
-
-
-def fuzz_orders(rng, state, ident):
-    """Lot d'un joueur seul, tiré sans regarder les autres lots ni les limites de la base.
-
-    Toutes les familles d'ordres du profil, jusqu'à quatre par flotte et trois par monde : postures,
-    tirs directs et conditionnels sur une flotte étrangère quelconque de l'orbite (donc souvent
-    concentrés), tirs sur protections, déplacements et trajets jusqu'à DEP + 2 sauts, transferts VC
-    et VT (dont ceux qui vident une flotte avant son départ), sondages multiples, VC vers VI ou VP,
-    chargement et déchargement de MP (quantité explicite ou non), constructions VC, VT, VI et VP,
-    industries construites et transformées, six recherches (DEP surtout de faible montant),
-    agrandissement du plafond, émigration (souvent vers ses propres mondes, avec agrandissement du
-    plafond d'arrivée), VI et VP échangés ou versés à une flotte.
-    """
-    worlds = {w.id: w for w in state.worlds}
-    own = [f for f in state.fleets if f.owner == ident]
-    dep = next(p.dep for p in state.players if p.id == ident)
-    orders = []
-
-    def new(action, subject, target=None, amount=None, path=None):
-        oid = f"{ident.lower()}{len(orders) + 1}"
-        orders.append(RouteOrder(oid, ident, action, subject, None, None, tuple(path)) if path
-                      else Order(oid, ident, action, subject, target, amount))
-
-    for f in own:
-        site = worlds[f.world]
-        foes = [g for g in state.fleets if g.world == f.world and g.owner != ident]
-        mates = [g for g in own if g.world == f.world and g.id != f.id]
-        steps = ("posture", "fire", "pfire", "move", "route", "give", "take", "probe", "vcvi", "cargo", "build", "feed")
-        for step in rng.sample(steps, rng.choice((1, 1, 2, 3, 4))):
-            if step == "posture" and site.mining_capacity and site.owner not in (None, ident) and f.peaceful:
-                new(Action.SET_WAR, f.id)  # Mine d'un autre joueur, protégée ou non.
-            elif step == "posture" and rng.random() < 0.5:
-                new(rng.choice((Action.SET_WAR, Action.SET_PEACE)), f.id)
-            elif step == "fire" and foes:
-                new(rng.choice((FIRE, CFIRE)), f.id, rng.choice(foes).id)
-            elif step == "pfire" and site.owner not in (None, ident):
-                new(PFIRE, f.id)
-            elif step == "move":
-                new(Action.MOVE, f.id, rng.choice(site.links))
-            elif step == "route":
-                path = [rng.choice(site.links)]
-                for _ in range(rng.randint(1, dep + 1)):
-                    path.append(rng.choice(worlds[path[-1]].links))
-                new(Action.ROUTE, f.id, path=path)
-                homes = [w.id for w in state.worlds if w.owner == ident]
-                if len(path) > dep and homes and rng.random() < 0.6:
-                    new(Action.RESEARCH_DEP, rng.choice(homes), None, rng.randint(1, 3))
-            elif step == "give" and mates:
-                new(rng.choice((Action.TRANSFER_VC, Action.TRANSFER_VT)), f.id, rng.choice(mates).id,
-                    rng.choice((rng.randint(1, 5), max(1, f.vc), max(1, f.vt))))
-                if f.vc and not f.vt and rng.random() < 0.3:
-                    # La flotte donne tout puis part : elle reste sur place, vide (poids 11 puis 14).
-                    new(Action.TRANSFER_VC, f.id, rng.choice(mates).id, f.vc)
-                    new(Action.MOVE, f.id, rng.choice(site.links))
-            elif step == "take" and mates:
-                new(rng.choice((Action.TRANSFER_VC, Action.TRANSFER_VT)), rng.choice(mates).id, f.id, rng.randint(1, 5))
-            elif step == "probe":
-                for _ in range(rng.randint(1, 3)):
-                    new(Action.PROBE_VC, f.id, rng.choice(site.links))
-            elif step == "vcvi" and site.owner == ident:
-                new(rng.choice((Action.TRANSFER_VC_TO_VI, Action.TRANSFER_VC_TO_VP)), f.id, None, rng.randint(1, 4))
-            elif step == "cargo":
-                new(rng.choice((Action.LOAD_MP, Action.UNLOAD_MP)), f.id, None, rng.choice((None, rng.randint(1, 5))))
-            elif step == "build" and site.owner == ident:
-                new(rng.choice((Action.BUILD_VC, Action.BUILD_VT)), site.id, f.id, rng.randint(1, 4))
-            elif step == "feed" and site.owner == ident and (site.vi or site.vp):
-                new(rng.choice((Action.TRANSFER_VI_TO_FLEET, Action.TRANSFER_VP_TO_FLEET)), site.id, f.id,
-                    rng.randint(1, 3))
-    for w in state.worlds:
-        if w.owner != ident:
-            continue
-        if w.population > w.cap and rng.random() < 0.5:
-            # Monde propre en surpopulation : dépense entre le budget garanti et le budget publié.
-            low, high = min(w.industries, w.cap, w.mp), min(w.industries, w.population, w.mp)
-            if high:
-                new(Action.BUILD_VI, w.id, None, rng.randint(max(1, low), high))
-        for _ in range(rng.randint(0, 3)):
-            roll = rng.random()
-            if roll < 0.12:
-                new(rng.choice((Action.BUILD_VI, Action.BUILD_VP)), w.id, None, rng.randint(1, 3))
-            elif roll < 0.2:
-                new(rng.choice((Action.BUILD_INDUSTRY, Action.CONVERT_VI_TO_INDUSTRY)), w.id, None, 1)
-            elif roll < 0.32:
-                new(rng.choice(RESEARCH), w.id, None, rng.randint(1, 8))
-            elif roll < 0.4:
-                new(Action.RESEARCH_DEP, w.id, None, rng.randint(1, 3))
-            elif roll < 0.47:
-                new(Action.RAISE_POPULATION_CAP, w.id, None, rng.randint(1, 3))
-            elif roll < 0.7 and w.population > 1:
-                target = rng.choice(w.links)
-                new(Action.EMIGRATE, w.id, target, rng.randint(1, max(1, min(w.population // 2, rng.choice((3, 6, 12))))))
-                if worlds[target].owner == ident and rng.random() < 0.4:
-                    new(Action.RAISE_POPULATION_CAP, target, None, rng.randint(1, 5))
-            elif roll < 0.8 and (w.vi or w.vp):
-                new(rng.choice((Action.VP_TO_VI, Action.VI_TO_VP)), w.id, None, rng.randint(1, 3))
-    rng.shuffle(orders)
-    return tuple(orders)
-
-
 def chain(state, orders, seed, idle):
     """Résout `orders` puis `idle` tours sans ordre ; rend (rang du tour, code) au premier refus, sinon None."""
     for k in range(1 + idle):
@@ -665,20 +485,6 @@ def chain(state, orders, seed, idle):
                         population_unloading_grants=result.population_unloading_grants,
                         robot_cargo=result.robot_cargo)
     return None
-
-
-# Refus de la base que seuls les ordres d'autres joueurs (ou un monde non observé) peuvent provoquer.
-HIDDEN = frozenset(("blocage_industriel_variable_hors_tranche", "emigration_et_blocage_hors_tranche",
-                    "tirs_concentres_protections_hors_tranche", "fuite_combat_hors_tranche",
-                    "fuite_combat_non_isole_hors_tranche", "fuite_flotte_detruite_hors_tranche",
-                    "combat_flotte_detruite_hors_tranche", "combat_flotte_vide_hors_tranche",
-                    "interaction_en_trajet_hors_tranche", "traversee_monde_vise_hors_tranche",
-                    "repartition_protections_mixtes_hors_tranche", "neutralisation_miniere_hors_tranche",
-                    "blocage_industriel_minier_hors_tranche", "posture_enveloppe_capturee_hors_tranche",
-                    "enveloppe_plusieurs_camps_hors_tranche", "enveloppe_tierce_sur_monde_protege_hors_tranche",
-                    "surpopulation_et_mine_hors_tranche", "surpopulation_a_l_arrivee",
-                    "protections_absentes_hors_tranche",
-                    "industrie_et_main_d_oeuvre_miniere_hors_tranche", "budget_de_production_insuffisant"))
 
 
 if __name__ == "__main__":

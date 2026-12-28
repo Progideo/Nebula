@@ -15,17 +15,8 @@ STATE = change(replace(OBS, profile=COMPLETE_PROFILE), "A0",
                industries=30, population=100, cap=100, mp=25, vi=3, vp=1)
 STATE = avec(STATE, fleets=(Fleet("FA", "A", "A0", 2, 0, 0), Fleet("FB", "B", "A0", 10, 0, 0, False)))
 RESEARCH = Order("investir", "A", Action.RESEARCH_CAR, "A0", amount=24)
-WAR = Order("blocus", "B", Action.SET_WAR, "FB")
-
-
 def run(*orders, state=STATE):
     return resolve(*orders, state=state)
-
-
-def refusal(result, ident="investir"):
-    """Motif de l'issue d'un ordre non appliqué, `None` s'il est appliqué (NBL-D160)."""
-    outcome = next(o for o in result.outcomes if o.id == ident)
-    return None if outcome.applied else outcome.reason
 
 
 def set_fleet(state, ident, **changes):

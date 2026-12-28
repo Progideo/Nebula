@@ -45,7 +45,7 @@ def restore_forged(seed, state, lots, forge):
 
 
 class AmbushProfileTests(unittest.TestCase):
-    """NBL-D208, profils à embuscade : départ, arrivée, et sous-cas qui lèvent toujours (`embuscade-orbite/1`)."""
+    """Une flotte qui part, qui arrive ou qui a un ordre exclusif n'embusque pas le trajet (NBL-D208, NBL-D242)."""
 
     def test_departure_and_arrival_resolve_as_alone(self):
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
@@ -60,10 +60,10 @@ class AmbushProfileTests(unittest.TestCase):
         self.assertEqual((record(arrived.final.fleets, "FA"), record(arrived.final.fleets, "FB").world),
                          (record(alone.final.fleets, "FA"), "N"))
 
-    def test_static_foreign_fleet_ambush_or_suppression_still_raise(self):
+    def test_fleet_with_an_exclusive_order_does_not_ambush(self):
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
-        # Une flotte immobile en paix, et l'auteure d'une embuscade ordinaire, ne font plus lever
-        # (`test_flottes_presentes`) ; une flotte en guerre avec un ordre exclusif, si (NBL-D212, NBL-D211, NBL-D213).
+        # En guerre et immobile, mais avec un ordre exclusif : pas d'embuscade (NBL-D242). Les flottes en paix sont dans
+        # `test_flottes_presentes`.
         committed = Fleet("FP", "B", "N", 1, 0, 0, False)
         cases = {
             "flotte_immobile_en_guerre_ordre_exclusif": (
@@ -72,7 +72,6 @@ class AmbushProfileTests(unittest.TestCase):
         }
         for name, (state, orders) in cases.items():
             with self.subTest(name):
-                # L'ordre exclusif resté au lot ne fait plus lever (NBL-D242).
                 self.assertNotIn("embuscade", {e.kind for e in run(*orders, state=state).events})
 
 

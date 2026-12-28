@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from nebula.regles.orders import Action, Order, Profile, RouteOrder
+from nebula.regles.orders import Action, Order, Profile
 from nebula.regles.state import FrozenOrders
 from tests.aides.parties import avec, resoudre
 from tests.aides.situation_trou_noir_emigration import A as PRIOR_A, STATE as BASE
@@ -14,7 +14,6 @@ STATE = avec(BASE, profile=PROFILE,
                 fleets=tuple(replace(f, vc=2, vt=3, cargo_mp=6) if f.id == "SONDE" else f for f in BASE.fleets))
 A = replace(PRIOR_A, own_fleets=(replace(PRIOR_A.own_fleets[0], vc=2, vt=3, cargo_mp=6),))
 JUMP = Order("saut-a", "A", Action.MOVE, "SONDE", "BH")
-ROUTE = RouteOrder("route-b", "B", Action.ROUTE, "FB", path=("B0", "T"))
 ORDINARY = ("A0", "B0", "N", "RX", "S", "T", "X")
 
 

@@ -6,7 +6,6 @@ import unittest
 from nebula.regles.orders import COMPLETE_PROFILE
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet
-from nebula.regles.treasure_inventory import TreasureLocation
 from tests.aides.parties import avec
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import record
@@ -16,7 +15,6 @@ from tests.regles.test_treasure_unload_turn import DIAMOND, SUPPORT
 from tests.regles.test_world_gift_turn import run
 
 
-WORLD = TreasureLocation.WORLD
 INITIAL = replace(DEPLETION_INITIAL, profile=COMPLETE_PROFILE)
 EMPTY = replace(SUPPORT, vc=0, vt=0, cargo_mp=0)
 NEUTRAL = replace(EMPTY, owner=None, peaceful=False)

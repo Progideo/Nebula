@@ -8,7 +8,6 @@ Jihad), § VI.4.2 p. 30 (« ce qu'une flotte ne peut pas faire » : tirer sélec
 de la défense), § VIII.1 pp. 46–47 (poids 5 et 13). NBL-D130 à NBL-D135.
 """
 
-from collections import Counter
 from dataclasses import asdict, fields, replace
 import unittest
 
@@ -23,15 +22,12 @@ from nebula.partie.turns import GameTurns
 from nebula.regles.combat_turn import split_cargo_loss
 from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import Jihad
-from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
-from nebula.regles.result import following_snapshot
-from nebula.regles.state import ConvertCargo, Converts, FrozenOrders, MiningWorld, PopulationCargo, World
+from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
+from nebula.regles.state import ConvertCargo, Converts, FrozenOrders, PopulationCargo
 from tests.aides.parties import avec, rapport, resoudre
 from tests.partie.test_turns import H, TICK
 from tests.regles import test_missionnaire_jihad as jihad_essais
 from tests.regles.test_missionnaire_conversion import Draws, seeded_draws, war
-from tests.regles.test_missionnaire_deconversion import deconversion_orders
-from tests.regles.test_missionnaire_martyrs import fire_orders
 
 
 PROFILE = COMPLETE_PROFILE
@@ -46,7 +42,7 @@ STATE = replace(jihad_essais.STATE, game="missionnaire-cargaison", profile=PROFI
 
 
 def scene(*fleets, converts=(), n=(), c=(), jihads=(), state=STATE, players=None, **worlds):
-    """Instantané de la carte de `test_missionnaire_jihad` sous `test_missionnaire_cargaison` ; `n` : (flotte,
+    """Situation de départ : la carte de `test_missionnaire_jihad`, avec des populations à bord ; `n` : (flotte,
     non-convertis) ; `c` : (flotte, convertis)."""
     base = jihad_essais.scene(*fleets, converts=converts, jihads=jihads, state=state, players=players, **worlds)
     owners = {f.id: f.owner for f in base.fleets}
@@ -94,10 +90,6 @@ def kinds(result, kind):
 
 def motives(result, ident):
     return dict(result.score(ident).motives)
-
-
-def following(state, result, revision):
-    return following_snapshot(state, result, revision)
 
 
 def own_fleets(knowledge, state, ident):
@@ -177,7 +169,7 @@ class LoadTests(unittest.TestCase):
         result = finish(order("c", "E", LP, "FE"), state=state)
         self.assertEqual(aboard(result), ({"FE": 4}, {}))
         self.assertEqual(faiths(result)["E0"][0], "M")
-        # Le monde ne garde que des convertis : il passe à leur Foi à l'étape de capture (NBL-D48), comme en M2.
+        # Le monde ne garde que des convertis : il passe à leur Foi à l'étape de capture (NBL-D48).
         state = scene(war("FE", "E", "E0", 6, 0, True), converts=(Converts("E0", "M", 5),))
         result = finish(order("c", "E", LN, "FE"), state=state)
         self.assertEqual(aboard(result)[0], {"FE": 5})
@@ -265,7 +257,7 @@ class CombatTests(unittest.TestCase):
         for state in (loaded, empty):
             self.assertEqual(deposit(state, "E", shot), set())
             self.assertEqual(deposit(state, "E", replace(shot, action=CFIRE)), set())
-        # M7 ne change pas : le même tir d'un Empereur y reste admis au dépôt.
+        # Le même tir d'un Empereur est admis au dépôt.
         self.assertEqual(deposit(replace(empty, profile=BASE, population_cargo=(), convert_cargo=()), "E", shot),
                          set())
         # Une flotte assez grosse : le tir reste admis.
@@ -354,153 +346,6 @@ class FlowTests(unittest.TestCase):
 
 
 # --- Tirage : NBL-D70 sur de vrais rapports publiés ---------------------------------------------------------
-
-
-def cargo_state(rng, seed):
-    """`jihad_state` de `test_missionnaire_jihad` sous `test_missionnaire_cargaison` : non-convertis à bord d'une
-    flotte possédée sur trois, convertis de sa Foi à bord d'une flotte de Missionnaire sur trois, dans la place
-    restante après les MP (CAR 1)."""
-    state = jihad_essais.jihad_state(rng, seed, profile=PROFILE)
-    roles = {p.id: p.role for p in state.players}
-    people, converted = [], []
-    for f in state.fleets:
-        room = f.vc + f.vt - f.cargo_mp
-        if f.owner in roles and room > 0 and rng.random() < 0.35:
-            n = rng.randint(1, room)
-            people.append(PopulationCargo(f.id, n))
-            room -= n
-        if f.owner in roles and roles[f.owner] == "missionnaire" and room > 0 and rng.random() < 0.4:
-            converted.append(ConvertCargo(f.id, f.owner, rng.randint(1, room)))
-    # Les mines restent hors tranche (NBL-D127) : la plupart des mondes possédés n'en ont pas ici.
-    worlds = tuple(World(*(getattr(w, f.name) for f in fields(World)))
-                   if type(w) is MiningWorld and rng.random() < 0.75 else w for w in state.worlds)
-    worlds = tuple(replace(w, mining_capacity=0) if type(w) is World else w for w in worlds)
-    return avec(state, game=f"c5-{seed}", worlds=worlds, population_cargo=tuple(people),
-                   convert_cargo=tuple(converted))
-
-
-def cargo_orders(rng, state, ident):
-    """Lot de `test_missionnaire_jihad` (postures, sondages, PC, tirs, « J:j ») puis ordres de populations tirés de
-    l'instantané, sans filtre de tranche : chargements N, C, P surtout chez soi mais aussi ailleurs, déchargements des
-    flottes chargées, quantités parfois au-delà ; tirs sur les flottes chargées d'autrui ; sondages et cessions de ses
-    flottes chargées."""
-    roles = {p.id: p.role for p in state.players}
-    orders = tuple(o for o in deconversion_orders(rng, state, ident)
-                   if o.action in (Action.SET_WAR, Action.SET_PEACE, Action.PROBE_VC, Action.UNLOAD_PC,
-                                   Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
-    orders += jihad_essais.jihad_orders(rng, state, ident) + fire_orders(rng, state, ident, orders)
-    orders = list(orders)
-    people = {e.fleet: e.count for e in state.population_cargo}
-    converted = {e.fleet: e.count for e in state.convert_cargo}
-    busy = {o.subject for o in orders if CATALOGUE[o.action].exclusive}
-    owners = {w.id: w.owner for w in state.worlds}
-
-    def new(action, subject, target=None, amount=None):
-        orders.append(Order(f"{ident.lower()}-c{len(orders)}", ident, action, subject, target, amount))
-
-    for f in state.fleets:
-        if f.owner != ident:
-            continue
-        carried = people.get(f.id, 0) + converted.get(f.id, 0)
-        home = owners.get(f.world) == ident  # Surtout chez soi, parfois ailleurs (refus de NBL-D135).
-        if rng.random() < (0.7 if home else 0.12):
-            action = rng.choice((LN, LC, LP, LC, LP)) if roles[ident] == "missionnaire" else rng.choice((LN, LP, LC))
-            new(action, f.id, amount=None if rng.random() < 0.5 else rng.randint(1, 8))
-        if (carried or rng.random() < 0.05) and rng.random() < (0.7 if home else 0.12):
-            action = rng.choice((UN, UC, UP))
-            pool = {UN: people.get(f.id, 0), UC: converted.get(f.id, 0), UP: carried}[action]
-            new(action, f.id, amount=None if rng.random() < 0.5 else rng.randint(1, pool + 2))
-        if carried and f.id not in busy and rng.random() < 0.3:
-            mates = [g for g in state.fleets if g.owner == ident and g.world == f.world and g.id != f.id]
-            if mates and rng.random() < 0.5:
-                ship = Action.TRANSFER_VC if f.vc and (not f.vt or rng.random() < 0.5) else Action.TRANSFER_VT
-                most = f.vc if ship is Action.TRANSFER_VC else f.vt
-                if most:
-                    new(ship, f.id, rng.choice(mates).id, rng.randint(1, most))
-        targets = [g for g in state.fleets if g.world == f.world and g.owner not in (None, ident)
-                   and (people.get(g.id) or converted.get(g.id)) and g.vc + g.vt > 2]
-        if targets and f.id not in busy and f.vc + f.vt and rng.random() < 0.25:
-            if not any(o.subject == f.id and o.action in (FIRE, CFIRE, Action.FIRE_PROTECTIONS) for o in orders):
-                new(FIRE if rng.random() < 0.7 else CFIRE, f.id, rng.choice(targets).id)
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
-def chain(state, orders, seed, idle):
-    """Résout `orders` puis `idle` tours sans ordre ; rend (rang, code) au premier refus, sinon None."""
-    for k in range(1 + idle):
-        try:
-            result = finish(*(orders if k == 0 else ()), state=state, draws=seeded_draws(seed + k))
-        except (InvalidTurn, UnsupportedScenario) as error:
-            return k, str(error)
-        state = following(state, result, f"v{state.turn + 1}")
-    return None
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_missionnaire_cargaison` sur un tour publié : cargaison N et C cohérente et dans la place,
-    Foi du propriétaire, partage des pertes au prorata (NBL-D134), martyrs et points, visibilité (NBL-D112, NBL-D130).
-    """
-    opening_n = Counter({e.fleet: e.count for e in state.population_cargo})
-    opening_c = Counter({e.fleet: e.count for e in state.convert_cargo})
-    n, c = Counter(opening_n), Counter(opening_c)
-    at_14_n, at_14_c = Counter(opening_n), Counter(opening_c)
-    lost_n, lost_c, killed, martyred = Counter(), Counter(), Counter(), Counter()
-    for e in result.events:
-        delta = {"dechargement_populations": (-1, 0), "chargement_populations": (1, 0),
-                 "dechargement_convertis": (0, -1), "chargement_convertis": (0, 1)}.get(e.kind)
-        if delta is not None:
-            n[e.subject] += delta[0] * e.amount
-            c[e.subject] += delta[1] * e.amount
-            at_14_n[e.subject] += delta[0] * e.amount
-            at_14_c[e.subject] += delta[1] * e.amount
-            stats[e.kind] += 1
-            if e.kind.startswith("chargement"):
-                stats["monde_vide_par_chargement"] += world(result, e.target, "13").population < 1
-        elif e.kind == "perte_n_combat":
-            n[e.subject] -= e.amount
-            lost_n[e.subject] += e.amount
-        elif e.kind == "perte_c_combat":
-            c[e.subject] -= e.amount
-            lost_c[e.subject] += e.amount
-        elif e.kind == "populations_detruites_en_cargaison":
-            killed[e.player] += e.amount
-        elif e.kind == "martyrs_en_cargaison":
-            martyred[e.player] += e.amount
-    final_n, final_c = aboard(result)
-    stats["cargaison_incoherente"] += (final_n != {k: v for k, v in n.items() if v}
-                                       or final_c != {k: v for k, v in c.items() if v})
-    fleets = {f.id: f for f in result.final.fleets}
-    for ident in set(final_n) | set(final_c):
-        f = fleets.get(ident)
-        stats["cargaison_au_dela_de_la_place"] += (
-            f is None or f.cargo_mp + final_n.get(ident, 0) + final_c.get(ident, 0) > f.vc + f.vt)
-    stats["foi_incoherente"] += any(e.faith != fleets[e.fleet].owner for e in result.convert_cargo)
-    for ident in set(lost_n) | set(lost_c):
-        expected = split_cargo_loss(lost_n[ident] + lost_c[ident], at_14_n[ident], at_14_c[ident])
-        stats["partage_incoherent"] += expected != (lost_n[ident], lost_c[ident])
-    stats["pertes_populations_incoherentes"] += sum(lost_n.values()) + sum(lost_c.values()) != sum(killed.values())
-    stats["populations_perdues_en_combat"] += sum(lost_n.values()) + sum(lost_c.values())
-    stats["convertis_perdus_en_combat"] += sum(lost_c.values())
-    stats["martyrs"] += sum(martyred.values())
-    roles = {p.id: p.role for p in state.players}
-    for p in state.players:
-        got = motives(result, p.id)
-        stats["points_martyrs_incoherents"] += got.get("martyrs", 0) != 2 * martyred[p.id]
-        if roles[p.id] != "missionnaire":
-            stats["points_cargaison_incoherents"] += got.get("populations_detruites", 0) != -killed[p.id]
-        report = app.report("compte-" + p.id.lower())
-        mine = {f.id for f in result.final.fleets if f.owner == p.id}
-        stats["cargaison_publiee_incoherente"] += not (
-            convert_cargo_report_matches(report.knowledge, tuple(e for e in result.convert_cargo if e.fleet in mine))
-            and population_cargo_report_matches(report.knowledge,
-                                                tuple(e for e in result.population_cargo if e.fleet in mine)))
-        published = repr(asdict(report))
-        stats["fuite_cargaison"] += any(kind in published for kind in (
-            "chargement_populations", "dechargement_populations", "chargement_convertis", "dechargement_convertis",
-            "perte_n_combat", "perte_c_combat", "martyrs_en_cargaison", "populations_detruites_en_cargaison"))
-        stats["fuite_cargaison"] += any(isinstance(f, (OwnPopulationFleet, OwnConvertFleet))
-                                        for f in report.foreign_fleets)
 
 
 if __name__ == "__main__":

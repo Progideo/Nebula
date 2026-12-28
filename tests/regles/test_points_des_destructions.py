@@ -293,7 +293,7 @@ class SceneTests(unittest.TestCase):
                           "bombes_larguees": 200, "industries_detruites": 8})
 
     def test_fire_and_bomb_in_one_turn(self):
-        # Faux refus de reprise de S1-a (NBL-D279) : un Empereur qui tire sur des populations et bombarde au même
+        # Relecture admise (NBL-D279) : un Empereur qui tire sur des populations et bombarde au même
         # tour ; le contrôle unique cumule les deux sources.
         emperor, victim = self.player("empereur"), self.player("pirate")
         shooter = next(f for f in self.state.fleets if f.owner == emperor)

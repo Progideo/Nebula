@@ -48,7 +48,8 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, people=Ma
             or type(batch.orders) is not tuple or not all(map(order_shape, batch.orders))
             or len({order.id for order in batch.orders}) != len(batch.orders)):
         raise InvalidTurn("lot_de_cadeaux_invalide")
-    conflicts = exclusive_conflicts(batch.orders, by_author=True)  # Version 2 seule (NBL-D398).
+    # Une flotte prise ce tour peut porter un ordre de l'ancien et du nouveau propriétaire (NBL-D398).
+    conflicts = exclusive_conflicts(batch.orders, by_author=True)
     if conflicts:
         raise InvalidTurn("ordres_exclusifs", conflicts)
 

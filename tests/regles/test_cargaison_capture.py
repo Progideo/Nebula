@@ -19,7 +19,7 @@ from nebula.partie.checkpoint_format import encode_record
 from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.partie.known_fleets import carried_population
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
-from tests.aides.parties import avec, resoudre
+from tests.aides.parties import resoudre
 from tests.partie.test_turns import H, TICK
 from tests.regles import test_cargaison_declarations as cargaison_declarations, test_cargaison_populations as cargaison_populations, test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
@@ -27,7 +27,6 @@ from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
-LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
 # Carte de `test_cargaison_declarations` : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10 habitants, plafond
 # 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre, ici vidé (0 habitant, plafond 20). Liaisons : M0–E0,
 # M0–J0, M0–N, E0–N, E0–P0, N–K0. CAR 1 pour tous.
@@ -226,82 +225,6 @@ class FlowTests(unittest.TestCase):
 
 
 # --- Tirage : générateurs de `test_cargaison_populations` à `test_cargaison_declarations` étendus aux mondes vides
-
-
-def capture_state(rng, seed):
-    """Départ de `rights_state` (`test_cargaison_declarations`) dans `cargaison-populations/3`, où des mondes neutres
-    sont vidés (deux sur trois) ou laissés à quelques habitants sous un plafond nul (que l'ouverture peut vider)."""
-    state = cargaison_declarations.rights_state(rng, seed)
-    worlds = []
-    for w in state.worlds:
-        if w.owner is None and not w.mining_capacity and w.kind == "ordinaire" and rng.random() < 0.67:
-            w = (replace(w, population=0) if rng.random() < 0.75
-                 else replace(w, population=rng.randint(1, 4), cap=0))
-        worlds.append(w)
-    return avec(state, game=f"c4-{seed}", profile=PROFILE, worlds=tuple(worlds))
-
-
-def capture_orders(rng, state, ident):
-    """Lot de `rights_orders` (`test_cargaison_declarations`), plus des déchargements de ses flottes chargées sur les
-    mondes neutres (vides ou non), parfois avec une émigration vers le même monde, et des chargements sur le monde
-    pris."""
-    orders = list(cargaison_declarations.rights_orders(rng, state, ident))
-    busy = {(o.action, o.subject) for o in orders}
-    worlds = {w.id: w for w in state.worlds}
-    carried = {e.fleet: e.count for e in state.population_cargo or ()}
-    out = []
-    for f in state.fleets:
-        here = worlds.get(f.world)
-        if f.owner != ident or here is None or here.owner is not None or not carried.get(f.id):
-            continue
-        if (UNLOAD, f.id) not in busy and rng.random() < 0.7:
-            out.append(unload(f"{ident.lower()}-v{len(out)}", ident, f.id,
-                              None if rng.random() < 0.6 else rng.randint(1, carried[f.id])))
-            if (LOAD, f.id) not in busy and rng.random() < 0.3:
-                out.append(load(f"{ident.lower()}-v{len(out)}", ident, f.id, rng.randint(1, 4)))
-            sources = [w for w in state.worlds if w.owner == ident and f.world in w.links and w.population > 2]
-            if sources and rng.random() < 0.3:
-                out.append(emigrate(f"{ident.lower()}-v{len(out)}", ident, sources[0].id, f.world, 1))
-    orders += out
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_cargaison_populations` à `test_cargaison_declarations`
-    (`test_cargaison_declarations.check_turn`), puis ceux de `test_cargaison_capture`.
-
-    Chaque déchargement sur un monde neutre se fait sur un monde vide au poids 4 ; un monde vide qui reçoit des
-    arrivants au poids 5 est pris par le plus nombreux d'entre eux (égalité : neutre) ; un monde neutre peuplé ne
-    reçoit aucun déchargement.
-    """
-    cargaison_declarations.check_turn(stats, state, result, app)
-    labels = [frame.phase for frame in result.phases]
-    before = {w.id: w for w in result.phases[labels.index("5") - 1].worlds}
-    after = {w.id: w for w in result.phase("5").worlds}
-    unloads = Counter()
-    for e in result.events:
-        if e.kind == "dechargement_populations" and before[e.target].owner is None:
-            stats["dechargements_monde_vide"] += 1
-            stats["depot_monde_neutre_peuple"] += bool(before[e.target].population)
-            unloads[e.target, e.player] += e.amount
-    arrivals = Counter()
-    for o in app._publication._resolved[result.turn].batch.orders:
-        if o.action is Action.EMIGRATE and before.get(o.target) is not None and before[o.target].owner is None:
-            arrivals[o.target, o.player] += o.amount
-    arrivals.update(unloads)
-    # Robots émigrés au même poids 5 sur ce monde : la résolution applique les règles des robots contre les humains
-    # (populations tuées, `capture_robots`), hors de l'oracle de `test_cargaison_capture`.
-    robots = {e.target for e in result.events if e.phase == "5" and e.kind == "emigration_robots"}
-    stats["prises_avec_robots"] += len({w for w, _ in unloads} & robots)
-    for ident in {w for w, _ in unloads} - robots:
-        claims = {p: n for (w, p), n in arrivals.items() if w == ident}
-        top = max(claims.values())
-        leaders = [p for p, n in claims.items() if n == top]
-        expected = leaders[0] if len(leaders) == 1 else None
-        stats["prise_incoherente"] += after[ident].owner != expected
-        stats["prises_par_dechargement"] += expected is not None and ident in {w for w, p in unloads if p == expected}
-        stats["egalites_au_poids_5"] += expected is None
 
 
 if __name__ == "__main__":

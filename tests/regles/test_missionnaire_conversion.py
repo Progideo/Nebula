@@ -155,7 +155,7 @@ def prior_view(ident, state):
         entry = index.get(w.id)
         if w.owner == ident:
             if isinstance(w, MiningWorld):
-                # Comme `project_report` en M3 : le propriétaire d'une mine connaît son activité retenue (NBL-D13,
+                # Comme dans `project_report`, le propriétaire d'une mine connaît son activité retenue (NBL-D13,
                 # blocage compris selon NBL-D51) ; une mine amorcée sans décompte précédent l'a à son maximum.
                 active = w.active if w.active is not None else min(w.industries, w.population, w.mp)
                 plain, converted = ActiveIndustryMineDetails, ConvertedActiveIndustryMineDetails
@@ -704,8 +704,8 @@ def base_of(state):
                                 for w in state.worlds))
 
 
-# Limites de la base à l'étape de capture : la base s'arrête au premier monde fautif ;
-# M3 passe les mondes entièrement convertis (NBL-D48) et peut s'arrêter sur un autre.
+# Refus possibles à l'étape de capture. Le premier monde fautif arrête l'étape ; les mondes entièrement convertis
+# sont passés (NBL-D48), donc l'arrêt peut venir d'un autre monde.
 BASE_CAPTURE_STEP = frozenset((
     "enveloppe_tierce_sur_monde_protege_hors_tranche", "enveloppe_plusieurs_camps_hors_tranche",
     "enveloppe_protection_neutre_hors_tranche", "enveloppe_monde_sans_population_hors_tranche",

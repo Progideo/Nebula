@@ -28,11 +28,6 @@ STATE = avec(BASE, profile=COMPLETE_PROFILE, plunder_grants=(),
 MEMBERS = {f"compte-{player}": player for player in "ABC"}
 
 
-def next_state(state, result):
-    return avec(state, turn=state.turn + 1, worlds=result.final.worlds, fleets=result.final.fleets,
-                   plunder_grants=result.plunder_grants)
-
-
 def initial_reports(state=STATE):
     return tuple(replace(report_seed(state, p), known_names=PublishedNames(state.game, state.turn - 1, p, ()))
                  for p in "ABC")

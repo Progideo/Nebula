@@ -30,10 +30,6 @@ def dossier(fleet_vc=1):
     return draft, freeze_start(draft, settings, entries, tuple(zip(NAMES, draft.starts)))
 
 
-def no_draw(key, bound):
-    raise AssertionError((key, bound))
-
-
 class ExplorerTurnZeroTests(unittest.TestCase):
     def setUp(self):
         self.draft, self.start = dossier()

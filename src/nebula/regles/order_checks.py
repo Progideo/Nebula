@@ -39,7 +39,8 @@ def _ordered_batch(state, batch, players):
     if repeated_logistics(tuple(o for o in orders if o.action in CARGO_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
     if repeated_population_orders(orders):
-        # Un chargement et un déchargement de populations au plus par flotte et par tour.
+        # Un chargement et un déchargement de populations au plus par flotte et par tour, sauf la paire non-convertis
+        # et convertis (NBL-D400).
         raise InvalidTurn("ordres_populations_multiples")
     if any(o.player not in players for o in orders):
         raise InvalidTurn("joueur_d_ordre_inconnu")
@@ -50,8 +51,8 @@ def repeated_population_orders(orders) -> tuple[tuple[str, ...], ...]:
     """Ordres de populations d'une même flotte au même poids (un chargement, un déchargement).
 
     « C x N », « C x C » et « C x P » d'une même flotte se cumulent dans un seul ordre « C x P » ; la flotte n'en
-    donne qu'un par tour, de même au déchargement (NBL-D132). Elle peut pourtant donner « C x N » et « C x C », ou « D
-    x N » et « D x C » (NBL-D400).
+    donne qu'un par tour, de même au déchargement (NBL-D132). Elle peut pourtant donner « C x N » et « C x C », ou
+    « D x N » et « D x C » (NBL-D400).
     """
     groups = defaultdict(list)
     for o in orders:

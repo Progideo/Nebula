@@ -151,7 +151,7 @@ class GroupedLoss:
     target: str
     count: int
     damage: Damage
-    # (flotte tireuse, vaisseaux détruits), chacune à son tour ; vide ailleurs (parts de NBL-D60) (NBL-D438).
+    # (flotte tireuse, vaisseaux détruits), chacune à son tour (NBL-D438).
     shares: tuple[tuple[str, int], ...] = ()
 
 
@@ -191,8 +191,8 @@ def resolve_combat_shots(
     """Calcule les dommages sur l'état qui précède tous les tirs du poids 14.
 
     `carried` : populations transportées par flotte. Elles s'ajoutent aux MP dans la cargaison
-    de la défense (R02 § VII.1.2 p. 37, « nombre de MP et de pop transportes ») ; la cargaison perdue est
-    prise sur les MP d'abord, puis sur les populations (NBL-D115).
+    de la défense (R02 § VII.1.2 p. 37, « nombre de MP et de pop transportes ») ; la cargaison perdue se
+    partage au prorata entre les MP et les passagers (NBL-D464).
 
     - NBL-D163 : chaînes, cycles et tirs concentrés se résolvent ensemble ; une flotte peut être vidée ;
     - NBL-D164 : un tir dont la flotte tireuse ou la cible n'a aucun vaisseau au poids 14 est sans effet sur sa
@@ -247,8 +247,7 @@ def resolve_combat_shots(
             damage[shooter, target] = shot.at_b
         people = carried.get(target, 0)
         if people:
-            # La place restante garde d'abord les populations ; les MP perdent le surplus (NBL-D115). NBL-D464 : les MP
-            # et le reste perdent chacun leur part, au prorata.
+            # Les MP et les passagers perdent chacun leur part, au prorata (NBL-D464).
             kept = people_kept(target_force.cargo, survivor.cargo, people)
             if kept < people:
                 population_losses[target] = people - kept

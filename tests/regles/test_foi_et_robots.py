@@ -63,7 +63,7 @@ class RuleTests(unittest.TestCase):
             self.assertEqual([e.kind for e in got], ["convertis_tues_par_robots"])
 
     def test_meme_joueur_robots_et_populations(self):
-        # La Foi des convertis, elle, n'est pas un expéditeur (NBL-D235).
+        # La Foi des convertis n'est pas un expéditeur (NBL-D235).
         def call(sender):
             landing = Arrivals()
             landing.add_robots("W", "J1", 2)
@@ -200,7 +200,7 @@ class SceneTests(unittest.TestCase):
                                                   ("5", DEATHS[1], "7", self.Mi, self.R, 3)])
 
     def test_convertis_sur_un_monde_robotise(self):
-        # Ils combattent les robots comme des populations ; ceux de la cible du Jihad ne font pas de martyrs.
+        # Les convertis combattent les robots comme des populations ; ceux de la cible du Jihad ne font pas de martyrs.
         for jihad in (False, True):
             g = self.play({"3": {"owner": self.X, "population": 12, "cap": 20, "mp": 9, "industries": 9},
                            "7": {"owner": self.R, "population": 4, "cap": 20, "industries": 0, "vi": 0, "vp": 0}},

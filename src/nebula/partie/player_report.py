@@ -91,9 +91,10 @@ class PlayerReport:
     score: OwnScore
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
-    # Prévu pour le seul Missionnaire en Jihad (NBL-D65), mais `projection.project_report` ne le remplit pas encore. Il précède les champs de `PlayerTreasureReport` : le passer par mot-clé.
+    # Prévu pour le seul Missionnaire en Jihad (NBL-D65), mais `projection.project_report` ne le remplit pas
+    # encore. Il précède les champs de `PlayerTreasureReport` : le passer par mot-clé.
     jihad: Optional[JihadIntel] = None
-    # NBL-D363 à NBL-D365.
+    # Statistiques du joueur, relevés de ses espions et traces des flottes observées (NBL-D363 à NBL-D365).
     statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
     surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
     trails: tuple[FleetTrail, ...] = field(default=(), kw_only=True)

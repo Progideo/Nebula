@@ -38,7 +38,7 @@ PROFILE = COMPLETE_PROFILE
 M4 = COMPLETE_PROFILE
 STATE = replace(M3_STATE, profile=PROFILE)
 PC, MP = Action.UNLOAD_PC, Action.UNLOAD_MP
-# Refus propres au Jamais levés à la résolution d'un lot accepté.
+# Refus propres à la déconversion, jamais levés à la résolution d'un lot accepté.
 M5_CODES = frozenset(("cargaison_pc_insuffisante",))
 
 
@@ -309,7 +309,7 @@ def deconversion_orders(rng, state, ident):
         if f.owner != ident:
             continue
         site = worlds[f.world]
-        # Limites de la base évitées comme en M4 : un sondage qui change l'orbite d'un monde
+        # Situations évitées : un sondage qui change l'orbite d'un monde
         # industriel possédé (`blocage_industriel_variable_hors_tranche`), une quantité
         # explicite de MP après le sondage (`quantite_dechargement_mp_hors_tranche`).
         probing = f.vc and (site.owner is None or not site.industries) and rng.random() < 0.15
@@ -330,7 +330,7 @@ def outcome(state, orders, seed):
 
 
 def submit_with_retry(app, ident, orders):
-    """Dépôt ; s'il est refusé, un second essai sans les ordres en erreur. Rend aussi les refus M5."""
+    """Dépôt ; s'il est refusé, un second essai sans les ordres en erreur. Rend aussi les refus."""
     account = "compte-" + ident.lower()
     first = app.submit(account, 4, orders)
     if first.receipt is not None:
@@ -345,7 +345,7 @@ def submit_with_retry(app, ident, orders):
 
 
 class ThreeTurnFuzzTests(unittest.TestCase):
-    """Critère du lot : aucun refus imputable à M5, ni au tour avec ordres, ni aux deux tours sans ordre."""
+    """aucun refus, ni au tour avec ordres, ni aux deux tours sans ordre."""
 
     def test_three_turns_the_last_two_without_orders(self):
         rng = random.Random(20261217)
@@ -361,8 +361,7 @@ class ThreeTurnFuzzTests(unittest.TestCase):
             batch = tuple(batch)
             stats["ordres_pc"] += sum(o.action is PC for o in batch)
             result, refusal = outcome(state, batch, seed)
-            # M4 sur le même lot, sans les PC : un refus de `test_missionnaire_deconversion` doit y exister aussi
-            # (limite de la base).
+            # Le même lot sans les PC : un refus doit y exister aussi.
             _, m4_refusal = outcome(replace(state, profile=M4), tuple(o for o in batch if o.action is not PC), seed)
             with self.subTest(seed=seed, turn=4, refusal=refusal, m4=m4_refusal):
                 if refusal is not None:

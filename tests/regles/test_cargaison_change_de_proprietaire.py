@@ -1,7 +1,7 @@
 """Les populations à bord suivent la flotte piratée ou offerte (NBL-D341, NBL-D342).
 
 R02 § VI.2.2 p. 28 : « Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ». La
-place est celle du preneur (sa CAR) : les MP sont perdus d'abord, puis les populations au prorata.
+place est celle du preneur (sa CAR) : les MP et les passagers perdent chacun leur part, au prorata (NBL-D464).
 """
 from dataclasses import replace
 import json

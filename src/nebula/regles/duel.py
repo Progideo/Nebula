@@ -105,7 +105,7 @@ def resolve_ambush_attack(attacker: NavalForce, target: NavalForce) -> tuple[Nav
 
 def resolve_concentrated(shooters: tuple[NavalForce, ...], target: NavalForce, *,
                          fleeing: bool = False) -> tuple[NavalForce, Damage]:
-    """La somme exacte subit un seul arrondi et une seule défense (NBL-D11).
+    """Plusieurs tirs sur une même cible : chacun est arrondi au supérieur, puis les pertes s'ajoutent (NBL-D383).
 
     `fleeing` (NBL-D165) : la cible fuit, son coefficient effectif est divisé par deux (§ VII.1.6).
     """

@@ -66,7 +66,7 @@ def settle_starting_world_potential(
     *, worlds: Iterable[World], fleets: Iterable[Fleet]) -> tuple[tuple[str, ExplorationAward], ...]:
     """Bilan privé du PE des départs, quel que soit leur propriétaire courant (NBL-D34).
 
-    `protections` (NBL-D454) : les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1).
+    Les VI et VP d'un départ possédé l'observent aussi (R02 § VI.6.1, NBL-D454).
     """
     if not _valid_id(game) or type(turn) is not int or turn < 1:
         raise ValueError("contexte_pe_invalide")

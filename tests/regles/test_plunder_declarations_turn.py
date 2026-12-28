@@ -29,7 +29,6 @@ from tests.regles.test_research_turn import record
 STATE = replace(situation_pillage(), profile=COMPLETE_PROFILE, plunder_grants=())
 CAPTURE = Order("prise-B", "B", Action.MOVE, "FB", "P")
 PI = Order("pi-B", "B", Action.DECLARE_PLUNDERER, "B", "A")
-NPI = Order("npi-B", "B", Action.REVOKE_PLUNDERER, "B", "A")
 NAME = WorldNameOrder("nom-A", "A", Action.NAME_WORLD, "P", name="nom refusé")
 
 

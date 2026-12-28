@@ -3,7 +3,7 @@
 from dataclasses import replace
 import unittest
 
-from nebula.regles.orders import COMPLETE_PROFILE, Action, Order, RouteOrder
+from nebula.regles.orders import COMPLETE_PROFILE, Action, RouteOrder
 from nebula.regles.result import Event
 from nebula.regles.state import Fleet, World
 from nebula.regles.treasure_inventory import SpecialTreasurePiece, TreasureLocation
@@ -22,9 +22,6 @@ STATE = change(avec(
 ), "P", links=("N", "R"))
 CARRIER = record(STATE.fleets, "FB")
 ROUTE = RouteOrder("itineraire-diamant", "B", Action.ROUTE, "FB", path=("P", "R"))
-LOAD = Order("charger-diamant", "B", Action.LOAD_TREASURE, GROUND.id, "FB")
-
-
 def run(*orders, state=STATE):
     return resolve(state, orders)
 

@@ -29,8 +29,6 @@ B_TO_C = Order("a-b-c", "B", Action.TRANSFER_VC, "FB", "FC", 1)
 A_TO_C = Order("m-a-c", "A", Action.TRANSFER_VC, "FA", "FC", 1)
 A_VT_TO_B = Order("a-vt", "A", Action.TRANSFER_VT, "FA", "FB", 2)
 PROBE = Order("a-sonde", "A", Action.PROBE_VC, "FA", "X")
-MOVE_B = Order("b-dep", "B", Action.MOVE, "FB", "X")
-MEMBERS = {"compte-a": "A", "compte-b": "B", "compte-c": "C"}
 DETAILS = WorldDetails("A", 4, 4, 1, 2, 0, 0, 0)
 
 

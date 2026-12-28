@@ -71,9 +71,9 @@ class CrossedAmbushTests(unittest.TestCase):
             with self.subTest(name), self.assertRaises(UnsupportedScenario):
                 run(ROUTE, arrive, state=state)
 
-    def test_author_with_exclusive_order_left_in_batch_is_refused(self):
+    def test_fleet_with_an_exclusive_order_left_in_batch_does_not_ambush(self):
         # Un ordre exclusif resté au lot (issue `condition_non_remplie` d'un tir conditionnel non déclenché) exclut sa
-        # flotte des tireurs ; le moteur lève (NBL-D212). Le résultat de l'embuscade de FP sans cet ordre, complété de
+        # flotte des tireurs, et le tour se résout (NBL-D242). Le résultat de l'embuscade de FP sans cet ordre, complété de
         # son issue, est une contrefaçon que le point de reprise refuse.
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
         guarded = avec(STATE, fleets=STATE.fleets + (Fleet("FP", "B", "N", 1, 0, 0, False),))

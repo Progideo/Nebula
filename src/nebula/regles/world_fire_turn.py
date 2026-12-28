@@ -1,13 +1,12 @@
 """Tirs d'une flotte sur les populations (« F_f * P ») et les industries (« F_f * I ») d'un monde.
 
 R02 § VII.1.1 p. 36 : une flotte tire sur « Les populations (sans distinction de convertis et de non-convertis) Les VP
-seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des dommages » et sur «
-Les industries du monde. Les VI seront détruits avant les industries. Une industrie est équivalente à un vaisseau au
+seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des dommages » et sur
+« Les industries du monde. Les VI seront détruits avant les industries. Une industrie est équivalente à un vaisseau au
 niveau des dommages ». Le calcul est celui du tir sur les protections (`protection_turn`, § VII.1.2 p. 37, III.5.1) :
 la cible est une force de VC du propriétaire du monde, sans cargaison, dont l'effectif est VP + populations (ou VI +
-industries), et les pertes se prennent d'abord sur les VP (ou les VI) (NBL-D146). Plusieurs flottes sur la même cible
-d'un monde additionnent leur puissance exacte et subissent un seul arrondi (NBL-D11) ; chaque part suit NBL-D60
-(NBL-D147).
+industries), et les pertes se prennent d'abord sur les VP (ou les VI) (NBL-D146). Les tirs de plusieurs
+flottes sur la même cible se suivent ; chacun prend ce que les précédents ont laissé (NBL-D438, NBL-D440).
 
 Le module ne fait que planifier, sur l'état qui précède les tirs du poids 14 ; la résolution (`resolve_turn`)
 applique le plan.
@@ -55,12 +54,12 @@ def world_fire_kind(action) -> str:
 def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType({}), converted=None):
     """(tirs, refus) : `tirs` par monde et par cible, `refus` les (ordre, motif) non appliqués.
 
-    `converted` : convertis de chaque monde avant les tirs. La perte de populations se partage alors au prorata N / C (`split_cargo_loss`, NBL-D53, NBL-D179), et chaque
-    catégorie entre les tireurs au prorata de leur puissance exacte (NBL-D60, comme NBL-D134).
+    `converted` : convertis de chaque monde avant les tirs. La perte de populations se partage alors au
+    prorata entre non-convertis et convertis (`split_cargo_loss`, NBL-D53, NBL-D179).
 
     Lit `worlds`, `fleets` et `players` sans les modifier. Un ordre n'est appliqué que si sa flotte a au moins un
-    vaisseau au poids 14 (sinon `flotte_vide`) et si le monde d'orbite appartient alors à un autre joueur (sinon
-    `monde_non_admissible_au_poids_14` : monde devenu neutre ou à l'auteur avant le poids 14) ; dans les deux cas,
+    vaisseau au poids 14 (sinon `flotte_vide`) et si le propriétaire du monde figure dans `players`, neutre compris
+    (sinon `monde_non_admissible_au_poids_14`) ; dans les deux cas,
     il est sans effet et n'est pas une agression (NBL-D148).
     """
     groups, refused = defaultdict(list), []
@@ -70,7 +69,7 @@ def plan_world_fire(orders, worlds, fleets, players, *, jihads=MappingProxyType(
         if not (fleet.vc + fleet.vt):
             refused.append((o, EMPTY_FLEET))
         elif world.owner not in players:
-            # Le neutre se vise (NBL-D347) ; son propre monde aussi, comme dans l'original (NBL-D440).
+            # `players` contient le neutre, qui se vise aussi (NBL-D347), comme son propre monde (NBL-D440).
             refused.append((o, NOT_ADMISSIBLE))
         else:
             groups[world.id, world_fire_kind(o.action)].append(o)

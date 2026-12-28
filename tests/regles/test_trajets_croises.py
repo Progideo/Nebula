@@ -30,10 +30,6 @@ def bases():
                                              population_loading_grants=(), population_unloading_grants=())
 
 
-def where(result, ident):
-    return next(f.world for f in result.final.fleets if f.id == ident)
-
-
 class CrossedRouteTests(unittest.TestCase):
     """Arrivée ou traversée d'un autre joueur sur un monde traversé (NBL-D206)."""
 

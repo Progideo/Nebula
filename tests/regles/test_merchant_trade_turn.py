@@ -29,9 +29,6 @@ STATE = avec(STATE, players=(A, B, C), fleets=(Fleet("A-vente", "A", "B0", 0, 30
                                                 Fleet("B-orbite", "B", "B0", 2, 0, 0)))
 TRADE_A = Order("livraison-A", "A", Action.UNLOAD_MP, "A-vente")
 TRADE_C = Order("livraison-C", "C", Action.UNLOAD_MP, "C-vente")
-RELOAD = Order("reprise", "B", Action.LOAD_MP, "B-orbite", amount=1)
-
-
 def reports(state):
     for source, player in ((A_REPORT, "A"), (B_REPORT, "B"), (replace(A_REPORT, player="C"), "C")):
         role = next(p.role for p in state.players if p.id == player)

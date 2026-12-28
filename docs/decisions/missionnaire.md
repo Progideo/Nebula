@@ -938,7 +938,7 @@ le poids 14 (§ VIII.1 p. 47).
   points ; un tiers sans lien avec la cible subirait le bonus du Jihad).
 - **Politique de version** : aucune ; comportement de `main` inchangé.
 - **Point de reprise** : inchangé (la puissance des tirs n’est pas recalculée, niveau existant).
-- **Lien** : `tests/regles/test_capture_monde_allie.py` (`JihadThirdPartyTests`), `tests/regles/test_missionnaire_jihad.py`
+- **Lien** : `tests/regles/test_capture_monde_allie.py`, `tests/regles/test_missionnaire_jihad.py`
   (`test_no_bonus_on_a_corrupted_world_of_another_owner`, `test_third_party_fleet_on_a_corrupted_world`).
 
 ## NBL-D335 — Lot S2, bloc 1 : aucune conversion sur un monde robotisé (acceptée le 23 décembre 2026)

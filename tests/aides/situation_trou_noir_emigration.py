@@ -3,9 +3,9 @@
 from dataclasses import replace
 
 from nebula.partie.known_worlds import WorldIntel
-from nebula.regles.orders import Action, Order, Profile
-from nebula.regles.state import FrozenOrders, World
-from tests.aides.parties import avec, resoudre
+from nebula.regles.orders import Profile
+from nebula.regles.state import World
+from tests.aides.parties import avec
 from tests.regles.test_local_mining_workforce_turn import STATE as MINES
 from tests.regles.test_observation_research_turn import A_REPORT, B_REPORT, prior_view
 from tests.regles.test_research_turn import record
@@ -32,19 +32,5 @@ def previous_report(view, role, base):
 
 A = previous_report(A_REPORT, "empereur", "A0")
 B = previous_report(B_REPORT, "antiquaire", "N")
-PROBE = Order("sonde-a", "A", Action.PROBE_VC, "SONDE", "BH")
-MOVE = Order("passage", "A", Action.MOVE, "SONDE", "BH")
-GROWTH = (STATE.game, 4, "mise_au_point", "croissance", "A0", 0)
-
-
 def change(state, ident, **patch):
     return avec(state, worlds=tuple(replace(w, **patch) if w.id == ident else w for w in state.worlds))
-
-
-def run(*orders, state=STATE):
-    def draw(key, bound):
-        if key != GROWTH or bound != 10:
-            raise AssertionError((key, bound))
-        return 9
-
-    return resoudre(state, FrozenOrders(state.game, state.turn, state.revision, orders), draw)

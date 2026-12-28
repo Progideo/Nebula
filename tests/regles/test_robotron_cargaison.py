@@ -9,16 +9,13 @@ populations et réciproquement ; robots contre robots : le plus nombreux l'empor
 populations émigrées » ; poids 13 : chargements). NBL-D136 à NBL-D141.
 """
 
-from collections import Counter
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import timedelta
 import json
 import unittest
 
 from nebula.partie.checkpoint import capture, restore
 from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
-from nebula.partie.known_fleets import OwnRobotFleet
-from nebula.partie.report_matches import robot_cargo_report_matches
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import RobotCargo
 from tests.aides.parties import avec, resoudre
@@ -30,7 +27,6 @@ from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
-BASE = COMPLETE_PROFILE
 LR, UR = Action.LOAD_ROBOTS, Action.UNLOAD_ROBOTS
 LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
 # Carte de `test_cargaison_capture` : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10 habitants, plafond 20 ;
@@ -64,10 +60,6 @@ def robots(result):
 def owner_pop(result, ident):
     w = final(result, ident)
     return w.owner, w.population, ident in result.robots
-
-
-def motive(result, ident):
-    return dict(result.score(ident).motives).get("populations_detruites")
 
 
 # --- Profil -------------------------------------------------------------------------------------------------
@@ -198,50 +190,6 @@ class FlowTests(unittest.TestCase):
 # --- Tirage : générateurs de `test_cargaison_populations` à `test_cargaison_capture` étendus aux robots transportés
 
 
-def robot_state(rng, seed):
-    """Départ de `capture_state` (`test_cargaison_capture`) dans `robotron-cargaison/1` : une flotte possédée sur
-    quatre porte quelques robots dans la place restante (MP et non-convertis d'abord), porteuses de bombe exclues."""
-    state = c4.capture_state(rng, seed)
-    car = {p.id: p.car for p in state.players}
-    carriers = set(state.bombs.fleets)
-    people = {e.fleet: e.count for e in state.population_cargo or ()}
-    entries = []
-    for f in state.fleets:
-        room = f.vc + f.vt * car.get(f.owner, 0) - f.cargo_mp - people.get(f.id, 0)
-        if f.owner in car and f.id not in carriers and room > 0 and rng.random() < 0.25:
-            entries.append(RobotCargo(f.id, rng.randint(1, room)))
-    return replace(state, game=f"r8-{seed}", profile=PROFILE, robot_cargo=tuple(entries))
-
-
-def robot_orders(rng, state, ident):
-    """Lot de `capture_orders` (`test_cargaison_capture`), plus des chargements de robots (sur ses mondes robotisés
-    surtout, ailleurs parfois : refus attendus) et des déchargements de robots, parfois avec des humains ou des robots
-    émigrés vers le même monde."""
-    orders = list(c4.capture_orders(rng, state, ident))
-    worlds = {w.id: w for w in state.worlds}
-    robotized = set(state.robots or ())
-    carried = {e.fleet: e.count for e in state.robot_cargo or ()}
-    out = []
-    for f in state.fleets:
-        if f.owner != ident:
-            continue
-        here = worlds.get(f.world)
-        own_robots = here is not None and here.owner == ident and f.world in robotized
-        if (own_robots or rng.random() < 0.05) and rng.random() < 0.5:
-            out.append(load_r(f"{ident.lower()}-r{len(out)}", ident, f.id,
-                              None if rng.random() < 0.5 else rng.randint(1, 8)))
-        if (carried.get(f.id) or rng.random() < 0.03) and rng.random() < 0.6:
-            out.append(unload_r(f"{ident.lower()}-r{len(out)}", ident, f.id,
-                                None if rng.random() < 0.5 else rng.randint(1, carried.get(f.id, 0) + 1)))
-            sources = [w for w in state.worlds if w.owner == ident and w.id in robotized and f.world in w.links]
-            if sources and rng.random() < 0.2:
-                out.append(Order(f"{ident.lower()}-r{len(out)}", ident, Action.EMIGRATE_ROBOTS, sources[0].id,
-                                 f.world, 1))
-    orders += out
-    rng.shuffle(orders)
-    return tuple(replace(o, id=f"{ident.lower()}{n}") for n, o in enumerate(orders))
-
-
 def foreign_info(report, orders):
     """Ordres qui dépendent d'une cargaison d'autrui non publiée : tirs (`test_cargaison_populations`), et ses
     déchargements de robots ou de populations sur un monde où un autre joueur a une flotte (robots déchargés
@@ -252,188 +200,6 @@ def foreign_info(report, orders):
     secret |= {o.id for o in orders if o.action in (UR, UNLOAD) and own.get(o.subject) in crowded}
     secret |= {o.id for o in orders if o.action in (Action.EMIGRATE_ROBOTS, Action.EMIGRATE) and o.target in crowded}
     return secret
-
-
-R8_KINDS = frozenset(("chargement_robots", "dechargement_robots", "perte_r_combat"))
-# Contrôles de `test_cargaison_populations` à `test_cargaison_capture` qui ignorent les robots à bord : place (N seuls)
-# et robots des mondes (sans « C x R » ni « D x R »). Comptés à part (`<clé>_tour_r8`) quand le tour porte une cargaison
-# de robots ; `test_robotron_cargaison` les reprend. La prise par déchargement de `test_cargaison_capture` ignore les
-# robots arrivés au même tour sur le monde (NBL-D204, et NBL-D234), rejoués par le point de reprise
-# (`registre_robots_incoherent`).
-C4_BLIND = ("partage_incoherent", "robots_incoherents", "partage_incoherent_c3", "ensemble_robotise_incoherent",
-            "prise_incoherente")
-# « monde_vide_apres_tir » (NBL-D149), pour les contrôles repris par `test_robotron_tirs`.
-EMPTIED = frozenset(("monde_vide_apres_attaque", "monde_vide_apres_emigration_de_robots",
-                     "monde_vide_apres_dechargement_de_robots", "monde_vide_apres_tir"))
-
-
-def landing_kills(result):
-    """Populations humaines tuées au poids 5 par des robots déchargés ou émigrés, par joueur (NBL-D142 et NBL-D219)."""
-    kills = Counter()
-    for e in result.events:
-        if e.kind == "populations_tuees" and e.phase == "5":
-            kills[e.player] += e.amount
-    return kills
-
-
-def without_landing_kills(result):
-    """Le résultat sans le −1 de NBL-D142 (Empereur, Antiquaire), pour les contrôles de `test_cargaison_populations` à
-    `test_cargaison_capture` et de `test_robotron_attaque` à `test_robotron_bombe`.
-
-    Ceux-ci recomptent `populations_detruites` des autres classes d'après la bombe et la cargaison seules ; les
-    populations tuées par des robots déchargés sont contrôlées à part (`_valid_result_robot_cargo`).
-    """
-    roles = {p.id: p.role for p in result.players}
-    kills = {k: n for k, n in landing_kills(result).items() if roles[k] != "robotron"}
-    if not kills:
-        return result
-    scores = []
-    for score in result.scores:
-        k = kills.get(score.player, 0)
-        if not k:
-            scores.append(score)
-            continue
-        motives = tuple((name, points + k) if name == "populations_detruites" else (name, points)
-                        for name, points in score.motives)
-        motives = tuple(m for m in motives if m != ("populations_detruites", 0))
-        scores.append(replace(score, total=score.total + k, motives=motives))
-    return replace(result, scores=tuple(scores))
-
-
-class _LandingScoreView:
-    """L'application, avec les rapports publiés au score de `without_landing_kills` (contrôles de
-    `test_cargaison_populations` à `test_cargaison_capture`)."""
-
-    def __init__(self, app, adjusted):
-        self._app, self._scores = app, {s.player: s for s in adjusted.scores}
-
-    def __getattr__(self, name):
-        return getattr(self._app, name)
-
-    def report(self, account):
-        report = self._app.report(account)
-        score = self._scores[report.knowledge.player]
-        return replace(report, score=replace(report.score, delta=score.delta, total=score.total, motives=score.motives))
-
-
-def check_turn(stats, state, result, app):
-    """Contrôles de `test_cargaison_populations` à `test_cargaison_capture` (`test_cargaison_capture.check_turn`),
-    puis ceux de `test_robotron_cargaison` sur un tour publié.
-
-    Ceux de `test_cargaison_populations` à `test_cargaison_capture` qui ne voient pas les robots à bord (`C4_BLIND`)
-    sont comptés à part sur les tours où des robots sont à bord, chargés ou déchargés ; ailleurs ils restent stricts.
-    Registre recalculé (`_valid_result_robot_cargo` : ouverture, évènements, partage des pertes, points) ; partage des
-    pertes (MP d'abord, place pleine) ; ensemble robotisé ; partage des chargements de non-convertis avec les robots à
-    bord ; robots pris sur le monde chargé ; place MP + N + R ; chaque chargement sur un monde robotisé de l'auteur au
-    poids 13, qui garde un robot ; chaque déchargement chez soi, chez un déclarant ou sur un monde neutre vide au
-    poids 4 ; registre publié au seul propriétaire ; aucun évènement de cargaison de robots publié.
-    """
-    labels = [frame.phase for frame in result.phases]
-    seen = Counter()
-    adjusted = without_landing_kills(result)
-    c4.check_turn(seen, state, adjusted, _LandingScoreView(app, adjusted) if adjusted is not result else app)
-    stats["points_de_dechargement"] += sum(landing_kills(result).values())
-    touched = bool(state.robot_cargo or result.robot_cargo) or any(e.kind in R8_KINDS for e in result.events)
-    for key, n in seen.items():
-        stats[f"{key}_tour_r8" if key in C4_BLIND and touched else key] += n
-    # Ensemble robotisé : ouverture + prises (`test_robotron_attaque`, `test_robotron_emigration`,
-    # `test_robotron_cargaison`) + robotisation de son monde par déchargement − mondes vidés − mondes bombés ; un monde
-    # attaqué par son propriétaire et robotisé (`test_robotron_attaque`) compte aussi.
-    expected = set(state.robots or ())
-    for e in result.events:
-        if e.kind in ("capture_robots", "robotisation_par_dechargement"):
-            expected.add(e.subject)
-        elif e.kind in EMPTIED:
-            expected.discard(e.subject)
-        elif e.kind == "monde_bombe":
-            expected.discard(e.subject)
-    attackers = {e.target: e.player for e in result.events if e.kind == "attaque_robots" and e.amount}
-    for ident, player in attackers.items():
-        if final(result, ident).owner == player and ident in result.robots:
-            expected.add(ident)
-    stats["ensemble_robotise_r8_incoherent"] += set(result.robots) != expected
-    # Robots chargés au poids 13 : pris sur le monde, qui en garde au moins un (NBL-D137).
-    before13 = {w.id: w for w in result.phases[labels.index("13") - 1].worlds}
-    taken = Counter()
-    for e in result.events:
-        if e.kind == "chargement_robots":
-            taken[e.target] += e.amount
-    for ident, n in taken.items():
-        stats["robots_charges_incoherents"] += (
-            world(result, "13", ident).population != before13[ident].population - n
-            or world(result, "13", ident).population < 1)
-    # Partage des chargements de non-convertis (`test_cargaison_declarations`) avec les robots à bord : demande = min(x,
-    # place après les MP, les non-convertis et les robots restés à bord) ; les robots se chargent après (NBL-D137).
-    frame13 = result.phase("13")
-    worlds13, fleets13 = {w.id: w for w in frame13.worlds}, {f.id: f for f in frame13.fleets}
-    aboard = Counter({e.fleet: e.count for e in state.population_cargo or ()})
-    aboard.update({e.fleet: e.count for e in state.robot_cargo or ()})
-    for e in result.events:
-        if e.kind in ("dechargement_populations", "dechargement_robots"):
-            aboard[e.subject] -= e.amount
-    loads = {e.subject: e for e in result.events if e.kind == "chargement_populations"}
-    for o in app._publication._resolved[result.turn].batch.orders:
-        if o.action is not LOAD or o.subject not in loads:
-            continue
-        e, f = loads[o.subject], fleets13[o.subject]
-        room = f.vc + f.vt * {p.id: p.car for p in result.players}[f.owner] - f.cargo_mp - aboard[f.id]
-        request = min(room, o.amount if o.amount is not None else room)
-        stats["partage_r8_incoherent"] += e.amount > request or (
-            e.amount < request and worlds13[e.target].population != 1)
-    # Une flotte qui perd des robots ou des non-convertis a perdu toutes ses MP, et garde autant de populations (N + R)
-    # que sa place (NBL-D139).
-    after_14 = {f.id: f for f in result.phase("14").fleets}
-    lost = Counter()
-    for e in result.events:
-        if e.kind in ("perte_n_combat", "perte_r_combat"):
-            lost[e.subject] += e.amount
-    at_14 = Counter({e.fleet: e.count for e in state.population_cargo or ()})
-    at_14.update({e.fleet: e.count for e in state.robot_cargo or ()})
-    for e in result.events:
-        if e.kind in ("chargement_robots", "chargement_populations"):
-            at_14[e.subject] += e.amount
-        elif e.kind in ("dechargement_robots", "dechargement_populations"):
-            at_14[e.subject] -= e.amount
-    car = {p.id: p.car for p in result.players}
-    for ident in lost:
-        f = after_14[ident]
-        stats["partage_robots_incoherent"] += (f.cargo_mp != 0
-                                               or at_14[ident] - lost[ident] != f.vc + f.vt * car[f.owner])
-    owners = {f.id: f.owner for f in result.final.fleets}
-    before5 = {w.id: w for w in result.phases[labels.index("5") - 1].worlds}
-    # Registre du poids 1 : celui de l'ouverture avec les déclarations du lot gelé (« DP », « NDP »).
-    grants = set(result.population_unloading_grants or ())
-    for e in result.events:
-        if e.kind == "chargement_robots":
-            stats["chargements_robots"] += 1
-            w = world(result, "13", e.target)
-            stats["chargement_robots_incoherent"] += w.owner != e.player or w.population < 1
-        elif e.kind == "dechargement_robots":
-            stats["dechargements_robots"] += 1
-            w = before5[e.target]
-            ok = w.owner == e.player or (w.owner, e.player) in grants or (w.owner is None and not w.population)
-            stats["dechargement_robots_incoherent"] += not ok
-            stats["dechargements_robots_chez_autrui"] += w.owner not in (None, e.player)
-            stats["dechargements_robots_monde_vide"] += w.owner is None
-        elif e.kind == "perte_r_combat":
-            stats["robots_perdus_en_combat"] += e.amount
-        elif e.kind == "monde_vide_apres_dechargement_de_robots":
-            stats["mondes_vides_par_dechargement"] += 1
-    cars = {p.id: p.car for p in result.players}
-    people = Counter({e.fleet: e.count for e in result.population_cargo or ()})
-    fleets = {f.id: f for f in result.final.fleets}
-    for e in result.robot_cargo or ():
-        f = fleets.get(e.fleet)
-        stats["robots_au_dela_de_la_place"] += (
-            f is None or f.cargo_mp + people[e.fleet] + e.count > f.vc + f.vt * cars[f.owner])
-    for p in state.players:
-        report = app.report("c-" + p.id)
-        stats["registre_robots_publie_incoherent"] += not robot_cargo_report_matches(
-            report.knowledge, tuple(e for e in result.robot_cargo or () if owners.get(e.fleet) == p.id))
-        published = repr(asdict(report))
-        stats["fuite_robots"] += any(kind in published for kind in (
-            "chargement_robots", "dechargement_robots", "perte_r_combat"))
-        stats["fuite_robots"] += any(type(f) is OwnRobotFleet for f in report.foreign_fleets)
 
 
 if __name__ == "__main__":

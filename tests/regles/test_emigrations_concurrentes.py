@@ -4,23 +4,10 @@ NBL-D205)."""
 from dataclasses import replace
 import unittest
 
-from nebula.regles.orders import Action, Order
 from tests.regles import test_attaques_concurrentes as attaques, test_robotron_cargaison as robotron_cargaison
 from tests.regles.test_missionnaire_conversion import war
 from tests.regles.test_robotron_attaque import attack
 from tests.regles.test_ordres_de_plusieurs_joueurs import restore_forged
-
-
-def emigrate(ident, amount):
-    return Order(ident, "M", Action.EMIGRATE_ROBOTS, "M0", "N", amount)
-
-
-def neutral(landed=1, people=0):
-    """N neutre et vide : FM (M) observe, FJ (J) porte `landed` robots, FP (P) porte `people` non-convertis."""
-    fleets = [war("FM", "M", "N", 2), war("FJ", "J", "N", 2, 4)]
-    if people:
-        fleets.append(war("FP", "P", "N", 2, 4))
-    return robotron_cargaison.setup(*fleets, robots=(("FJ", landed),), cargo=(("FP", people),) if people else (), N={"population": 0})
 
 
 class ConcurrentRobotArrivalTests(unittest.TestCase):

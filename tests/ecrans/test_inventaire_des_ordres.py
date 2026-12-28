@@ -7,15 +7,11 @@ from nebula.ecrans.order_labels import ACTIONS
 from nebula.partie.knowledge import Knowledge
 from nebula.partie.known_fleets import DetailedFleet, OwnConvertFleet, OwnPosturedFleet, TotalFleet
 from nebula.partie.known_worlds import ConvertedWorldDetails, WorldDetails, WorldIntel
-from nebula.partie.order_choices import choices
 from nebula.partie.order_families import DRAFT_ACTIONS, GENERAL_ORDERS
 from nebula.partie.order_review.exposure import weight_one_exposure
 from nebula.regles.orders import DIRECTIONAL_DECLARATIONS, Action, Order
 
 TURN = 3
-ROUTE = "/ordres"
-
-
 def details(owner, population=20, cap=20, industries=10, mp=10, vp=1, vi=1, converts=0, faith=None):
     if converts:
         return ConvertedWorldDetails(owner, population, cap, industries, mp, 0, vp, vi, converts=converts,
@@ -36,13 +32,6 @@ FA = OwnPosturedFleet("FA", "A0", 5, 2, 3, False)
 FB = OwnPosturedFleet("FB", "B0", 5, 0, 0, False)
 FC = OwnConvertFleet("FC", "A0", 4, 0, 0, False, 1, 2)
 VIEW = knowledge(A0, N, B0, fleets=(FA, FB, FC))
-
-
-def offered(view, profile, role, recipients=("B",)):
-    found = set()
-    for world in (None, *(w.id for w in view.worlds)):
-        found |= {(c.action, c.subject) for c in choices(view, world, profile, recipients=recipients, own_role=role)}
-    return found
 
 
 class InventoryTests(unittest.TestCase):

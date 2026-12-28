@@ -7,10 +7,6 @@ from nebula.regles.orders import COMPLETE_PROFILE, HIDDEN_BUDGET_REFUSAL, Action
 from tests.regles.test_robotron_combat import PFIRE, as_emperors, as_mine, chain, deposit, finish, setup, view, war
 
 
-def codes(table):
-    return {code for (_, code), row in table.items() if row["lots_refuses"]}
-
-
 class ConcentratedProtectionFireTests(unittest.TestCase):
     """Deux tirs du même auteur sur les mêmes protections, additionnés par la base (NBL-D168, NBL-D192)."""
 

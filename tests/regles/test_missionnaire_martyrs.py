@@ -116,7 +116,7 @@ class PenaltyTests(unittest.TestCase):
         self.assertEqual(penalty(result, "M"), -3)
 
     def test_fire_on_another_missionary_costs_points_too(self):
-        # Pas de Jihad dans ce profil : une autre Foi n'est pas une exception (M7).
+        # Sans Jihad déclaré, tirer sur une autre Foi coûte aussi des points.
         state = setup(war("FM", "M", "J0", 4), war("FJ", "J", "J0", 6))
         result = finish(Order("m-tir", "M", FIRE, "FM", "FJ"), Order("j-tir", "J", FIRE, "FJ", "FM"), state=state)
         self.assertEqual((penalty(result, "M"), penalty(result, "J")), (-2, -3))
@@ -207,8 +207,8 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual({p: penalty(first, p) for p in "MJKP"}, {"M": -4, "J": -2, "K": -2, "P": 0})
 
 
-class EqualityWithM5Tests(unittest.TestCase):
-    """Sans tir du Missionnaire (et sans mort de converti par un joueur) : mêmes dépôts, même résultat que M5."""
+class SameLotTwiceTests(unittest.TestCase):
+    """Le même lot tiré au sort, joué dans deux parties identiques : mêmes contrôles à l'envoi, même résultat."""
 
     def test_same_deposits_and_results(self):
         rng = random.Random(20261218)
@@ -290,16 +290,6 @@ def outcome(state, orders, seed):
         return finish(*orders, state=state, draws=seeded_draws(seed)), None
     except (UnsupportedScenario, InvalidTurn) as error:
         return None, f"{type(error).__name__}:{error}"
-
-
-def submit_with_retry(app, ident, orders):
-    account = "compte-" + ident.lower()
-    if app.submit(account, 4, orders).receipt is not None:
-        return orders
-    flagged = {i for d in app.submit(account, 4, orders).review.diagnostics if d.severity == "erreur"
-               for i in d.orders}
-    kept = tuple(o for o in orders if o.id not in flagged)
-    return kept if kept and app.submit(account, 4, kept).receipt is not None else ()
 
 
 def seen_game(state):

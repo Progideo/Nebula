@@ -11,10 +11,6 @@ from tests.regles.test_ordres_de_plusieurs_joueurs import restore_forged
 import unittest
 
 
-def fourteen(result):
-    return [(e.kind, e.subject, e.player, e.target, e.amount) for e in result.events if e.phase == "14"]
-
-
 def human():
     return setup(war("FM", "M", "E0", 6), war("FJ", "J", "E0", 6))
 

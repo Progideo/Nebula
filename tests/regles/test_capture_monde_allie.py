@@ -43,9 +43,6 @@ class AlliedCaptureTests(unittest.TestCase):
         self.assertIsNone(alliances.record(alliances.run(state).phase("capture").worlds, "N").owner)
 
 
-EMIGRATE = Order("e", "M", Action.EMIGRATE_ROBOTS, "M0", "N", 3)
-
-
 def tearDownModule():
     # Les cycles réels laissent des connexions SQLite au ramasse-miettes : les recueillir ici évite que leur
     # avertissement tombe dans la sortie d'erreur capturée d'un test ultérieur (`test_recette_plan_tresors`).

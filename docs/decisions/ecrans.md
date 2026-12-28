@@ -79,7 +79,7 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
   (NBL-D257). `PlayerTurn.fiche_research` porte le niveau et le crédit propres du joueur ; la carte les affiche et annonce le niveau
   après les ordres préparés, ou le refus au plafond. La garde du dépôt n'arrête plus
   l'ALI au niveau 1 là où les renseignements militaires existent (`ali_intelligence_supported`), comme NBL-D253 le prévoyait. Le rapport publié ne change pas : le format complet reste celui prévu par NBL-D255.
-- **Tests** : `tests/ecrans/test_board_web.py`, `tests/test_industry_population_web.py`.
+- **Tests** : `tests/ecrans/test_board_web.py`.
 
 ## NBL-D380 — Déplacer les mondes sur sa carte (acceptée le 24 décembre 2026)
 

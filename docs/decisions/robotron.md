@@ -1475,7 +1475,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   `emigrations_robots_concurrentes_hors_tranche` et `emigration_robots_et_populations_hors_tranche` sur un monde
   possédé ou robotisé. Restent levés : un même joueur qui envoie robots et populations vers un même monde (refusé au
   dépôt), des convertis arrivés avec des robots (Q15, NBL-D235).
-- **Exemples** (`tests/regles/test_robots_cas_rares.py`, `Q14OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
+- **Exemples** (`tests/regles/test_robots_cas_rares.py`, `OwnedWorldTests`) : M0, robotisé de M (10 robots) ; M y décharge 2
   robots, P (déchargeur déclaré) 3 : M garde 12 − 3 = 9. M0 à 2 robots, M 2, P 9 : P garde 5 et prend M0 ; P 4 :
   égalité, M0 neutre et vide. E0 (Empereur, 10 habitants), J décharge 6 robots, K 2 : J garde 4, tue les 10 habitants,
   perd 2 robots, prend E0 avec 2 robots (20 points).
@@ -1500,7 +1500,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   (`split_cargo_loss`, demi-unité aux non-convertis), comme les pertes de populations des tirs (NBL-D179) ; un
   converti tué par des robots d’un autre joueur est un martyr (NBL-D180).
 - **Non codé (limite assumée)** : aucun profil n’admet à la fois l’émigration de robots et les convertis (chaîne du
-  Robotron sans Missionnaire, chaîne du Missionnaire sans robots ; `Q15ConvertsTests.test_no_profile_has_both_converts_and_robots`) :
+  Robotron sans Missionnaire, chaîne du Missionnaire sans robots ; `ConvertsTests.test_no_profile_has_both_converts_and_robots`) :
   le cas est inatteignable. `_robot_meetings` lève toujours `emigration_robots_et_populations_hors_tranche` si des
   convertis arrivent (`test_converts_with_robots_still_raise`). Le code viendra avec un profil qui combine les deux
   classes (profil 7 classes).
@@ -1526,7 +1526,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   l’ensemble robotisé de ces profils) ; (b) mine robotisée (main-d’œuvre et compteurs de NBL-D76, D08, D13 non
   tranchés) : la levée demeure ; (c) déchargement d’humains « D x N » sur un monde robotisé
   (`dechargement_sur_monde_robotise_hors_tranche`) : inchangé.
-- **Exemples** (`Q16HumansOnRobotsTests`) : 8 humains de E contre 10 robots de M sur M0 : 8 tués, 2 robots détruits,
+- **Exemples** (`HumansOnRobotsTests`) : 8 humains de E contre 10 robots de M sur M0 : 8 tués, 2 robots détruits,
   M0 reste robotisé à M avec 8 robots, +16 pour M ; mêmes humains contre des robots d’un Empereur P : −6. 9 humains
   contre 2 robots : M0 reste à M avec 1 humain, hors des robotisés ; 8 contre 2 : neutre et vide.
 - **Politique de version (NBL-D55)** : correction sur place ; ne joue que sur un tour qui levait. Paramètres
@@ -1543,7 +1543,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Justification** : la condition protégeait le point de reprise, qui lisait la force du propriétaire à l’instantané ;
   le point de reprise recalcule désormais l’état du moment (NBL-D240), la condition n’a plus d’objet. R02 ne donne
   aucune exception pour un monde modifié plus tôt dans le tour.
-- **Exemple** (`Q17DisturbedWorldTests`) : M construit 4 robots sur M0 (10 + 4 au poids 5), J en lance 20, K 4 : J
+- **Exemple** (`DisturbedWorldTests`) : M construit 4 robots sur M0 (10 + 4 au poids 5), J en lance 20, K 4 : J
   garde 20 − 18 = 2 et prend M0. Avant : `attaques_robots_concurrentes_hors_tranche`.
 - **Politique de version (NBL-D55)** : ne joue que sur un tour qui levait ; ailleurs, même calcul et même ordre.
 
@@ -1556,7 +1556,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
 - **Atteignabilité** : aucune. R02 § VI.5.1 p. 31 : « ce sont les vaisseaux qui devaient se transformer en robots qui
   seront détruits en premier » ; la résolution détruit les VC avant les VT (`duel._damage_for_strength`) : une flotte
   dont les VT sont détruits a d’abord perdu tous ses VC, donc ne lance aucun robot. Le cas n’est atteint qu’en appel
-  direct (`Q18EmptiedFleetTests`), aucune mesure ne le rencontre.
+  direct (`EmptiedFleetTests`), aucune mesure ne le rencontre.
 
 ## NBL-D239 — Lot Q, bloc C (Q19) : bombe puis robots ; bombes concurrentes (acceptée le 19 décembre 2026)
 
@@ -1573,7 +1573,7 @@ Règles tranchées pour les blocs moteur suivants ; aucun code dans le bloc A, l
   (`bomb_shares` : `split_grouped_loss` à puissances égales, parties entières puis restes dans l’ordre des flottes),
   additionnées par joueur ; un groupe d’évènements `*_par_bombe` par joueur, de sa part ; points (Robotron +2,
   Empereur et Antiquaire −1) sur sa part.
-- **Exemples** (`Q19BombTests`) : M bombe E0 (10 habitants), K y lance 8 robots : `monde_bombe` puis `capture_robots`
+- **Exemples** (`BombTests`) : M bombe E0 (10 habitants), K y lance 8 robots : `monde_bombe` puis `capture_robots`
   de K, E0 à K avec 8 robots, limite 0. E0 (10 habitants, 5 VP, 3 industries, 20 MP) bombé par FK (K) et FM (M) :
   5 / 5 habitants, 3 / 2 VP, 2 / 1 industries, 10 / 10 MP ; 200 points de bombe chacun.
 - **Politique de version (NBL-D55)** : un seul joueur sur le monde : chemin inchangé. Types d’évènements existants

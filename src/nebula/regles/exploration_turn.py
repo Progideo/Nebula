@@ -24,8 +24,8 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     explorers = frozenset(entry.player for entry in ledger.explorers)
 
     def located(player):
-        # Toute mention du rapport de ce tour vaut localisation (NBL-D36). NBL-D393 : seulement un monde décrit ou un
-        # trou noir identifié ; un voisin cité par son numéro ne compte pas.
+        # Un monde décrit ou un trou noir identifié par le rapport de ce tour vaut localisation ; un voisin cité par
+        # son seul numéro ne compte pas (NBL-D393).
         mentions = report_mentions(result, player)
         return (mentions.described | mentions.identified_holes)
 

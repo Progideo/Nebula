@@ -52,10 +52,6 @@ def motives(result, player):
     return dict(result.score(player).motives)
 
 
-def final_world(result, ident):
-    return next(w for w in result.final.worlds if w.id == ident)
-
-
 class ExplorerMevaTurnTests(unittest.TestCase):
 
     def test_checkpoint_keeps_the_ledger_type(self):

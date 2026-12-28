@@ -44,7 +44,8 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int) -> t
 
 def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, vp: int,
                                     defence: int) -> tuple[int, int]:
-    """Plusieurs tirs sur les protections d'un même monde, dont les puissances s'ajoutent (NBL-D168)."""
+    """Plusieurs tirs sur les protections d'un même monde : chacun est arrondi à part, puis les pertes s'ajoutent
+    (NBL-D168, NBL-D383)."""
     loss = resolve_concentrated(shooters, NavalForce(vi + vp, 0, 0, 0, defence, 1))[1].vc_lost
     return _split_protection_loss(loss, vi, vp)
 

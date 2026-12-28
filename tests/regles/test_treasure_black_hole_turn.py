@@ -26,9 +26,6 @@ STOCK = (CROWN, DIAMOND)
 STATE = replace(D14_STATE, profile=COMPLETE_PROFILE, treasures=STOCK,
                 plunder_grants=(), mp_loading_grants=())
 SONDE = record(STATE.fleets, "SONDE")
-ESCORT = replace(record(STATE.fleets, "FB"), world="T", peaceful=False)
-
-
 def published(state, *, known_hole=False):
     result = []
     for player in state.players:

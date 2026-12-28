@@ -32,9 +32,6 @@ STATE = etat(
     plunder_grants=(), mp_loading_grants=(),
 )
 A_ALI = Order("a-ali", "A", Action.RESEARCH_ALI, "P", amount=15)
-B_ALI = Order("b-ali", "B", Action.RESEARCH_ALI, "N", amount=4)
-
-
 def with_levels(a, b, c=0, *, state=STATE):
     return avec(state, players=tuple(replace(p, ali=level) for p, level in zip(state.players, (a, b, c))))
 

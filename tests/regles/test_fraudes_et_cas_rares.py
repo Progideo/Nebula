@@ -36,13 +36,6 @@ from tests.aides import partie_complete_mesure as mesure, robotron_mi_partie as 
 from tests.aides.parties import avec
 
 
-CARGO_LOSS = "UnsupportedScenario:cargaison_populations_et_perte_de_vaisseaux_hors_tranche"
-
-
-def codes(found, severity="erreur"):
-    return {code: ids for s, code, ids in found if s == severity}
-
-
 @contextmanager
 def unguarded():
     """Dépôt réel sans ses refus : les scènes réunissent ce que la garde refuse."""
@@ -146,7 +139,7 @@ class RobotMineDestructionTests(unittest.TestCase):
         return b, g, X, first, second, site
 
     def test_avance_et_tir_sur_les_robots(self):
-        # Reproduction du réviseur (`deep39.py`, pc-4010039 tour 5) : MEVA CM et tir sur les robots du même monde.
+        # MEVA CM et tir sur les robots du même monde.
         b, g, X, first, second, site = self.scene()
         self.assertIsNone(g.advance(4)[0])
         lot = (Order("m", X, Action.MEVA, first.id, "CM", 1), Order("t", X, Action.FIRE_POPULATIONS, second.id))
@@ -172,9 +165,6 @@ class RobotMineDestructionTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- reprise (B2)
-
-
-MOTIVES = set(destruction_scores.MOTIVES)
 
 
 def rescored(result, changes):
@@ -386,7 +376,7 @@ class CheckpointReviewTests(unittest.TestCase):
         return (fm, market) + b.cycle(g, lots)
 
     def test_livraison_deplacee_gonflee_effacee(self):
-        # B-2 (NBL-D315) : R02 § VI.7 p. 35, § VIII.1 p. 46 (poids 8) ; reproductions `b2.py`, `b2c.py` du réviseur.
+        # R02 § VI.7 p. 35, § VIII.1 p. 46 (poids 8) (NBL-D315).
         fm, market, result, verdict = self.delivery()
         self.assertIsNone(verdict(result))
         events = list(result.events)
@@ -426,7 +416,7 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertEqual(issues, {"p1": (True, None), "p2": (False, "pillage_monde_non_possede")})
 
     def test_monde_touche_par_un_ordre_anodin(self):
-        # B-3 (NBL-D316) : reproduction `b2e.py` ; « P » ou un nom ne touchent ni la population ni les industries.
+        # « P » ou un nom ne touchent ni la population ni les industries (NBL-D316).
         from nebula.regles.orders import WorldNameOrder
         b = self.bench
         fe = b.fleet(self.E)
@@ -858,7 +848,7 @@ class AnchorReviewTests(unittest.TestCase):
     def on(ident, change):
         return lambda item: change(item) if item.id == ident else item
 
-    # ----------------------------------------------------------------- B1 : monde bombé (NBL-D324)
+    # ----------------------------------------------------------------- monde bombé (NBL-D324)
 
     def bombed(self, extra=None):
         b = self.bench
@@ -874,8 +864,8 @@ class AnchorReviewTests(unittest.TestCase):
         return home, b.cycle(g, lots)
 
     def test_monde_bombe_sans_historique_apres_le_cadre_14(self):
-        # Défaut B1 : `_valid_complete_bombs` ne regardait que le cadre « 14 » ; l'historique rétabli à partir d'un
-        # cadre suivant était accepté, et le monde bombé repartait pillé au tour suivant.
+        # Falsification : l'historique rétabli à partir d'un
+        # cadre suivant ferait repartir pillé le monde bombé au tour suivant.
         home, (real, verdict) = self.bombed()
         self.assertIsNone(verdict(real))
         final = next(w for w in real.final.worlds if w.id == home.id)
@@ -890,11 +880,10 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertEqual([(o.applied, o.reason) for o in real.outcomes if o.id.endswith("p1")],
                          [(False, "pillage_monde_non_possede")])
 
-    # ----------------------------------------------------------------- M1 : rang et délai `Pi` (NBL-D325)
+    # ----------------------------------------------------------------- rang et délai `Pi` (NBL-D325)
 
     def test_rang_ancre_a_l_instantane(self):
-        # Défaut M1 : le rang se lisait du cadre qui précède « 16 » ; effacer l'historique de ce cadre donnait le
-        # premier rang (80 points au lieu de 30).
+        # Quatrième pillage d'un monde déjà pillé trois fois : 30 points, et non les 80 du premier.
         b = self.bench
         home = self.pillaged(self.home(self.P), 3, 1)
         real, verdict = b.cycle(b.scene({}, worlds=(home,)),
@@ -905,8 +894,7 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertEqual((final.plunder_count, final.plunder_countdown), (4, 4))
 
     def test_pillage_d_un_monde_en_recuperation(self):
-        # Défaut M1 : le délai se lisait du cadre qui précède « 16 » ; ramené à 1, le pillage refusé en vrai
-        # (`pillage_monde_en_recuperation`) passait pour appliqué, avec ses 50 points.
+        # Le délai de récupération court encore : le pillage est refusé et ne rapporte rien.
         b = self.bench
         home = self.pillaged(self.home(self.P), 1, 3)
         real, verdict = b.cycle(b.scene({}, worlds=(home,)),
@@ -926,7 +914,7 @@ class AnchorReviewTests(unittest.TestCase):
         self.assertEqual((finals[home.id].plunder_count, finals[home.id].plunder_countdown), (3, 2))
         self.assertEqual((finals[ready.id].plunder_count, finals[ready.id].plunder_countdown), (2, 0))  # Plancher.
 
-    # ----------------------------------------------------------------- M3 : MP des mondes et des flottes (NBL-D326)
+    # ----------------------------------------------------------------- MP des mondes et des flottes (NBL-D326)
 
     def merchant(self, lot):
         b = self.bench
@@ -937,8 +925,7 @@ class AnchorReviewTests(unittest.TestCase):
         return home, first, second, b.cycle(g, {self.Ma: lot(first)} if lot else {})
 
     def test_chargement_de_mp_invente_sans_ordre(self):
-        # Défaut M3 : sans ordre de chargement (`if loads:`), le passage du cadre « 12 » au cadre « 13 » n'était pas
-        # contrôlé ; avec un ordre, seule la flotte de l'ordre l'était. Une cargaison de MP s'inventait sans évènement.
+        # Une flotte sans ordre de chargement reste sans cargaison, même quand une autre flotte en a un.
         for name, lot in (("aucun ordre", None),
                           ("chargement d'une autre flotte", lambda f: [Order("c1", self.Ma, Action.LOAD_MP, f.id,
                                                                              None, 5)]),
@@ -974,11 +961,10 @@ class AnchorReviewTests(unittest.TestCase):
         taken = next(f for f in real.final.fleets if f.id == fe.id)
         self.assertEqual((taken.owner, taken.cargo_mp), (self.P, 3 + 2 * cars[self.P]))
 
-    # ----------------------------------------------------------------- M2 : monde pillé (NBL-D327)
+    # ----------------------------------------------------------------- monde pillé (NBL-D327)
 
     def test_population_du_monde_pille(self):
-        # Défaut M2 : le pillage « touchait » le monde, dont la population de tous les cadres se lisait alors du
-        # résultat. Seul ordre touchant : la population vaut celle de l'ouverture, puis celle-ci moins la perte.
+        # La population vaut celle de l'ouverture jusqu'au pillage, puis celle-ci moins la perte.
         b = self.bench
         home = self.home(self.E)
         real, verdict = b.cycle(b.scene({}), {self.E: [Order("p1", self.E, Action.PLUNDER_WORLD, home.id)]})

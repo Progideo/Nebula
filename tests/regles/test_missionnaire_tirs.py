@@ -9,15 +9,12 @@ flotte ne tire pas sélectivement), § VI.1 p. 27 et § VI.3 p. 28 (−1 par pop
 monde sans population est toujours neutre »), § VIII.1 p. 47 (poids 14). NBL-D179 à NBL-D185.
 """
 
-from collections import Counter
 from dataclasses import replace
 import re
 import unittest
 
 from nebula.partie.checkpoint import capture, restore
 from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
-from nebula.regles.combat_turn import split_cargo_loss
-from nebula.regles.errors import InvalidTurn, UnsupportedScenario
 from nebula.regles.jihad_turn import Jihad
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Converts
@@ -27,7 +24,6 @@ from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
-BASE = COMPLETE_PROFILE
 FP, FI = Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES
 NEW_KINDS = ("convertis_avant_tir", "convertis_tues_par_tir", "martyrs_tir_populations")
 # Carte de `test_missionnaire_conversion` sous `test_missionnaire_cargaison` : E0 (E), J0 (J), K0 (K), M0 (M), P0 (P),
@@ -53,14 +49,6 @@ def kinds(result, *names):
 
 def motives(result, ident):
     return dict(result.score(ident).motives)
-
-
-def refusal(state, *orders):
-    try:
-        finish(*orders, state=state)
-    except (InvalidTurn, UnsupportedScenario) as error:
-        return str(error)
-    return None
 
 
 def played(state, lots, seed=4):
@@ -198,90 +186,6 @@ class FlowTests(unittest.TestCase):
 # tours sans ordre ; une levée est classée « information cachée », « limite de la base » (le même lot sans ses tirs
 # sur un monde lève aussi) ou « seul », réduite par ddmin. Chaque tour publié est capturé et restauré : le point de
 # reprise recalcule les pertes N / C, les martyrs et les points.
-
-
-def fire_state(rng, seed):
-    """`cargo_state` de `test_missionnaire_cargaison` sous ce profil, avec des convertis sur des mondes d'autrui où se
-    tiennent des flottes."""
-    state = missionnaire_cargaison.cargo_state(rng, seed)
-    roles = {p.id: p.role for p in state.players}
-    faiths = sorted(i for i, r in roles.items() if r == "missionnaire")
-    converts = {c.world: c for c in state.converts or ()}
-    for w in state.worlds:
-        if (w.owner is not None and w.kind == "ordinaire" and w.population > 1 and w.id not in converts
-                and rng.random() < 0.6):
-            faith = rng.choice(faiths)
-            converts[w.id] = Converts(w.id, faith, rng.randint(1, w.population - 1))
-    return replace(state, game=f"mt-{seed}", profile=PROFILE,
-                   converts=tuple(converts[k] for k in sorted(converts)))
-
-
-def chain(state, orders, seed, idle):
-    for k in range(1 + idle):
-        try:
-            result = finish(*(orders if k == 0 else ()), state=state, draws=seeded_draws(seed + k))
-        except (InvalidTurn, UnsupportedScenario) as error:
-            return k, str(error)
-        state = missionnaire_cargaison.following(state, result, f"v{state.turn + 1}")
-    return None
-
-
-def ddmin(orders, fails):
-    """Réduction delta (Zeller) : plus petit sous-lot qui lève encore."""
-    n = 2
-    while len(orders) >= 2:
-        size = max(1, len(orders) // n)
-        chunks = [orders[i:i + size] for i in range(0, len(orders), size)]
-        for i, _ in enumerate(chunks):
-            rest = tuple(o for j, c in enumerate(chunks) if j != i for o in c)
-            if rest and fails(rest):
-                orders, n = rest, max(n - 1, 2)
-                break
-        else:
-            if n >= len(orders):
-                break
-            n = min(len(orders), 2 * n)
-    return orders
-
-
-def check_turn(stats, result):
-    """Partage N / C, martyrs, points et monde vidé, recalculés depuis les évènements publiés et le cadre du poids
-    14 (NBL-D179 à NBL-D182)."""
-    before = {w.id: w for w in result.phases[[f.phase for f in result.phases].index("14") - 1].worlds}
-    held, killed, lost_c, martyred, destroyed, cargo_martyrs = {}, Counter(), Counter(), Counter(), Counter(), Counter()
-    for e in result.events:
-        if e.kind == "convertis_avant_tir":
-            held[e.subject] = (e.player, e.amount)
-        elif e.kind == "populations_tuees_par_tir":
-            killed[e.subject] += e.amount
-            destroyed[e.player] += e.amount
-        elif e.kind == "populations_detruites_en_cargaison":
-            destroyed[e.player] += e.amount
-        elif e.kind == "convertis_tues_par_tir":
-            lost_c[e.subject] += e.amount
-        elif e.kind == "martyrs_tir_populations":
-            martyred[e.player] += e.amount
-            stats["martyrs_tir"] += e.amount
-        elif e.kind == "martyrs_en_cargaison":
-            cargo_martyrs[e.player] += e.amount
-        elif e.kind == "monde_vide_apres_tir":
-            stats["mondes_vides"] += 1
-            stats["monde_vide_avec_convertis"] += e.subject in missionnaire_cargaison.faiths(result) and missionnaire_cargaison.world(result, e.subject).population == 0
-    for ident, total in killed.items():
-        faith, count = held.get(ident, (None, 0))
-        expected = split_cargo_loss(total, before[ident].population - count, count)[1] if count else 0
-        stats["partage_incoherent"] += expected != lost_c[ident]
-        stats["populations_tuees"] += total
-        stats["convertis_tues"] += lost_c[ident]
-    roles = {p.id: p.role for p in result.players}
-    for p in result.players:
-        got = motives(result, p.id)
-        stats["points_martyrs_incoherents"] += got.get("martyrs", 0) != 2 * (martyred[p.id] + cargo_martyrs[p.id])
-        if roles[p.id] in ("empereur", "antiquaire"):
-            stats["points_populations_incoherents"] += got.get("populations_detruites", 0) != -destroyed[p.id]
-    for e in result.events:
-        if e.kind in ("tir_populations", "tir_industries"):
-            stats["tirs_appliques:" + e.kind] += 1
 
 
 if __name__ == "__main__":
