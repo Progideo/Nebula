@@ -2,6 +2,7 @@
 
 Chaque départ reçoit autant de flottes neutres que les autres à deux sauts au plus. Les mondes voisins valent ensuite la même
 chose à 10 % près, puis les mondes à un ou deux sauts à 5 % près, en tirant de nouveau le moins bon ou le meilleur monde.
+Le projet ajoute la couronne suivante : à trois sauts au plus, la valeur est la même à 5 % près.
 """
 
 from collections import Counter
@@ -11,6 +12,7 @@ from nebula.regles.state import Fleet, World
 from .galaxy import DraftGalaxy, distances
 
 _ROUNDS = 100       # Retouches au plus pour un départ.
+_PASSES = 5         # Un monde à trois sauts de deux départs compte pour les deux : retoucher l'un dérègle l'autre.
 _RAISES, _CUTS = 5, 100  # Tirages au plus pour un même monde, vers le haut puis vers le bas.
 
 
@@ -53,8 +55,8 @@ def share_fleets(galaxy: DraftGalaxy, fleets: list[Fleet], neutral: list[str], r
 def level_worlds(galaxy: DraftGalaxy, worlds: dict[str, World], fleets: list[Fleet], draw: Callable[[World], World]) -> None:
     """Rapproche la valeur des mondes proches de chaque départ. Modifie `worlds` ; `draw` tire un monde neutre à neuf."""
     parked = Counter(fleet.world for fleet in fleets if fleet.owner is None)
-    first, second = surroundings(galaxy, 1), surroundings(galaxy, 2)
-    for near, fixed, margin in ((first, {}, 0.10), (second, first, 0.05)):
+    first, second, third = (surroundings(galaxy, jumps) for jumps in (1, 2, 3))
+    for near, fixed, margin in ((first, {}, 0.10), (second, first, 0.05), *[(third, second, 0.05)] * _PASSES):
         def total(home):
             return sum(worth(worlds[name], parked[name]) for name in near[home])
 

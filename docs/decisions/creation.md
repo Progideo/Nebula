@@ -75,6 +75,8 @@ est une convention du projet.
 
 ## NBL-D466 — Ressources réparties comme l'outil de création d'origine (acceptée le 26 décembre 2026)
 
+> **Complétée par NBL-D504**, le 28 décembre 2026.
+
 - **Origine** : demande du propriétaire, « on applique les règles de répartition des ressources au plus proche ». Outil lu : `DebPar`, livré avec le même code.
 - **Décision** : l'univers de NBL-D402 reste tiré au hasard, avec les tirages de l'outil :
   1. chaque monde neutre a un plafond tiré jusqu'à 100 (quatre fois sur dix), 260 (cinq) ou 500 (une), et une population au hasard jusqu'à ce plafond ;
@@ -130,6 +132,8 @@ est une convention du projet.
 
 ## NBL-D470 — CRUEL : répartition des ressources (acceptée le 26 décembre 2026)
 
+> **Complétée par NBL-D504**, le 28 décembre 2026.
+
 - **Source** : outil de création d'origine, tirage et harmonisation propres à CRUEL.
 - **Tirage d'un monde neutre** : plafond de 20 à 99 (3 sur 10), 70 à 149 (4), 120 à 199 (2) ou 150 à 299 (1) ; population de 3 au plafond moins un ; mines et MP comme dans une
   partie standard ; industries (1 à 4) deux fois sur sept, toujours avec au moins un VI ou un VP et une mine.
@@ -155,6 +159,20 @@ est une convention du projet.
 - **Retour à une version antérieure** : elle ne sait pas lire une partie CRUEL commencée, qui s'arrête sans rien perdre et reprend avec la version nouvelle. Les autres parties continuent.
   D'ici là, ne pas lancer ni annuler la partie CRUEL ouverte, que cette version montre comme privée.
 - **Tests** : `tests/site/test_mode_cruel.py` (`LobbyTests`), `tests/site/test_lobby.py`.
+
+## NBL-D504 — Cartes égales autour des départs (acceptée le 28 décembre 2026)
+
+- **Origine** : le propriétaire : « Tout doit être relativement équitable », pour les mondes, les liaisons et les trous noirs, « au moins sur les 3 premières couronnes ».
+- **Constat** : 1 050 parties tirées avant ce choix. Les mondes étaient égaux, pas le reste : chez deux joueurs d'une même partie, 54 et 78 liaisons, ou aucun trou noir et deux.
+- **Décision** (choix du projet ; dans les parties d'origine, l'arbitre dessinait la carte à la main) :
+  1. aucun trou noir à moins de quatre sauts d'un départ ;
+  2. les liaisons ajoutées vont d'abord au départ dont les mondes proches en ont le moins ;
+  3. de quarante cartes, le lanceur garde celle dont les départs se valent le plus, puis la plus égale de douze répartitions des ressources ;
+  4. la valeur des mondes à trois sauts au plus est rapprochée à 5 % de la moyenne. Pas en CRUEL, qui garde les réglages de NBL-D470.
+- **Mesuré** : 65 à 68 liaisons ; valeur, entre le mieux et le moins bien placé, 6 % d'écart à 7 joueurs, 8 % à 24, 12 % en CRUEL. Création en 1,5 s à 7 joueurs, 11 à 16 s à 24.
+- **Limite** : les mondes à portée de deux départs restent inégalement répartis, surtout à 24 joueurs ; 21 mondes par joueur ne laissent pas assez de place.
+- **Portée** : les parties commencées gardent leur carte.
+- **Tests** : `tests/regles/test_regles_code_source.py` (`StartTests`).
 
 ## NBL-D510 — Diplomatie au choix (acceptée le 28 décembre 2026)
 

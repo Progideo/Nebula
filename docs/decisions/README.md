@@ -523,6 +523,7 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D501](site.md#nbl-d501--courriel-et-envoi-à-tous-de-larbitre-acceptée-le-27-décembre-2026) | Courriel et envoi à tous de l'arbitre |
 | [NBL-D502](ecrans.md#nbl-d502--écrans-au-plus-près-des-maquettes-acceptée-le-27-décembre-2026) | Écrans au plus près des maquettes |
 | [NBL-D503](deroulement-du-tour.md#nbl-d503--deux-variantes-de-règles-seulement-acceptée-le-28-décembre-2026) | Deux variantes de règles seulement |
+| [NBL-D504](creation.md#nbl-d504--cartes-égales-autour-des-départs-acceptée-le-28-décembre-2026) | Cartes égales autour des départs |
 | [NBL-D505](ecrans.md#nbl-d505--saisie-legacy--tous-les-ordres-dans-un-texte-acceptée-le-28-décembre-2026) | Saisie Legacy : tous les ordres dans un texte |
 | [NBL-D506](ecrans.md#nbl-d506--un-numéro-par-joueur-acceptée-le-28-décembre-2026) | Un numéro par joueur |
 | [NBL-D507](mondes.md#nbl-d507--industries-sur-un-monde-pris-au-poids-5-acceptée-le-28-décembre-2026) | Industries sur un monde pris au poids 5 |
