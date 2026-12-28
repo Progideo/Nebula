@@ -11,7 +11,7 @@ from dataclasses import replace
 
 from nebula.regles.jihad_turn import seed_jihad_ledger
 from nebula.regles.orders import Action, Order
-from nebula.regles.resolution import faith_death_events
+from nebula.regles.phases.faith import faith_death_events
 from nebula.regles.result import Event
 from nebula.regles.state import Converts, MiningWorld, NamedMiningWorld, NamedWorld, World, retyped_world
 from tests.aides import partie_complete_mesure as M

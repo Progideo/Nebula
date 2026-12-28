@@ -177,7 +177,7 @@ class ProductionTests(SourceCase):
         self.assertTrue(any(e.kind == "mortalite_surpopulation" and e.subject == self.near for e in after.events))
 
     def test_un_habitant_en_trop_sur_deux_meurt(self):
-        loss = shared_opening_losses(100, 30, 40, lambda kind, index, bound: index % 2)
+        loss = shared_opening_losses(100, 30, 40, lambda index, bound: index % 2)
         self.assertEqual((loss.nonconverted, loss.converted), (21, 9))
         self.assertEqual(shared_opening_losses(4, 1, 9, None).nonconverted, 0)
 

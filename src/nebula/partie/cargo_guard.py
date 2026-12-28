@@ -10,7 +10,7 @@ UNLOADS = {Action.UNLOAD_POPULATION: (1,), Action.UNLOAD_CONVERTS: (2,), Action.
 
 
 def _trimmed(cargo, room):
-    """(cargaison gardée, vrai si une part est perdue) : tout au prorata, comme `_trim_cargo` (NBL-D464)."""
+    """(cargaison gardée, vrai si une part est perdue) : tout au prorata, comme `cargo.trim_cargo` (NBL-D464)."""
     excess = sum(cargo) - room
     if excess <= 0:
         return list(cargo), False

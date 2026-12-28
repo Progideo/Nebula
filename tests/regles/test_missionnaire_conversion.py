@@ -492,13 +492,13 @@ class PopulationTests(unittest.TestCase):
 
     def test_surpopulation_can_leave_a_world_fully_converted_then_captured(self):
         state = setup(converts=(Converts("E0", "M", 10),), E0={"population": 12, "cap": 10})
-        result = finish(state=state, draws=Draws(surpopulation_categorie=0, surpopulation=0))
+        result = finish(state=state, draws=Draws(surpopulation=0))
         self.assertEqual((final(result, "E0").owner, converts(result)), ("M", {"E0": ("M", 10)}))
         self.assertIn(Event("capture", "capture_conversion", "E0", "M", "E"), result.events)
 
     def test_a_world_emptied_by_surpopulation_loses_owner_and_converts(self):
         state = setup(converts=(Converts("E0", "M", 2),), E0={"population": 4, "cap": 0})
-        result = finish(state=state, draws=Draws(surpopulation_categorie=0, surpopulation=0))
+        result = finish(state=state, draws=Draws(surpopulation=0))
         self.assertEqual((final(result, "E0").owner, final(result, "E0").population), (None, 0))
         self.assertEqual(result.converts, ())
 

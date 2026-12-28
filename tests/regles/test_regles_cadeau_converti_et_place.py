@@ -146,9 +146,8 @@ class ConvertedGiftTests(L1.RulesCase):
         players = {p.id: p for p in self.state.players}
         worlds = {self.temple: given}
         check_converts(result.converts, players, worlds, released=frozenset((self.temple,)))
-        for released in (None, frozenset()):
-            with self.assertRaises(InvalidTurn):
-                check_converts(result.converts, players, worlds, released=released)
+        with self.assertRaises(InvalidTurn):
+            check_converts(result.converts, players, worlds)
         with self.assertRaises(InvalidTurn):
             check_converts(result.converts, players, {self.temple: replace(given, owner=None)},
                            released=frozenset((self.temple,)))

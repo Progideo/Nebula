@@ -54,7 +54,8 @@ from nebula.partie.knowledge import BlackHoleIntel, OwnPopulationFleet, Review, 
 from nebula.partie.replay_verification import Divergence, TurnStatus, _verify_turn
 from nebula.regles import destruction_scores as B
 from nebula.regles.orders import Action, Order
-from nebula.regles.resolution import _apply_world_plunder
+from nebula.regles.phases.conquest import plunder_worlds
+from nebula.regles.phases.turn import Turn
 from nebula.regles.state import PopulationCargo, World
 from nebula.regles.state_checks import _check_snapshot
 from tests.aides import partie_complete_mesure as M, robotron_mi_partie as rm
@@ -438,7 +439,7 @@ class CheckpointReviewTests(unittest.TestCase):
         self.assertEqual(result.events[at].amount, 5)
 
     def test_issue_d_un_pillage_rejouee(self):
-        # B-2 : même contrôle aux pillages (poids 16) : `_apply_world_plunder` est rejoué, l'issue ne se lit plus du
+        # B-2 : même contrôle aux pillages (poids 16) : `plunder_worlds` est rejoué, l'issue ne se lit plus du
         # résultat. Un pillage refusé (monde d'autrui, R02 § VI.2 p. 27) dont le motif de refus est changé.
         b = self.bench
         home = next(w for w in b.state0.worlds if w.owner == self.P)
@@ -702,32 +703,30 @@ class PlunderReviewTests(unittest.TestCase):
 
     def test_regle_pure_du_prorata(self):
         # R02 § VI.2.1 p. 27 : « la disparition des populations se fait au prorata du rapport entre les convertis et
-        # les non-convertis ». `_apply_world_plunder` avec le registre : (population, convertis) → convertis restants.
+        # les non-convertis ». `plunder_worlds` avec le registre : (population, convertis) → convertis restants.
         b = self.bench
         home = self.home(self.P)
-        players = {p.id: p for p in b.state0.players}
         order = Order("p1", self.P, Action.PLUNDER_WORLD, home.id)
+
+        def pillage(population, converts=(), robots=()):
+            turn = Turn(b.state0, None, None, {p.id: p for p in b.state0.players},
+                        {home.id: replace(home, population=population)}, orders=(order,),
+                        converts=dict(converts), robotized=set(robots))
+            plunder_worlds(turn)
+            return turn.events[0].amount, turn.worlds[home.id], turn.converts
+
         for population, converts, left in ((30, 15, 10), (30, 12, 8), (30, 30, 20), (30, 1, 1), (2, 1, 1),
                                            (3, 2, 1), (6, 5, 3), (11, 9, 6), (1, 1, 1)):
-            worlds = {home.id: replace(home, population=population)}
-            registry, events = {home.id: (self.Mi, converts)}, []
-            _apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts=registry,
-                                   priority_draw=None, robotized=frozenset())
-            lost = events[0].amount
+            lost, after, registry = pillage(population, converts={home.id: (self.Mi, converts)})
             self.assertEqual(lost, min(population - 1, (population + 1) // 3))
             self.assertEqual(registry.get(home.id, (None, 0))[1], left, (population, converts))
             self.assertEqual(left, converts - self.shared(lost, population, converts))
-            self.assertEqual(worlds[home.id].population, population - lost)
+            self.assertEqual(after.population, population - lost)
         # Robots épargnés ; sans convertis ni robots, le monde perd un tiers de sa population.
-        worlds, events = {home.id: replace(home, population=30)}, []
-        _apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts={}, priority_draw=None,
-                               robotized=frozenset((home.id,)))
-        self.assertEqual((events[0].amount, worlds[home.id].population, worlds[home.id].plunder_countdown),
-                         (0, 30, 4))
-        worlds, events = {home.id: replace(home, population=30)}, []
-        _apply_world_plunder(b.state0, worlds, (order,), players, events, lambda *a: None, converts={}, priority_draw=None,
-                               robotized=frozenset())
-        self.assertEqual((events[0].amount, worlds[home.id].population), (10, 20))
+        lost, after, _ = pillage(30, robots=(home.id,))
+        self.assertEqual((lost, after.population, after.plunder_countdown), (0, 30, 4))
+        lost, after, _ = pillage(30)
+        self.assertEqual((lost, after.population), (10, 20))
 
     def test_missionnaire_pille_son_monde_a_convertis(self):
         # Défaut 2 : lot accepté, puis levée seule `convertis_au_dela_de_la_population` (la perte ne touchait que la

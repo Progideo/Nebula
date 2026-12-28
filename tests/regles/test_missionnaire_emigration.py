@@ -227,9 +227,7 @@ class RefusalTests(unittest.TestCase):
                 review = validate(view, PROFILE, (order,))
                 self.assertFalse({d.code for d in review.diagnostics} & M4_CODES, review.diagnostics)
                 self.assertTrue(review.accepted, review.diagnostics)
-                for draws in (Draws(surpopulation_categorie=0, surpopulation=0),
-                              Draws(surpopulation_categorie=lambda key, bound: bound - 1, surpopulation=0)):
-                    finish(order, state=state, draws=draws)
+                finish(order, state=state, draws=Draws(surpopulation=0))
         # Plus de convertis que le plafond : un ordre sans émigration n'est pas refusé.
         crowded = setup(converts=(Converts("E0", "M", 12),), E0={"population": 14, "cap": 10, "industries": 10,
                                                                    "vp": 1})

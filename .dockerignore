@@ -2,6 +2,7 @@
 !deploy/requirements.txt
 !src/nebula/service.py
 !src/nebula/regles/*.py
+!src/nebula/regles/phases/*.py
 !src/nebula/partie/*.py
 !src/nebula/creation/*.py
 !src/nebula/ecrans/*.py
