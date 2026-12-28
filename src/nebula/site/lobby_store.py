@@ -1,27 +1,27 @@
 """La base des inscriptions : ses tables, leur lecture, et ce que toute écriture doit tenir vrai."""
 
 import json
-from typing import Optional
+from typing import Optional, Self
 
 from nebula.comptes.access import MAIL_LIFETIME, AccessStore
 from nebula.creation.launch import CRUEL_PLAYERS, WORLDS_PER_PLAYER
 from nebula.partie.publication import PlayerAccessDenied
 from .lobby_records import CRUEL, PRIVATE, PUBLIC, Entry, Game, LobbyError, Rules, State, utc_date
-from typing import Self
 
 
 GAME_QUERY = ("SELECT g.id, g.label, g.private, g.state, g.opened, g.turn_days, g.minimum, g.maximum, g.worlds, "
-              "g.turn, g.deadline, "
-         "(SELECT count(*) FROM entry e WHERE e.game = g.id), f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL "
-         "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id "
-         "LEFT JOIN without_thing t ON t.game = g.id ")
+              "g.turn, g.deadline, (SELECT count(*) FROM entry e WHERE e.game = g.id), "
+              "f.game IS NOT NULL, f.closing, s.kind, t.game IS NULL "
+              "FROM game g LEFT JOIN forced f ON f.game = g.id LEFT JOIN shelf s ON s.game = g.id "
+              "LEFT JOIN without_thing t ON t.game = g.id ")
 
 
 class LobbyStore:
     """Utilisable depuis plusieurs fils d'exécution : une transaction par appel, comme `AccessStore`.
 
-    Deux choses restent vraies après chaque écriture : une partie standard et une partie CRUEL sont ouvertes aux
-    inscriptions, et chaque partie a un arbitre dès qu'un administrateur peut l'être.
+    `_ensure_open` et `_name_referees` tiennent deux choses vraies : une partie standard et une partie CRUEL sont
+    ouvertes aux inscriptions, et chaque partie a un arbitre si un administrateur peut l'être. Les écritures qui
+    peuvent les rompre les appellent ; l'horloge du site les rétablit sinon.
     """
 
     def __init__(self, access: AccessStore, base_url: str):
