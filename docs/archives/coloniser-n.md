@@ -21,7 +21,7 @@ créer ni lancer de partie, ni publier un résultat. Le profil fixe classique
 
 ## Recette
 
-L'[oracle exécutable](../../tests/regles/test_coloniser_n.py) définit carte, instantané,
+L'[oracle exécutable](../../tests/regles/test_tour_de_colonisation.py) définit carte, instantané,
 connaissances publiées, ordres, clés et valeurs des tirages et attendus
 indépendamment du résultat moteur. La première exécution, avant implémentation,
 a échoué à l'import du module absent. Après implémentation, les huit cas et un

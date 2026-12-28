@@ -1,12 +1,11 @@
-"""Septième lot du Robotron : profil `robotron-bombe/1`, la Bombe « F_f C BOMBE » et « F_f L BOMBE ».
+"""La bombe du Robotron (NBL-D96 à NBL-D102).
 
 R02 § VII.1.4 p. 39 (« La Bombe est l'arme ultime. C'est une spécialité des robotrons mais tout le monde peut la
-fabriquer et l'utiliser. Attention : tout joueur non robotron utilisant la bombe se verra pénalisé de 100
-points » ; « Pour construire la bombe, il faut transformer 25 VC se trouvant sur une flotte en bombe » ;
-« Lorsque la bombe est larguée sur un monde, celui-ci est entièrement détruit » ; « L'ordre de largage de
-bombe est exclusif. Cet ordre peut être donné à une flotte vide »), § VI.5 p. 31 (200 points par bombe
-larguée, 2 par population, industrie ou vaisseau détruits), § VIII.1 p. 47 (poids 14 et 15), notations
-p. 49 (`F#102`, `M#28`). NBL-D96 à NBL-D102. Base `robotron-emigration/1` (NBL-D90 à NBL-D95).
+fabriquer et l'utiliser. Attention : tout joueur non robotron utilisant la bombe se verra pénalisé de 100 points » ;
+« Pour construire la bombe, il faut transformer 25 VC se trouvant sur une flotte en bombe » ; « Lorsque la bombe est
+larguée sur un monde, celui-ci est entièrement détruit » ; « L'ordre de largage de bombe est exclusif. Cet ordre peut
+être donné à une flotte vide »), § VI.5 p. 31 (200 points par bombe larguée, 2 par population, industrie ou vaisseau
+détruits), § VIII.1 p. 47 (poids 14 et 15), notations p. 49 (`F#102`, `M#28`). NBL-D96 à NBL-D102.
 """
 
 from collections import Counter, defaultdict
@@ -25,8 +24,8 @@ from nebula.regles.state import BombLedger, Fleet
 from tests.aides.parties import avec, resoudre
 from tests.partie.test_turns import H, TICK
 from tests.regles import (
-    test_robotron_attaque as r5, test_robotron_combat as r2, test_robotron_emigration as r6, test_robotron_robots as
-    r3,
+    test_robotron_attaque as robotron_attaque, test_robotron_combat as robotron_combat, test_robotron_emigration as robotron_emigration, test_robotron_robots as
+    robotron_robots,
 )
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
@@ -35,31 +34,31 @@ PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
 DROP, BUILD = Action.DROP_BOMB, Action.BUILD_BOMB
 MOTIVE, INDUSTRY_MOTIVE = "bombes_larguees", "industries_detruites"
-# Carte de R6 : M0 (Robotron M, 10 robots, 10 industries) et P0 (Empereur P, 10 robots, 10 industries)
-# robotisés ; E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10 habitants ; N neutre (8 humains).
+# Carte de `test_robotron_emigration` : M0 (Robotron M, 10 robots, 10 industries) et P0 (Empereur P, 10 robots, 10
+# industries) robotisés ; E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10 habitants ; N neutre (8 humains).
 # Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0.
-STATE = replace(r6.STATE, game="robotrons-bombe", profile=PROFILE, bombs=BombLedger())
+STATE = replace(robotron_emigration.STATE, game="robotrons-bombe", profile=PROFILE, bombs=BombLedger())
 
 
 def setup(*fleets, bombs=(), bombed=(), robots=(), **worlds):
-    state = r3.setup(*fleets, state=STATE, robots=robots, **worlds)
+    state = robotron_robots.setup(*fleets, state=STATE, robots=robots, **worlds)
     return replace(state, bombs=BombLedger(tuple(sorted(bombs)), tuple(sorted(bombed))))
 
 
 def finish(*orders, state=STATE, draws=None):
-    return r2.finish(*orders, state=state, draws=draws)
+    return robotron_combat.finish(*orders, state=state, draws=draws)
 
 
 def refusal(state, *orders):
-    return r2.refusal(state, *orders)
+    return robotron_combat.refusal(state, *orders)
 
 
 def deposit(state, player, *orders):
-    return r2.deposit(state, player, *orders)
+    return robotron_combat.deposit(state, player, *orders)
 
 
 def world(result, ident):
-    return r3.world(result, ident)
+    return robotron_robots.world(result, ident)
 
 
 def drop(ident, player, fleet):
@@ -82,17 +81,18 @@ def razed(w):
     return (w.owner, w.population, w.cap, w.industries, w.vi, w.vp, w.mp) == (None, 0, 0, 0, 0, 0, 0)
 
 
-# --- Tirage : bombes ajoutées aux générateurs de R2 à R6 ------------------------------------------------------
+# --- Tirage : bombes ajoutées aux générateurs de `test_robotron_combat` à `test_robotron_emigration`
 
 
 def bomb_state(rng, seed):
-    """Départ de `emigration_state` (R6), avec des bombes et des flottes assez grandes pour en construire.
+    """Départ de `emigration_state` (`test_robotron_emigration`), avec des bombes et des flottes assez grandes pour en
+    construire.
 
     Une flotte sur quatre transporte une bombe (`F#`), toute classe et neutres compris ; trois fois sur dix,
     une flotte reçoit 20 à 35 VC, parfois sans aucun VT (une bombe la viderait). Une fois sur cinq, un monde
     ordinaire est déjà marqué bombé.
     """
-    state = r6.emigration_state(rng, seed)
+    state = robotron_emigration.emigration_state(rng, seed)
     fleets = [replace(f, vc=f.vc + rng.randint(20, 35), vt=f.vt if rng.random() < 0.7 else 0)
               if rng.random() < 0.3 else f for f in state.fleets]
     carriers = sorted(f.id for f in fleets if rng.random() < 0.25)
@@ -102,13 +102,13 @@ def bomb_state(rng, seed):
 
 
 def bomb_orders(rng, state, ident):
-    """Lot de R6 puis bombes, tirées de l'instantané sans filtre de tranche (refus compris).
+    """Lot de `test_robotron_emigration` puis bombes, tirées de l'instantané sans filtre de tranche (refus compris).
 
-    Une flotte porteuse largue sa bombe une fois sur deux (ses autres ordres exclusifs retirés quatre fois
-    sur cinq) ; une flotte d'au moins 25 VC en construit une deux fois sur cinq, une autre parfois (refus).
-    Rarement : largage sans bombe, construction en double. Une fois sur deux, seuls quelques ordres de R6.
+    Une flotte porteuse largue sa bombe une fois sur deux (ses autres ordres exclusifs retirés quatre fois sur cinq) ;
+    une flotte d'au moins 25 VC en construit une deux fois sur cinq, une autre parfois (refus). Rarement : largage
+    sans bombe, construction en double. Une fois sur deux, seuls quelques ordres de `test_robotron_emigration`.
     """
-    orders = list(r6.emigration_orders(rng, state, ident))
+    orders = list(robotron_emigration.emigration_orders(rng, state, ident))
     if rng.random() < 0.5:
         orders = rng.sample(orders, min(len(orders), rng.randint(0, 3)))
     carriers = set(state.bombs.fleets)
@@ -134,8 +134,9 @@ def bomb_orders(rng, state, ident):
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles de R7 sur un tour publié : mondes rasés, registre des bombes, VC des constructions, points,
-    visibilité ; sans bombe larguée, ceux de R6 (robots, points des populations tuées)."""
+    """Contrôles de `test_robotron_bombe` sur un tour publié : mondes rasés, registre des bombes, VC des
+    constructions, points, visibilité ; sans bombe larguée, ceux de `test_robotron_emigration` (robots, points des
+    populations tuées)."""
     hit = {e.subject: e.player for e in result.events if e.kind == "monde_bombe"}
     dropped = Counter(e.player for e in result.events if e.kind == "largage_bombe")
     carriers_out = {e.subject for e in result.events if e.kind == "largage_bombe"}
@@ -144,11 +145,11 @@ def check_turn(stats, state, result, app):
     stats["mondes_bombes"] += len(hit)
     stats["bombes_construites"] += len(built)
     if not hit:
-        r6.check_turn(stats, state, result, app)
+        robotron_emigration.check_turn(stats, state, result, app)
     opening = state.bombs or BombLedger()
     stats["registre_incoherent"] += result.bombs != BombLedger(
         tuple(sorted(set(opening.fleets) - carriers_out | built)), tuple(sorted(set(opening.worlds) | set(hit))))
-    landed = defaultdict(set)  # Lot Q, bloc C (Q19, NBL-D239) : robots lancés sur le monde bombé au même tour.
+    landed = defaultdict(set)  # Robots lancés sur le monde bombé au même tour (NBL-D239).
     for e in result.events:
         if e.kind == "attaque_robots" and e.target in hit:
             landed[e.target].add(e.player)
@@ -176,8 +177,9 @@ def check_turn(stats, state, result, app):
             humans[e.player] += e.amount
         elif (e.kind == "populations_tuees" and e.phase == "5" and roles[e.player] != "robotron"
               and result.robot_cargo is None):
-            # Lot Q (NBL-D219) : −1 par humain tué par les robots émigrés d'un Empereur ou d'un Antiquaire. Dès R8,
-            # `test_robotron_cargaison.without_landing_kills` retire ces points avant ce contrôle.
+            # −1 par humain tué par les robots émigrés d'un Empereur ou d'un Antiquaire (NBL-D219). Dès
+            # `test_robotron_cargaison`, `test_robotron_cargaison.without_landing_kills` retire ces points avant ce
+            # contrôle.
             humans[e.player] += e.amount
     for p in state.players:
         got = points(result, p.id)
@@ -185,7 +187,7 @@ def check_turn(stats, state, result, app):
             stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(INDUSTRY_MOTIVE)) != (
                 200 * dropped[p.id], 2 * killed[p.id])
         else:
-            stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(r5.MOTIVE)) != (
+            stats["points_de_bombe_incoherents"] += (got.get(MOTIVE), got.get(robotron_attaque.MOTIVE)) != (
                 -100 * dropped[p.id] or None, -humans[p.id] or None)
             stats["motif_a_tort"] += INDUSTRY_MOTIVE in got
         report = app.report("c-" + p.id)
@@ -196,9 +198,9 @@ def check_turn(stats, state, result, app):
 
 class RulesTests(unittest.TestCase):
     def test_drop_razes_the_world(self):
-        # NBL-D98 : « Toute vie qui s'y trouvait est entièrement et instantanément tuée, les industries retombent à
-        # zéro, les VP et VI disparaissent et la limite de population devient 0. Seuls les éventuels trésors […]
-        # restent. Comme il n'y a plus de population, le monde devient forcément neutre. » MP comprises.
+        # « Toute vie qui s'y trouvait est entièrement et instantanément tuée, les industries retombent à zéro, les VP
+        # et VI disparaissent et la limite de population devient 0. Seuls les éventuels trésors […] restent. Comme il
+        # n'y a plus de population, le monde devient forcément neutre. » MP comprises (NBL-D98).
         state = setup(war("FM", "M", "E0", 2, 1, peaceful=True), war("GM", "M", "E0", 4, peaceful=True),
                       bombs=("FM",), E0={"industries": 3, "vi": 2, "vp": 1, "mp": 7})
         o = drop("d", "M", "FM")
@@ -213,17 +215,17 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(kinds(result, "mp_detruites_par_bombe"), [("E0", "M", "E", 7)])
         # Robotron : 200 par bombe, 2 par population humaine, par industrie et par VI ou VP (§ VI.5 p. 31).
         got = points(result, "M")
-        self.assertEqual((got[MOTIVE], got[r5.MOTIVE], got[INDUSTRY_MOTIVE], got[r2.MOTIVE]), (200, 20, 6, 6))
+        self.assertEqual((got[MOTIVE], got[robotron_attaque.MOTIVE], got[INDUSTRY_MOTIVE], got[robotron_combat.MOTIVE]), (200, 20, 6, 6))
         self.assertEqual(points(result, "E")["populations"], 0)
         # Lecture alternative écartée (seuls les 200 points de la bombe) : M aurait 200, sans les 32 autres.
 
     def test_empty_fleet_drops_and_is_not_an_aggression(self):
-        # NBL-D97 : « Cet ordre peut être donné à une flotte vide (sans vaisseaux). Autrement dit, il n'est pas
-        # possible d'empêcher une flotte de larguer sa bombe même en tirant dessus. »
+        # « Cet ordre peut être donné à une flotte vide (sans vaisseaux). Autrement dit, il n'est pas possible
+        # d'empêcher une flotte de larguer sa bombe même en tirant dessus. » (NBL-D97)
         state = setup(Fleet("FM", "M", "N", 0, 0, 0, True), bombs=("FM",))
         result = finish(drop("d", "M", "FM"), state=state)
         self.assertTrue(razed(world(result, "N")))
-        self.assertEqual(points(result, "M")[r5.MOTIVE], 16)
+        self.assertEqual(points(result, "M")[robotron_attaque.MOTIVE], 16)
         # Le tir sur la flotte porteuse au même tour ne l'empêche pas de larguer.
         fired = setup(war("FM", "M", "N", 20), war("FK", "K", "N", 2), bombs=("FM",))
         orders = (drop("d", "M", "FM"), Order("t", "K", Action.FIRE, "FK", "FM"))
@@ -243,31 +245,32 @@ class RulesTests(unittest.TestCase):
         state = setup(war("FE", "E", "N", 1, peaceful=True), bombs=("FE",))
         result = finish(drop("d", "E", "FE"), state=state)
         got = points(result, "E")
-        self.assertEqual((got[MOTIVE], got[r5.MOTIVE]), (-100, -8))
+        self.assertEqual((got[MOTIVE], got[robotron_attaque.MOTIVE]), (-100, -8))
         self.assertNotIn(INDUSTRY_MOTIVE, got)
-        self.assertNotIn(r2.MOTIVE, got)
+        self.assertNotIn(robotron_combat.MOTIVE, got)
         # Son propre monde E0 (10 humains) : −110 ; lecture active, la victime ne perd rien pour sa population.
         own = setup(war("FE", "E", "E0", 1, peaceful=True), bombs=("FE",))
         got = points(finish(drop("d", "E", "FE"), state=own), "E")
-        self.assertEqual((got[MOTIVE], got[r5.MOTIVE]), (-100, -10))
+        self.assertEqual((got[MOTIVE], got[robotron_attaque.MOTIVE]), (-100, -10))
         robotron = setup(war("FM", "M", "E0", 1, peaceful=True), bombs=("FM",))
-        self.assertNotIn(r5.MOTIVE, points(finish(drop("d", "M", "FM"), state=robotron), "E"))
-        # Sans bombe, l'Empereur garde le score de R6 (motif absent) ; le Robotron publie ses motifs à zéro.
+        self.assertNotIn(robotron_attaque.MOTIVE, points(finish(drop("d", "M", "FM"), state=robotron), "E"))
+        # Sans bombe, l'Empereur garde le score de `test_robotron_emigration` (motif absent) ; le Robotron publie ses
+        # motifs à zéro.
         quiet = finish(state=state)
         self.assertNotIn(MOTIVE, points(quiet, "E"))
         self.assertEqual((points(quiet, "M")[MOTIVE], points(quiet, "M")[INDUSTRY_MOTIVE]), (0, 0))
 
     def test_two_bombs_on_one_world(self):
-        # NBL-D99 : chaque bombe compte (200 points chacune) ; le monde n'est détruit qu'une fois.
+        # Chaque bombe compte (200 points chacune) ; le monde n'est détruit qu'une fois (NBL-D99).
         state = setup(war("FM", "M", "E0", 1, peaceful=True), war("GM", "M", "E0", 1, peaceful=True),
                       bombs=("FM", "GM"), E0={"industries": 2})
         orders = (drop("d", "M", "FM"), drop("e", "M", "GM"))
         self.assertEqual(deposit(state, "M", *orders), set())
         got = points(finish(*orders, state=state), "M")
-        self.assertEqual((got[MOTIVE], got[r5.MOTIVE], got[INDUSTRY_MOTIVE]), (400, 20, 4))
+        self.assertEqual((got[MOTIVE], got[robotron_attaque.MOTIVE], got[INDUSTRY_MOTIVE]), (400, 20, 4))
 
     def test_build_then_drop_next_turn(self):
-        # NBL-D96 : 25 VC du poids 15 deviennent une bombe ; la flotte la transporte et la largue plus tard.
+        # 25 VC du poids 15 deviennent une bombe ; la flotte la transporte et la largue plus tard (NBL-D96).
         state = setup(war("FE", "E", "N", 30, peaceful=True))
         o = build("b", "E", "FE")
         self.assertEqual(deposit(state, "E", o), set())
@@ -278,7 +281,7 @@ class RulesTests(unittest.TestCase):
         # Pas de largage au tour de la construction : la bombe n'existe qu'au poids 15.
         self.assertEqual(refusal(state, o, drop("d", "E", "FE")), "bombe_absente")
         self.assertIn("bombe_absente", deposit(state, "E", o, drop("d", "E", "FE")))
-        nxt = r2.following(state, result, "v5")
+        nxt = robotron_combat.following(state, result, "v5")
         self.assertIn("bombe_deja_transportee", deposit(nxt, "E", build("c", "E", "FE")))
         self.assertEqual(refusal(nxt, build("c", "E", "FE")), "bombe_deja_transportee")
         # Largage et nouvelle construction au même tour : la première bombe est partie au poids 14.
@@ -289,24 +292,24 @@ class RulesTests(unittest.TestCase):
 
 
     def test_captured_carrier_keeps_its_bomb(self):
-        # « Si une flotte transportant la bombe se fait capturer, le nouveau propriétaire peut disposer de la
-        # bombe. » Le registre suit l'identifiant de la flotte (NBL-D97) : FE, vide, prise par M (D15).
+        # « Si une flotte transportant la bombe se fait capturer, le nouveau propriétaire peut disposer de la bombe. »
+        # Le registre suit l'identifiant de la flotte (NBL-D97) : FE, vide, prise par M (NBL-D15).
         state = setup(Fleet("FE", "E", "M0", 0, 0, 0, False), war("FM", "M", "M0", 3), bombs=("FE",))
         result = finish(state=state)
         self.assertEqual({f.id: f.owner for f in result.final.fleets}["FE"], "M")
         self.assertEqual(result.bombs, BombLedger(("FE",), ()))
-        nxt = r2.following(state, result, "v5")
-        self.assertTrue(carries_bomb(next(f for f in r3.report_of(state, result, "M").knowledge.own_fleets
+        nxt = robotron_combat.following(state, result, "v5")
+        self.assertTrue(carries_bomb(next(f for f in robotron_robots.report_of(state, result, "M").knowledge.own_fleets
                                           if f.id == "FE")))
         self.assertEqual(points(finish(drop("d", "M", "FE"), state=avec(nxt, fleets=tuple(
             f for f in nxt.fleets if f.id != "FM"))), "M")[MOTIVE], 200)
 
     def test_bombed_world_is_recolonised(self):
-        # NBL-D98 : le monde bombé reste un monde ordinaire, neutre et vide, de plafond 0 ; une émigration le
-        # reprend (au plus plafond + 10), il garde sa marque.
+        # Le monde bombé reste un monde ordinaire, neutre et vide, de plafond 0 ; une émigration le reprend (au plus
+        # plafond + 10), il garde sa marque (NBL-D98).
         state = setup(war("FM", "M", "N", 1, peaceful=True), bombs=("FM",), E0={"industries": 5})
         result = finish(drop("d", "M", "FM"), state=state)
-        nxt = r2.following(state, result, "v5")
+        nxt = robotron_combat.following(state, result, "v5")
         o = Order("e", "E", Action.EMIGRATE, "E0", "N", 4)
         later = finish(o, state=nxt)
         self.assertEqual((world(later, "N").owner, world(later, "N").population, world(later, "N").cap),
@@ -325,8 +328,8 @@ class RulesTests(unittest.TestCase):
 
 class GuardTests(unittest.TestCase):
     def test_blockade(self):
-        # NBL-D102 : un monde industriel exposé au blocage IV.7 changerait de relevé au poids 14 ; la base
-        # levait. Depuis NBL-D103 (lot P2), elle reprend le relevé ; la garde ne refuse plus.
+        # Un monde industriel exposé au blocage IV.7 changerait de relevé au poids 14 ; la base levait (NBL-D102).
+        # Depuis NBL-D103, elle reprend le relevé ; la garde ne refuse plus.
         exposed = setup(war("FM", "M", "E0", 1, peaceful=True), war("FK", "K", "E0", 2), bombs=("FM",),
                         E0={"industries": 3})
         o = drop("d", "M", "FM")
@@ -344,8 +347,8 @@ class GuardTests(unittest.TestCase):
         o = drop("d", "M", "FM")
         foreign = setup(war("FM", "M", "N", 1, peaceful=True), war("FK", "K", "N", 0), war("GK", "K", "N", 2),
                         bombs=("FM",))
-        # NBL-D105 (lot P3) : sur le monde vidé, GM, seule en guerre, prend l'enveloppe FM (D15) ; N reste
-        # neutre. Accepté, résolu, et les tours suivants sans ordre aussi.
+        # Sur le monde vidé, GM, seule en guerre, prend l'enveloppe FM (NBL-D15) ; N reste neutre (NBL-D105). Accepté,
+        # résolu, et les tours suivants sans ordre aussi.
         result = finish(o, state=state)
         self.assertEqual((world(result, "N").owner, world(result, "N").population), (None, 0))
         fm = next(f for f in result.final.fleets if f.id == "FM")
@@ -353,7 +356,7 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(deposit(state, "M", o), set())
         self.assertEqual(deposit(foreign, "M", o), set())
         for lot in (state, foreign):
-            self.assertEqual({r2.chain(lot, (o,), seed, 3) for seed in range(5)}, {None})
+            self.assertEqual({robotron_combat.chain(lot, (o,), seed, 3) for seed in range(5)}, {None})
         # Flotte porteuse vide seule, ou flottes en paix : rien à capturer.
         self.assertEqual(deposit(setup(Fleet("FM", "M", "N", 0, 0, 0, False), bombs=("FM",)), "M", o), set())
 
@@ -363,7 +366,7 @@ class GuardTests(unittest.TestCase):
         state = setup(war("FE", "E", "E0", 3), Fleet("GE", "E", "E0", 0, 0, 0, False),
                       war("FK", "K", "E0", 2, peaceful=True), bombs=("FE",))
         d, m = drop("d", "E", "FE"), Order("m", "E", Action.MOVE, "GE", "N")
-        # NBL-D105 (lot P3) : GE, restée sur E0 vidé, revient à E, seul camp en guerre (D15).
+        # GE, restée sur E0 vidé, revient à E, seul camp en guerre (NBL-D15, NBL-D105).
         self.assertIsNone(refusal(state, d, m))
         self.assertNotIn("capture_en_orbite_hors_tranche", deposit(state, "E", d, m))
         result = finish(m, state=state)
@@ -371,40 +374,40 @@ class GuardTests(unittest.TestCase):
         self.assertIn("flotte_vide", {o.reason for o in result.outcomes if o.id == "m"})
         # Même garde pour l'attaque de robots (NBL-D88) : l'enveloppe reste comptée sur l'orbite.
         robots = setup(war("FM", "M", "E0", 6), Fleet("GM", "M", "E0", 0, 0, 0, False))
-        lot = (r5.attack("a", "M", "FM", 4), Order("m", "M", Action.MOVE, "GM", "M0"))
-        # Depuis NBL-D105, l'enveloppe GM, restée sur l'orbite, suit D15 : la garde ne refuse plus l'attaque.
-        review = r2.open_game(robots).submit("compte-m", robots.turn, lot).review
+        lot = (robotron_attaque.attack("a", "M", "FM", 4), Order("m", "M", Action.MOVE, "GM", "M0"))
+        # Depuis NBL-D105, l'enveloppe GM, restée sur l'orbite, suit NBL-D15 : la garde ne refuse plus l'attaque.
+        review = robotron_combat.open_game(robots).submit("compte-m", robots.turn, lot).review
         self.assertNotIn("a", {i for x in review.diagnostics if x.code == "capture_en_orbite_hors_tranche"
                                for i in x.orders})
 
 
 class VisibilityTests(unittest.TestCase):
     def test_who_learns_about_the_bomb(self):
-        # NBL-D100 : `F#` à qui voit la flotte ; `M#` à qui voit le monde au tour ; l'ancien propriétaire, sans
-        # flotte sur place, l'apprend à sa prochaine observation (comme NBL-D87). Points privés.
+        # `F#` à qui voit la flotte ; `M#` à qui voit le monde au tour ; l'ancien propriétaire, sans flotte sur place,
+        # l'apprend à sa prochaine observation (comme NBL-D87) (NBL-D100). Points privés.
         state = setup(war("FM", "M", "E0", 1, peaceful=True), war("FK", "K", "E0", 1, peaceful=True),
                       war("GM", "M", "M0", 30, 1, peaceful=True), bombs=("FM",))
-        seen = r2.view("K", state)
+        seen = robotron_combat.view("K", state)
         self.assertIsInstance(next(f for f in seen.foreign_fleets if f.id == "FM"), BombTotalFleet)
-        self.assertIsInstance(next(f for f in r2.view("M", state).knowledge.own_fleets if f.id == "FM"), OwnBombFleet)
+        self.assertIsInstance(next(f for f in robotron_combat.view("M", state).knowledge.own_fleets if f.id == "FM"), OwnBombFleet)
         result = finish(drop("d", "M", "FM"), build("b", "M", "GM"), state=state)
         for ident in ("M", "K"):
-            e0 = r3.seen_worlds(state, result, ident)["E0"]
+            e0 = robotron_robots.seen_worlds(state, result, ident)["E0"]
             self.assertIsInstance(e0, BombedWorldIntel)
             self.assertEqual((e0.seen_turn, e0.details.owner, e0.details.population), (result.turn, None, 0))
-        former = r3.seen_worlds(state, result, "E")["E0"]
+        former = robotron_robots.seen_worlds(state, result, "E")["E0"]
         self.assertNotIsInstance(former, BombedWorldIntel)
         self.assertLess(former.seen_turn, result.turn)
-        report = r3.report_of(state, result, "M")
+        report = robotron_robots.report_of(state, result, "M")
         self.assertTrue(bombs_report_matches(report, result.bombs))
         self.assertTrue(carries_bomb(next(f for f in report.knowledge.own_fleets if f.id == "GM")))
         self.assertFalse(carries_bomb(next(f for f in report.knowledge.own_fleets if f.id == "FM")))
         for ident in ("E", "K"):
-            published = repr(asdict(r3.report_of(state, result, ident)))
+            published = repr(asdict(robotron_robots.report_of(state, result, ident)))
             self.assertNotIn("largage_bombe", published)
             self.assertNotIn("monde_bombe", published)
         # K, Robotron, publie ses propres motifs à zéro ; E, Empereur, n'en a pas.
-        self.assertNotIn(MOTIVE, repr(asdict(r3.report_of(state, result, "E"))))
+        self.assertNotIn(MOTIVE, repr(asdict(robotron_robots.report_of(state, result, "E"))))
         self.assertEqual(points(result, "K")[MOTIVE], 0)
 
 
@@ -413,7 +416,7 @@ class FlowTests(unittest.TestCase):
         state = setup(war("FM", "M", "N", 1, peaceful=True), war("GM", "M", "N", 30, 1, peaceful=True),
                       bombs=("FM",))
         now = [H - TICK]
-        app = r2.open_game(state, clock=lambda: now[0])
+        app = robotron_combat.open_game(state, clock=lambda: now[0])
         self.assertIsNotNone(app.submit("compte-m", 4, (drop("d", "M", "FM"), build("b", "M", "GM"))).receipt)
         now[0] = H
         batch = app.close(4)
@@ -432,7 +435,7 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         original = '"bombs":{"fleets":["GM"],"worlds":["N"]}'
         self.assertIn(original, text)
-        nxt = r2.following(state, result, "v5")
+        nxt = robotron_combat.following(state, result, "v5")
         with self.assertRaisesRegex(TurnFlowError, "bombes_differentes_du_resultat"):
             restored.open(replace(nxt, bombs=BombLedger()), H + timedelta(days=7))
         restored.open(nxt, H + timedelta(days=7))

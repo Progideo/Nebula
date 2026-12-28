@@ -1,5 +1,5 @@
-"""Carnet privé du joueur : notes, rappels écartés, fichiers Nebutil importés, messages anonymes (NBL-D371 à D373) et
-fiches de mondes envoyées (NBL-D476).
+"""Carnet privé du joueur : notes, rappels écartés, fichiers Nebutil importés, messages anonymes (NBL-D371 à NBL-D373)
+et fiches de mondes envoyées (NBL-D476).
 
 Rien de ce fichier n'entre dans l'arbitrage. Il est séparé de la partie, des brouillons et des conversations, et se crée
 à l'ouverture : une partie déjà installée le reçoit sans être recréée.

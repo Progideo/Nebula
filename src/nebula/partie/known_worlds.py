@@ -25,7 +25,7 @@ class MiningWorldDetails(WorldDetails):
 
 @dataclass(frozen=True)
 class MevaWorldDetails(WorldDetails):
-    """Indicateur public E du profil MEVA, publié à tout joueur qui voit le monde.
+    """Indicateur public E, le nombre de MEVA reçues, publié à tout joueur qui voit le monde.
 
     R02 § VI.6.2 p. 33 (« visible par tous ») et NBL-D39 : valeur brute
     du compteur après les MEVA et les observations du tour, même au-delà de 8.
@@ -40,9 +40,9 @@ class MevaWorldDetails(WorldDetails):
 
 @dataclass(frozen=True)
 class ActiveMevaMineDetails(MevaWorldDetails):
-    """T09z-e et NBL-D13 : industries actives au prochain tour d'une mine.
+    """Industries actives au prochain tour d'une mine (NBL-D13).
 
-    Publié seulement au propriétaire observé, comme dans le profil D13, pour
+    Publié seulement au propriétaire observé, pour
     que l'aperçu connaisse le plafond de production du tour suivant.
     """
 
@@ -59,7 +59,7 @@ class ConvertedWorldDetails(WorldDetails):
     """Convertis présents sur un monde dont la population est publiée.
 
     R02 § III.1.5 p. 8 : `[P=86(167)/12C:"Miria"]`. Publié à tout joueur qui
-    voit déjà la population de ce monde, jamais au-delà (profil M2). La Foi
+    voit déjà la population de ce monde, jamais au-delà. La Foi
     est l'identifiant de partie du Missionnaire, comme le propriétaire observé.
     """
 
@@ -90,7 +90,7 @@ class IndustryMineDetails(MiningWorldDetails):
 
 @dataclass(frozen=True)
 class ConvertedMiningWorldDetails(MiningWorldDetails):
-    """Lot M3 : convertis publiés avec la population d'une mine observée."""
+    """Convertis publiés avec la population d'une mine observée."""
 
     converts: int
     faith: str
@@ -101,7 +101,7 @@ class ConvertedMiningWorldDetails(MiningWorldDetails):
 
 @dataclass(frozen=True)
 class ConvertedIndustryWorldDetails(IndustryWorldDetails):
-    """Lot M3 : convertis publiés au propriétaire, avec sa classe."""
+    """Convertis publiés au propriétaire, avec sa classe."""
 
     converts: int
     faith: str
@@ -112,7 +112,7 @@ class ConvertedIndustryWorldDetails(IndustryWorldDetails):
 
 @dataclass(frozen=True)
 class ConvertedIndustryMineDetails(IndustryMineDetails):
-    """Lot M3 : convertis publiés au propriétaire d'une mine, avec sa classe."""
+    """Convertis publiés au propriétaire d'une mine, avec sa classe."""
 
     converts: int
     faith: str
@@ -143,7 +143,7 @@ class ActiveIndustryMineDetails(IndustryMineDetails):
 
 @dataclass(frozen=True)
 class ConvertedActiveIndustryMineDetails(ActiveIndustryMineDetails):
-    """Lot M3 : convertis publiés au propriétaire d'une mine, avec l'activité D13."""
+    """Convertis publiés au propriétaire d'une mine, avec l'activité retenue après l'extraction (NBL-D13)."""
 
     converts: int
     faith: str
@@ -164,7 +164,7 @@ def _check_published_robots(details):
 
 @dataclass(frozen=True)
 class RobotWorldDetails(WorldDetails):
-    """Lot R3 : monde robotisé dont la population est publiée (R02 § III.1.5 p. 8, `[P=25R(167)]`).
+    """Monde robotisé dont la population est publiée (R02 § III.1.5 p. 8, `[P=25R(167)]`).
 
     Robots et humains ne coexistent pas : `robots` égale la population publiée.
     Publié à tout joueur qui voit la population de ce monde, jamais au-delà (NBL-D75).
@@ -178,7 +178,7 @@ class RobotWorldDetails(WorldDetails):
 
 @dataclass(frozen=True)
 class RobotMiningWorldDetails(MiningWorldDetails):
-    """Lot R3 : mine robotisée observée."""
+    """Mine robotisée observée."""
 
     robots: int
 
@@ -188,7 +188,7 @@ class RobotMiningWorldDetails(MiningWorldDetails):
 
 @dataclass(frozen=True)
 class RobotIndustryWorldDetails(IndustryWorldDetails):
-    """Lot R3 : monde robotisé du joueur, avec sa classe."""
+    """Monde robotisé du joueur, avec sa classe."""
 
     robots: int
 
@@ -198,7 +198,7 @@ class RobotIndustryWorldDetails(IndustryWorldDetails):
 
 @dataclass(frozen=True)
 class RobotIndustryMineDetails(IndustryMineDetails):
-    """Lot R3 : mine robotisée du joueur, avec sa classe."""
+    """Mine robotisée du joueur, avec sa classe."""
 
     robots: int
 
@@ -208,7 +208,7 @@ class RobotIndustryMineDetails(IndustryMineDetails):
 
 @dataclass(frozen=True)
 class RobotActiveIndustryMineDetails(ActiveIndustryMineDetails):
-    """NBL-D348 (`complet/1`) : mine robotisée du joueur, avec l'activité retenue après l'extraction (NBL-D13)."""
+    """Mine robotisée du joueur, avec l'activité retenue après l'extraction (NBL-D13, NBL-D348)."""
 
     robots: int
 
@@ -216,7 +216,7 @@ class RobotActiveIndustryMineDetails(ActiveIndustryMineDetails):
         _check_published_robots(self)
 
 
-# Détails qui publient des robots, et variante robotisée de chaque détail de `robotron-robots/1`.
+# Détails qui publient des robots, et variante robotisée de chaque détail.
 ROBOT_DETAILS = (RobotWorldDetails, RobotMiningWorldDetails, RobotIndustryWorldDetails, RobotIndustryMineDetails,
                  RobotActiveIndustryMineDetails)
 _ROBOT_VARIANTS = {
@@ -244,7 +244,7 @@ def lowest_population(details) -> int:
 
 
 def robotized(details) -> bool:
-    """Lot R3 : les détails publiés montrent un monde robotisé (`P=25R`)."""
+    """Les détails publiés montrent un monde robotisé (`P=25R`)."""
     return isinstance(details, ROBOT_DETAILS)
 
 
@@ -264,7 +264,7 @@ class WorldIntel:
 
 @dataclass(frozen=True)
 class BombedWorldIntel(WorldIntel):
-    """Lot R7 : monde vu au tour et détruit par la bombe « au moins une fois » (R02 notations p. 49, `M#28`).
+    """Monde vu au tour et détruit par la bombe « au moins une fois » (R02 notations p. 49, `M#28`).
 
     Publié à tout joueur qui voit le monde ce tour, comme ses détails (NBL-D100).
     """
@@ -327,8 +327,8 @@ class PlunderedNamedWorldIntel(NamedWorldIntel, PlunderedWorldIntel):
 
 @dataclass(frozen=True)
 class PlunderedBombedWorldIntel(BombedWorldIntel, PlunderedWorldIntel):
-    """NBL-D319 (`complet/1`) : monde bombé puis pillé à nouveau ; la marque `M#` et le décompte `Pi` sont publiés
-    ensemble (R02 § VII.1.4 p. 39 : un monde bombé est « vierge de pillage », il peut donc être pillé de nouveau)."""
+    """Monde bombé puis pillé à nouveau ; la marque `M#` et le décompte `Pi` sont publiés ensemble (R02 § VII.1.4 p.
+    39 : un monde bombé est « vierge de pillage », il peut donc être pillé de nouveau, NBL-D319)."""
 
     def __post_init__(self):
         BombedWorldIntel.__post_init__(self)

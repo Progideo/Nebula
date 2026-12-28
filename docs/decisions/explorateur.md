@@ -274,4 +274,4 @@ projet du 12 décembre 2026.
 
 - **Origine** : NBL-D436. Unité lue : mise en valeur.
 - **Décision** (`complet/1`) : le tour de la MEVA compte déjà comme un tour de possession.
-- **Tests** : `tests/regles/test_partie_complete_revue.py`.
+- **Tests** : `tests/regles/test_fraudes_et_cas_rares.py`.

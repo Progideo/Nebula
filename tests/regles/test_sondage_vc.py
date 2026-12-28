@@ -1,4 +1,4 @@
-"""Oracles T03 (R02 § III.3, IV.3.4, V.1 et VIII.1)."""
+"""Sonder un monde voisin avec un VC (R02 § III.3, IV.3.4, V.1 et VIII.1)."""
 
 from dataclasses import asdict, replace
 from pathlib import Path

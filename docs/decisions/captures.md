@@ -342,7 +342,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
   Outil hors dépôt `/tmp/q/tools/q2.py` (règle rejouée contre l’ancienne sur chaque tour) : 20 tours où la règle joue
   (10 avec ordres, 10 sans ordre), tous des mondes de E qu’un allié déclaré et E tenaient en guerre ensemble, tous
   neutralisés sur `main`. Les tours suivants de ces 8 galaxies changent par voie de conséquence.
-- **Lien** : `tests/regles/test_lot_q.py` (`AlliedCaptureTests`), `tests/regles/test_alliances.py`.
+- **Lien** : `tests/regles/test_capture_monde_allie.py` (`AlliedCaptureTests`), `tests/regles/test_alliances.py`.
 
 ## NBL-D319 — Pillages de S1, défaut 3 : un monde bombé est « vierge de pillage » (acceptée le 20 décembre 2026)
 
@@ -369,7 +369,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
     suivants, cadre final compris, sont tenus depuis NBL-D324.
 - **Limites** : le format texte `M#… Pi=…` relève des formats publiés (PC32, lot S3). Hors de `complet/1`, bombe et
   pillage ne se rencontrent dans aucun profil : rien ne change.
-- **Tests** : `test_partie_complete_revue.PlunderReviewTests` (`test_monde_pille_puis_bombe`,
+- **Tests** : `test_fraudes_et_cas_rares.PlunderReviewTests` (`test_monde_pille_puis_bombe`,
   `test_monde_bombe_puis_pille`, `test_reprise_refuse_un_monde_bombe_reste_pille`).
 
 ## NBL-D320 — Pillages de S1, défaut 2 : convertis au prorata, robots épargnés (PC23 avancé) (acceptée le 20 décembre 2026 ; confirmée par le propriétaire le 23 décembre 2026)
@@ -451,7 +451,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
   `pillage_monde` du tour sur ce monde, qui donne alors le rang 1 et le délai 4 à partir du cadre « 16 ». Cette
   exception est écrite par symétrie avec la règle générale de NBL-D325 ; elle ne se produit pas dans la résolution
   (le monde bombé n'a plus de propriétaire : le pillage du même tour est refusé, `pillage_monde_non_possede`).
-- **Tests** : `test_partie_complete_revue.AnchorReviewTests` (`test_monde_bombe_sans_historique_apres_le_cadre_14`,
+- **Tests** : `test_fraudes_et_cas_rares.AnchorReviewTests` (`test_monde_bombe_sans_historique_apres_le_cadre_14`,
   25 contrefaçons ; `test_monde_bombe_et_pille_au_meme_tour`).
 
 ## NBL-D355 — Flotte offerte et VP du Missionnaire (acceptée le 24 décembre 2026)
@@ -462,7 +462,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
   « une flotte offerte en cadeau peut au tour où elle est offerte faire une embuscade ».
 - **VP du Missionnaire** (`complet/1`) : les VP de ses mondes convertissent comme ses VC. R02 § VI.4.2 p. 30 : « chaque VC en
   guerre (sauf les VI) » ; n'exclure que les VI n'a de sens que si les VP comptent (texte ambigu, choix du projet).
-- **Tests** : `tests/regles/test_regles_faq_marchand.py`.
+- **Tests** : `tests/regles/test_faq_et_marchand.py`.
 
 ## NBL-D377 — Cadeau d'un monde entièrement converti (acceptée le 24 décembre 2026)
 
@@ -474,7 +474,7 @@ le décompte du triple (§ VI.2.2 p. 28). `plan_piracy` reçoit le registre.
 - **Contrôle** : le résultat d'un tour n'admet un monde entièrement converti hors de sa Foi que s'il vient d'être pillé ou offert ;
   l'instantané, qui ne dit pas lequel a été offert, admet tout monde possédé. Un monde neutre reste refusé.
 - **Aperçu** : le Missionnaire est prévenu que le monde lui reviendra (`monde_converti_offert_repris_par_sa_foi`).
-- **Tests** : `ConvertedGiftTests` de `tests/regles/test_regles_cadeau_converti_et_place.py`.
+- **Tests** : `ConvertedGiftTests` de `tests/regles/test_cadeau_converti_et_place.py`.
 
 ## NBL-D391 — Une flotte offerte arrive toujours (acceptée le 24 décembre 2026)
 

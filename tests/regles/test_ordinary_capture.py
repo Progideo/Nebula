@@ -1,3 +1,5 @@
+"""Qui capture un monde ou une flotte vide, sans tour complet."""
+
 from dataclasses import replace
 from itertools import permutations
 import unittest
@@ -81,8 +83,8 @@ class OrdinaryCaptureTests(unittest.TestCase):
                                          (EmptyFleetDecision("Fe", None),)))
 
     def test_empty_fleets_go_to_the_only_armed_camp_or_to_nobody(self):
-        """D15 : avec un seul camp armé, ses enveloppes vides lui reviennent ; avec plusieurs, elles sont neutres. Les
-        protections d'un monde comptent comme un camp, celui de son propriétaire."""
+        """Avec un seul camp armé, ses enveloppes vides lui reviennent ; avec plusieurs, elles sont neutres (NBL-D15).
+        Les protections d'un monde comptent comme un camp, celui de son propriétaire."""
         cases = (
             (UNPROTECTED, (A, B, EMPTY), None),
             (replace(UNPROTECTED, vi=1), (A, EMPTY), None),

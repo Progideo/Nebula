@@ -71,7 +71,7 @@ REASONS = {
     "transfert_reserve_aux_antiquaires": "Seuls les Antiquaires échangent des trésors.",
     "tresor_a_charger_indisponible": "Le trésor n’était plus disponible au moment du chargement.",
 }
-# NBL-D426 : les mêmes raisons, dites d'un autre joueur quand tous relisent une partie terminée.
+# Les mêmes raisons, dites d'un autre joueur quand tous relisent une partie terminée (NBL-D426).
 _THIRD_PERSON = (
     ("à vous au moment", "au joueur au moment"), ("à vous à la fin", "au joueur à la fin"), ("à vous, et personne ne vous autorisait",
                                                                                   "au joueur, et personne ne l’autorisait"),

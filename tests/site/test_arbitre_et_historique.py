@@ -1,4 +1,4 @@
-"""NBL-D496 à NBL-D500 : messages non lus, monde suivant, historique détaillé, arbitre et ses messages."""
+"""Messages non lus, monde suivant, historique détaillé, arbitre et ses messages (NBL-D496 à NBL-D500)."""
 
 from contextlib import closing
 from datetime import timedelta

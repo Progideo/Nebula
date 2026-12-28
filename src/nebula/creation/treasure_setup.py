@@ -1,9 +1,8 @@
-"""Placement privé d'un catalogue explicite, sans génération de pièces (T09f).
+"""Placement privé d'un catalogue explicite, sans génération de pièces.
 
-R02 § III.6, pp. 11–13 et D03 bornent les pièces prises en charge. La FAQ
-historique U-3 atteste le tirage moitié monde, moitié flotte, et autorise
-les mondes de départ. Le choix uniforme du support dans chaque famille
-est la convention de placement versionnée de Nebula.
+R02 § III.6, pp. 11–13 et NBL-D03 bornent les pièces prises en charge. La FAQ historique U-3 atteste le tirage moitié
+monde, moitié flotte, et autorise les mondes de départ. Le choix uniforme du support dans chaque famille est la
+convention de placement versionnée de Nebula.
 """
 
 from dataclasses import dataclass, field, replace
@@ -23,9 +22,9 @@ from .start_setup import ArchiveStartSettings, StartDossier, StartSettings
 
 
 TREASURE_SETUP_VERSION = "placement-tresors/1"
-# NBL-D402 : tous les trésors sur des mondes neutres, comme au tour 0 des parties d'origine.
+# Tous les trésors sur des mondes neutres, comme au tour 0 des parties d'origine (NBL-D402).
 WORLDS_ONLY_VERSION = "placement-tresors/2"
-# NBL-D466 : de plus, le même nombre de trésors à deux sauts au plus de chaque départ.
+# De plus, le même nombre de trésors à deux sauts au plus de chaque départ (NBL-D466).
 EVEN_VERSION = "placement-tresors/3"
 _INVALID = "placement_tresors_invalide"
 

@@ -68,10 +68,11 @@ def valid_inventory(treasures):
 def load_treasure_piece(piece, donor, receiver_id, worlds, fleets, roles=None, *, again=False):
     """Projette un transfert admissible à l'entrée du poids 12, sans mutation.
 
-    `roles` (`complet/1`, NBL-D358) : classe de chaque joueur. Un trésor va d'un monde à une flotte du même joueur ;
-    toute autre destination est la flotte d'un Antiquaire, sauf sur l'ordre d'un Antiquaire (toute flotte, NBL-D450).
+    `roles` (NBL-D358) : classe de chaque joueur. Un trésor va d'un monde à une flotte du même joueur ; toute autre
+    destination est la flotte d'un Antiquaire, sauf sur l'ordre d'un Antiquaire (toute flotte, NBL-D450).
     `again` (NBL-D482) : `donor` a déjà chargé ce trésor plus tôt dans le même poids ; il peut le déplacer de nouveau,
-    même s'il vient de le confier à la flotte d'un autre joueur."""
+    même s'il vient de le confier à la flotte d'un autre joueur.
+    """
     receiver = fleets.get(receiver_id)
     antiquarian = roles is not None and roles.get(donor) == "antiquaire"
     if piece is None or receiver is None or receiver.owner is None and not antiquarian:
@@ -130,7 +131,7 @@ def treasure_motives(treasures, players, worlds, fleets):
 
 
 def collection_motives(treasures, players, worlds, fleets, *, final: bool):
-    """Motifs privés d'un profil statique terminal, sans effets ni tirages."""
+    """Points des collections de trésors, par joueur et par motif, sans rien changer à la partie."""
     at_world, nouns, adjectives = _antiquarian_world_collections(
         treasures, players, worlds)
     placed, held, tomes = set(), defaultdict(set), Counter()

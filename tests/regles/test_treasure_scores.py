@@ -1,4 +1,4 @@
-"""Barèmes R02 §§ III.6 et VI.3, sans effet sur des profils existants."""
+"""Le barème des trésors, sans tour complet (R02 § III.6 et VI.3)."""
 
 import unittest
 

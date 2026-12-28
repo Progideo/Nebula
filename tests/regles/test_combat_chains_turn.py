@@ -1,3 +1,5 @@
+"""Des tirs en chaîne : chaque tireur peut aussi être la cible d'un autre."""
+
 from dataclasses import replace
 from itertools import permutations
 import unittest
@@ -81,22 +83,22 @@ class CombatChainsTests(unittest.TestCase):
 
     def test_guards_on_concentration_destruction_and_movement(self):
         focused = replace(C_TO_A, target="FB")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, focused)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, replace(focused, action=Action.CONDITIONAL_FIRE))
         destroyed = avec(STATE, fleets=(replace(STATE.fleets[0], vc=9), *STATE.fleets[1:]))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, C_TO_A, state=destroyed)
         mover = Order("fuite", "B", Action.MOVE, "FB", "S")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, mover)
         with self.assertRaisesRegex(InvalidTurn, "ordres_exclusifs"):
             resolve(B_TO_C, mover)
 
     def test_existing_observation_profile_keeps_duels_only(self):
         old = replace(STATE, profile=COMPLETE_PROFILE)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         resolve(A_TO_B, B_TO_C, state=old)
         older, current = resolve(A_TO_B, state=old), resolve(A_TO_B)
         self.assertEqual(replace(current, profile=older.profile), older)

@@ -1,9 +1,7 @@
-"""T09z : découvertes et PE de l'Explorateur à la mise au point.
+"""Découvertes et PE de l'Explorateur à la mise au point.
 
-R02 § VI.6 et VI.6.1, pp. 32–33, § VIII.1 p. 47 ; NBL-D30 à D36.
-Sans MEVA, le compteur avant observations est celui de l'ouverture.
-Avec le profil MEVA, il sort du poids 12 (NBL-D31). Le registre renvoyé
-reste privé au moteur.
+R02 § VI.6 et VI.6.1, pp. 32–33, § VIII.1 p. 47 ; NBL-D30 à NBL-D36. Le compteur avant observations sort des MEVA du
+poids 12 (NBL-D31). Le registre renvoyé reste privé au moteur.
 """
 
 from dataclasses import replace
@@ -19,15 +17,15 @@ from .shared_scores import StartingWorldPotential, settle_starting_world_potenti
 def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     """Renvoie les motifs de score par Explorateur et le registre suivant.
 
-    `meva_points`, fourni seulement par le profil MEVA, ajoute le motif
+    `meva_points` ajoute le motif
     des mises en valeur du poids 12 (R02 § VI.6 : 20 points par MEVA).
     """
     final = result.final
     explorers = frozenset(entry.player for entry in ledger.explorers)
 
     def located(player):
-        # D36 : toute mention du rapport de ce tour vaut localisation. NBL-D393 : dans `complet/1`, seulement un monde
-        # décrit ou un trou noir identifié ; un voisin cité par son numéro ne compte pas.
+        # Toute mention du rapport de ce tour vaut localisation (NBL-D36). NBL-D393 : seulement un monde décrit ou un
+        # trou noir identifié ; un voisin cité par son numéro ne compte pas.
         mentions = report_mentions(result, player)
         return (mentions.described | mentions.identified_holes)
 
@@ -38,8 +36,8 @@ def settle_explorers(result, ledger: ExplorationLedger, meva_points=None):
     discoveries = settle_exploration_from_final_state(
         dict(ledger.counts), inputs, worlds=final.worlds, fleets=final.fleets,
     )
-    # D33 : le premier crédit de 100 PE a lieu au tour 1, déjà garanti par le
-    # moteur. D32 et D34 : parts égales, seul le titulaire initial est exclu.
+    # Le premier crédit de 100 PE a lieu au tour 1, déjà garanti par le moteur (NBL-D33). NBL-D32 et NBL-D34 : parts
+    # égales, seul le titulaire initial est exclu.
     potentials = settle_starting_world_potential(
         result.game, result.turn,
         {start.world: StartingWorldPotential(start.initial_owner, start.pe) for start in ledger.starts},

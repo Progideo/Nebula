@@ -1,18 +1,13 @@
-"""Lot I (NBL-D201, NBL-D202) : attaques de robots de plusieurs joueurs sur un même monde au même tour.
-
-Carte de R3 (`test_robotron_attaque`) : M et J Robotrons ; E0 monde humain de l'Empereur E (10 habitants) ; P0 monde
-robotisé de P (10 robots) ; M0 monde robotisé de M (10 robots). Chaque lot est accepté et se résout seul (NBL-D70) ;
-le tour combiné, qui levait `attaques_robots_concurrentes_hors_tranche` (NBL-D86), suit le conflit A4.
-"""
+"""Plusieurs joueurs lancent des robots sur le même monde au même tour (NBL-D201, NBL-D202)."""
 
 from dataclasses import replace
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.phases.robots import robot_attack_clash
 from tests.aides import parties
-from tests.regles import test_robotron_combat as r2
+from tests.regles import test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import war
 from tests.regles.test_robotron_attaque import attack, deposit, finish, setup, world
-from tests.regles.test_tours_combines import restore_forged
+from tests.regles.test_ordres_de_plusieurs_joueurs import restore_forged
 import unittest
 
 
@@ -37,8 +32,8 @@ class ConcurrentAttackTests(unittest.TestCase):
         state = human()
         self.assertEqual(deposit(state, "M", A4), set())
         self.assertEqual(deposit(state, "J", B2), set())
-        self.assertIsNone(r2.chain(state, (A4,), 0, 3))
-        self.assertIsNone(r2.chain(state, (B2,), 0, 3))
+        self.assertIsNone(robotron_combat.chain(state, (A4,), 0, 3))
+        self.assertIsNone(robotron_combat.chain(state, (B2,), 0, 3))
 
     def test_tie_leaves_the_humans_alone(self):
         result = finish(attack("a", "M", "FM", 2), B2, state=human())
@@ -62,7 +57,7 @@ class ConcurrentAttackTests(unittest.TestCase):
 
 
 class ConcurrentAttackCheckpointTests(unittest.TestCase):
-    """NBL-D202 : le point de reprise recalcule le conflit A4 des attaques concurrentes."""
+    """Le point de reprise recalcule le conflit A4 des attaques concurrentes (NBL-D202)."""
 
     def test_exact_restore(self):
         for state, lots in ((human(), (("M", (A4,)), ("J", (B2,)))),
@@ -72,7 +67,7 @@ class ConcurrentAttackCheckpointTests(unittest.TestCase):
 
 
 class ConcurrentAttackOutcomeForgeryTests(unittest.TestCase):
-    """Revue du lot I (NBL-D202) : vainqueur, survivants, prise et assaut du chemin concurrent sont rejoués."""
+    """Vainqueur, survivants, prise et assaut du chemin concurrent sont rejoués (NBL-D202)."""
 
     def test_emptied_world_restores(self):
         neutral = (("M", (attack("a", "M", "FM", 12),)), ("J", (attack("b", "J", "FJ", 4),)))
@@ -80,24 +75,24 @@ class ConcurrentAttackOutcomeForgeryTests(unittest.TestCase):
 
 
 class DisturbedWorldTests(unittest.TestCase):
-    """Revue du lot I (NBL-D201) : robots du monde changés avant le conflit ou tir sur ses populations au poids 14 : la
-    résolution levait `attaques_robots_concurrentes_hors_tranche`. Lot Q, bloc C (Q17, NBL-D237) : le conflit se
-    résout sur l'état du monde au moment du conflit, et le point de reprise le rejoue (`_world_at_attack`)."""
+    """Robots du monde changés avant le conflit ou tir sur ses populations au poids 14 : la résolution levait
+    `attaques_robots_concurrentes_hors_tranche` (NBL-D201). NBL-D237 : le conflit se résout sur l'état du monde au
+    moment du conflit, et le point de reprise le rejoue (`_world_at_attack`)."""
 
     def test_fire_on_populations_of_the_robotized_world(self):
-        from tests.regles import test_robotron_cargaison as r8
-        base = replace(r8.STATE, profile=COMPLETE_PROFILE)
+        from tests.regles import test_robotron_cargaison as robotron_cargaison
+        base = replace(robotron_cargaison.STATE, profile=COMPLETE_PROFILE)
         for target in ("P0", "M0"):
             for firer in ("E", "K"):
                 with self.subTest(target=target, firer=firer):
-                    st = r2.setup(war("FM", "M", target, 12), war("FJ", "J", target, 6), war("FX", firer, target, 5),
+                    st = robotron_combat.setup(war("FM", "M", target, 12), war("FJ", "J", target, 6), war("FX", firer, target, 5),
                                   state=base)
                     a = Order("a", "M", Action.ROBOT_ATTACK, "FM", None, 20)
                     b = Order("b", "J", Action.ROBOT_ATTACK, "FJ", None, 4)
                     f = Order("f", firer, Action.FIRE_POPULATIONS, "FX")
                     for player, order in (("M", a), ("J", b), (firer, f)):
-                        self.assertEqual(r2.deposit(st, player, order), set())
-                    result = r2.finish(a, b, f, state=st)
+                        self.assertEqual(robotron_combat.deposit(st, player, order), set())
+                    result = robotron_combat.finish(a, b, f, state=st)
                     self.assertIn("tir_populations", {e.kind for e in result.events})
                     self.assertIn("robots_detruits", {e.kind for e in result.events if e.phase == "14"})
                     self.assertIsNone(parties.reprise_differe(st, (("M", (a,)), ("J", (b,)), (firer, (f,))), 0))
@@ -106,15 +101,15 @@ class DisturbedWorldTests(unittest.TestCase):
 
 
 class EmptiedFleetFrameTests(unittest.TestCase):
-    """Revue du lot H : `flotte_vide` si et seulement si la flotte est vide au cadre « 14 »."""
+    """`flotte_vide` si et seulement si la flotte est vide au cadre « 14 »."""
 
     def test_reason_with_inflated_losses_and_vc_left_is_refused(self):
-        from tests.regles.test_tours_combines import FIRE_FJ, PARTIAL, attack_states, partial_state
+        from tests.regles.test_ordres_de_plusieurs_joueurs import FIRE_FJ, PARTIAL, attack_states, partial_state
 
         for name, state in attack_states():
             with self.subTest(name):
                 state = partial_state(state)
-                result = r2.finish(PARTIAL, FIRE_FJ, state=state)
+                result = robotron_combat.finish(PARTIAL, FIRE_FJ, state=state)
                 frame = result.phases[[f.phase for f in result.phases].index("14")]
                 self.assertGreater(next(f for f in frame.fleets if f.id == "FJ").vc, 0)
 

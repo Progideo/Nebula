@@ -10,4 +10,4 @@ class InvalidTurn(ValueError):
 
 
 class UnsupportedScenario(ValueError):
-    """Règle applicable au scénario mais hors tranche."""
+    """Situation cohérente, mais que les règles codées ne traitent pas."""

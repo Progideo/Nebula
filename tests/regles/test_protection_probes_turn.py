@@ -1,4 +1,4 @@
-"""R02 V.1/VIII.1 : une protection d'ouverture est sacrifiée au poids 2."""
+"""Sonder depuis un monde sacrifie un VI ou un VP (R02 § V.1 et VIII.1, poids 2)."""
 
 from dataclasses import replace
 import unittest
@@ -7,8 +7,8 @@ from nebula.partie.known_worlds import BlackHoleIntel
 from nebula.partie.projection import project_report
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import avec
-from tests.regles.test_black_hole_emigration import B, change
-from tests.regles.test_black_hole_traversal import A as PRIOR_A, STATE as BASE, run
+from tests.aides.situation_trou_noir_emigration import B, change
+from tests.aides.situation_trou_noir_traversee import A as PRIOR_A, STATE as BASE, run
 from tests.regles.test_research_turn import record
 
 

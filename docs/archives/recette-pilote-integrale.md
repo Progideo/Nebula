@@ -52,7 +52,7 @@ panne de projection, la reprise publie le résultat déjà calculé et
 l'archive de 49 points reste propre au seul compte de A. Le dossier
 rejoue sans base et retrouve CAR 2, 21 habitants, 14 industries et 5 MP.
 
-Le [test de terminaison sous blocus](../../tests/regles/test_blockade_turn.py) relie
+Le [test de terminaison sous blocus](../../tests/aides/situation_blocage_industriel.py) relie
 séparément l'oracle NBL-D07 et la publication terminale. Les 24 UP
 sont admises dans le v3. Avant publication, l'archive reste inaccessible,
 même après résolution. Ces contrôles restent fictifs. Ils ne remplacent ni la
@@ -87,7 +87,7 @@ gardes des [embuscades et de leur annulation](embuscades.md). Ce n’est pas
 une finale du jeu classique complet. Aucun trésor, bonus historique,
 autre classe, ordonnance d’exploitation ni nouvelle interface n’est ajouté.
 
-La [recette spécifique](../../tests/regles/test_terminal_combat_pilot.py) réutilise
+La [recette spécifique](../../tests/aides/situation_dernier_tour_de_combat.py) réutilise
 deux combats sur des mondes distincts. Une flotte subit une embuscade en
 traversant N et termine sur S avec 4 VC et 4 MP, après la perte de 8 VC et
 6 MP. En B0, un tir détruit le dernier VT d’une autre flotte et son MP.

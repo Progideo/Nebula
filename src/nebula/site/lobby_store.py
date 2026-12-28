@@ -31,15 +31,15 @@ class LobbyStore:
             # Alertes déjà envoyées aux administrateurs (NBL-D417) ; absente d'une base antérieure.
             db.execute("CREATE TABLE IF NOT EXISTS alert (game INTEGER NOT NULL, key TEXT NOT NULL, "
                        "PRIMARY KEY (game, key))")
-            # NBL-D428 : une table à part, pour qu'une version antérieure du site lise encore cette base.
+            # Une table à part, pour qu'une version antérieure du site lise encore cette base (NBL-D428).
             db.execute("CREATE TABLE IF NOT EXISTS shelf (game INTEGER PRIMARY KEY, kind TEXT NOT NULL, "
                        "at REAL NOT NULL)")
-            # NBL-D499 : l'arbitre de chaque partie, à part aussi.
+            # L'arbitre de chaque partie, à part aussi (NBL-D499).
             db.execute("CREATE TABLE IF NOT EXISTS referee (game INTEGER PRIMARY KEY, account TEXT NOT NULL)")
             if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'game'").fetchone() is not None:
                 self._ensure_open(db)  # Une base d'avant le mode CRUEL n'en propose pas encore (NBL-D472).
             db.execute("CREATE TABLE IF NOT EXISTS without_thing (game INTEGER PRIMARY KEY)")  # NBL-D467, à part aussi.
-            # NBL-D419 : classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques.
+            # Classement final de chaque partie terminée, gardé ici pour l'historique et les statistiques (NBL-D419).
             db.execute("CREATE TABLE IF NOT EXISTS result (game INTEGER NOT NULL, pseudonym TEXT NOT NULL, "
                        "role TEXT NOT NULL, total INTEGER NOT NULL, position INTEGER NOT NULL, tied INTEGER NOT NULL, "
                        "history TEXT NOT NULL, account TEXT, ended REAL NOT NULL, played INTEGER NOT NULL, "
@@ -115,7 +115,7 @@ class LobbyStore:
         return db.execute(f"SELECT 1 FROM {table} WHERE game = ? AND account = ?",
                           (number, account)).fetchone() is not None
 
-    # NBL-D499 : un arbitre désigné ne vaut que tant qu'il est administrateur, sans blocage et sans jouer la partie.
+    # Un arbitre désigné ne vaut que tant qu'il est administrateur, sans blocage et sans jouer la partie (NBL-D499).
     _ABLE = ("SELECT a.account, m.address FROM administrator a JOIN member m USING (account) "
              "WHERE m.address NOT IN (SELECT address FROM blocked) AND NOT EXISTS (SELECT 1 FROM entry e "
              "WHERE e.game = ? AND e.account = a.account) ")

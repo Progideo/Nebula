@@ -1,3 +1,5 @@
+"""Une capture de mine interrompue par une panne d'écriture ne laisse aucune trace."""
+
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -37,9 +39,9 @@ class MiningConventionsTurnTests(unittest.TestCase):
 
 
     def test_sqlite_failure_after_tentative_mine_capture_remains_atomic(self):
-        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (D13), et depuis NBL-D106
-        # (lot P5) `capture-ordinaire/1` aussi : le refus après la prise provisoire de N est celui du moteur
-        # antérieur à P5 (`before_p5`), qui refusait la prise sans D09.
+        # Depuis NBL-D89, `mines-conventions/1` résout l'émigration de la mine A0 (NBL-D13), et depuis NBL-D106
+        # `capture-ordinaire/1` aussi : le refus après la prise provisoire de N est celui du moteur antérieur à P5
+        # (`before_p5`), qui refusait la prise sans NBL-D09.
         source = replace(mine_at(STATE, "A0", possession=4, population=6, cap=6, industries=1, mp=5,
                                  mining_capacity=5), profile=COMPLETE_PROFILE)
         prior = prior_view(A_REPORT, source, "empereur")

@@ -1,4 +1,4 @@
-"""Lot « Reprise croisée » : contrefaçons du point de reprise refusées (NBL-D186 et suivantes)."""
+"""Un fichier de partie modifié à la main est refusé à la relecture (NBL-D186 et suivantes)."""
 
 import unittest
 
@@ -15,14 +15,14 @@ def _resolved():
 
 
 class CargoLossPlayerForgeryTests(unittest.TestCase):
-    """NBL-D188 : la perte de cargaison au combat est imputée au propriétaire de la flotte."""
+    """La perte de cargaison au combat est imputée au propriétaire de la flotte (NBL-D188)."""
 
     def test_loss_player_is_the_fleet_owner(self):
-        from tests.regles import test_cargaison_populations as c1
+        from tests.regles import test_cargaison_populations as cargaison_populations
         from nebula.regles.orders import Action, Order
 
-        state = c1.gaskor()
-        result = c1.finish(Order("t", "K", Action.FIRE, "FX", "FE"), state=state)
+        state = cargaison_populations.gaskor()
+        result = cargaison_populations.finish(Order("t", "K", Action.FIRE, "FX", "FE"), state=state)
         loss = next(e for e in result.events if e.kind == "perte_n_combat")
         self.assertEqual(loss.player, "E")
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 VERSION = "graphe-torique/1"
 ARCHIVE_VERSION = "archives/1"  # Tirage de `archive_galaxy`, réglé sur les parties d'origine (NBL-D402).
-MIN_HOME_JUMPS = 6  # Choix du profil classique, voir référence § 2.
+MIN_HOME_JUMPS = 6  # Choix du projet, voir référence § 2.
 
 
 class GalaxyError(ValueError):

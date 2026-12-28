@@ -1,4 +1,4 @@
-"""R02 V.2, VI.2.1 et VIII.1 : pillage au poids 16, décisions D16 et D17."""
+"""R02 V.2, VI.2.1 et VIII.1 : pillage au poids 16, décisions NBL-D16 et NBL-D17."""
 
 from dataclasses import replace
 import unittest

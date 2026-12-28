@@ -1,4 +1,4 @@
-"""T09 : exemples calculables de scores partagés sur données déjà éligibles."""
+"""Les points partagés entre plusieurs joueurs : Marchands et Explorateurs (NBL-D05, NBL-D32, NBL-D34)."""
 
 from types import MappingProxyType
 from unittest import TestCase

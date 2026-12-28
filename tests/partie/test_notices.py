@@ -1,4 +1,4 @@
-"""T12, annonces internes idempotentes, transport entièrement simulé."""
+"""Les avis d'un tour partent une seule fois, même après une reprise. Aucun envoi réel."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory

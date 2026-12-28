@@ -1,4 +1,4 @@
-"""V09, conversations internes en mémoire et isolation des joueurs."""
+"""Les conversations entre joueurs, et ce que chacun a le droit d'en lire."""
 
 from datetime import datetime, timedelta, timezone
 from dataclasses import replace
@@ -8,7 +8,7 @@ from nebula.partie.diplomacy import Conversations
 from nebula.partie.publication import GamePublication, PlayerAccessDenied
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_C, MEMBERS, VIEW_C
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 class DiplomacyTests(unittest.TestCase):

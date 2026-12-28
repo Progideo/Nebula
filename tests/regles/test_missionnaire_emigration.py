@@ -1,10 +1,9 @@
-"""Quatrième lot du Missionnaire : profil `missionnaire-emigration/1`.
+"""Faire émigrer des convertis, des non-convertis ou les deux (NBL-D45 à NBL-D54).
 
-R02 § IV.2 pp. 14–15 (ordres « E x N », « E x C », « E x P » ; « c'est le
-propriétaire des convertis émigrés qui capture le monde s'il est neutre »),
-§ V.3 pp. 23–24 (« en conservant le rapport avec lequel ils sont présents »),
-§ VI.4.2 pp. 30–31 (conflit de Foi), § VIII.1 pp. 46–47 (poids 5, puis
-« Conversion » et « Capture ») ; NBL-D45 à NBL-D54. Base `missionnaire-conversion/1`.
+R02 § IV.2 pp. 14–15 (ordres « E x N », « E x C », « E x P » ; « c'est le propriétaire des convertis émigrés qui
+capture le monde s'il est neutre »), § V.3 pp. 23–24 (« en conservant le rapport avec lequel ils sont présents »), §
+VI.4.2 pp. 30–31 (conflit de Foi), § VIII.1 pp. 46–47 (poids 5, puis « Conversion » et « Capture ») ; NBL-D45 à
+NBL-D54.
 """
 
 from collections import Counter
@@ -43,13 +42,14 @@ STATE = replace(M3_STATE, profile=PROFILE)
 EN, EC, EP = Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS
 # Relevé de blocage qui change à l'étape de capture : limite de la base (P2).
 CAPTURE_STEP_SURVEY = frozenset(("blocage_industriel_variable_hors_tranche",))
-# Refus propres au lot M4 : jamais levés à la résolution d'un lot accepté.
+# Refus propres au Jamais levés à la résolution d'un lot accepté.
 M4_CODES = frozenset(("emigration_non_convertis_insuffisants", "emigration_convertis_insuffisants",
                       "emigration_populations_insuffisantes"))
 
 
 def setup(*fleets, converts=(), **worlds):
-    """Carte de M3 (E0, J0, K0, M0, N, P0) sous le profil M4."""
+    """Carte de `test_missionnaire_conversion` (E0, J0, K0, M0, N, P0) avec les règles de
+    `test_missionnaire_emigration`."""
     return m3_setup(*fleets, converts=converts, state=STATE, **worlds)
 
 
@@ -88,7 +88,7 @@ class R02ExamplesTests(unittest.TestCase):
         self.assertEqual((final(result, "N").owner, converts(result)["N"]), ("M", ("M", 3)))
         self.assertEqual(converts(result)["E0"][0], "M")
         self.assertEqual(final(result, "E0").owner, "E")
-        # D45 et D47 : N rapporte à Miria dès ce tour, 20 points de plus car entièrement converti.
+        # N rapporte à Miria dès ce tour, 20 points de plus car entièrement converti (NBL-D45 et NBL-D47).
         self.assertEqual(motives(result, "M")["mondes_possedes"], 10)
         self.assertEqual(motives(result, "M")["mondes_convertis"], 20)
         self.assertNotIn("N", {w.id for w in result.final.worlds if w.owner == "E"})
@@ -124,7 +124,7 @@ class R02ExamplesTests(unittest.TestCase):
 
 
 class ProRataTests(unittest.TestCase):
-    """NBL-D53 : « E x P » au prorata, demi-unité aux non-convertis, cumul par identifiant."""
+    """« E x P » au prorata, demi-unité aux non-convertis, cumul par identifiant (NBL-D53)."""
 
     M15 = {"population": 86, "cap": 100, "industries": 60, "mp": 60, "vp": 1}
 
@@ -156,7 +156,7 @@ class ProRataTests(unittest.TestCase):
 
 
 class ArrivalTests(unittest.TestCase):
-    """NBL-D54 : fusion avec la même Foi, conflit A3 à l'étape « Conversion » sinon."""
+    """Fusion avec la même Foi, conflit A3 à l'étape « Conversion » sinon (NBL-D54)."""
 
     def test_arrivals_join_the_converts_of_their_faith(self):
         state = setup(converts=(Converts("E0", "M", 4), Converts("P0", "M", 2)), E0=INDUSTRIAL)
@@ -187,7 +187,7 @@ class ArrivalTests(unittest.TestCase):
 
 
 class VisibilityTests(unittest.TestCase):
-    """D49 inchangée : l'émigrant de convertis d'une autre Foi ne voit rien de plus qu'avec « E x N »."""
+    """NBL-D49 inchangée : l'émigrant de convertis d'une autre Foi ne voit rien de plus qu'avec « E x N »."""
 
     def test_order_giver_sees_the_same_worlds_as_with_non_converts(self):
         state = setup(converts=(Converts("E0", "M", 4), Converts("J0", "J", 2)), E0=INDUSTRIAL)
@@ -195,7 +195,7 @@ class VisibilityTests(unittest.TestCase):
         with_non_converts = finish(Order("e", "E", EN, "E0", "P0", 3), state=state)
         self.assertEqual(report_scope(with_converts, "E").visible, report_scope(with_non_converts, "E").visible)
         self.assertEqual(report_scope(with_converts, "E").mentions, report_scope(with_non_converts, "E").mentions)
-        # Miria apprend P0 par ses convertis (D49) ; sans eux, elle ne le voit pas.
+        # Miria apprend P0 par ses convertis (NBL-D49) ; sans eux, elle ne le voit pas.
         self.assertIn("P0", report_scope(with_converts, "M").visible)
         self.assertNotIn("P0", report_scope(with_non_converts, "M").visible)
         # Les tiers n'apprennent rien.
@@ -274,7 +274,7 @@ class OwnLotCaptureTests(unittest.TestCase):
                     with self.assertRaisesRegex(UnsupportedScenario, "protection_de_monde_neutre_hors_tranche"):
                         finish(*emigrations, transfer, state=state, draws=draws)
                 else:
-                    # I1 : sans le refus, les VC de Maxtor deviendraient les protections du monde de Miria.
+                    # Sans le refus, les VC de Maxtor deviendraient les protections du monde de Miria.
                     result = finish(*emigrations, transfer, state=state, draws=draws)
                     self.assertEqual(final(result, "N").owner, owner)
 
@@ -382,7 +382,8 @@ class PilotTests(unittest.TestCase):
 
 
 def emigration_state(rng, seed):
-    """`faith_state` de M3 sous le profil M4, avec des mondes possédés capables d'émigrer."""
+    """`faith_state` de `test_missionnaire_conversion` avec les règles de `test_missionnaire_emigration`, avec des
+    mondes possédés capables d'émigrer."""
     state = faith_state(rng, seed)
     worlds = []
     for w in state.worlds:
@@ -395,8 +396,8 @@ def emigration_state(rng, seed):
 def emigration_orders(rng, state, ident):
     """« E x N », « E x C » et « E x P », plus des postures du poids 1.
 
-    Les déplacements, tirs et transferts de M3 font surtout lever les limites de la
-    base (blocage variable) : M3 les recette déjà ; ici, le tour 4 vise l'émigration.
+    Les déplacements, tirs et transferts de `test_missionnaire_conversion` font surtout lever les limites de la base
+    (blocage variable) : M3 les recette déjà ; ici, le tour 4 vise l'émigration.
     """
     orders = []
     for f in state.fleets:
@@ -404,10 +405,10 @@ def emigration_orders(rng, state, ident):
             orders.append(Order(f"{ident.lower()}-p{len(orders)}", ident,
                                 Action.SET_PEACE if not f.peaceful else Action.SET_WAR, f.id))
     counts = {c.world: c.count for c in state.converts}
-    # Évitait la limite de la base `emigration_et_blocage_hors_tranche` (non contrôlée au dépôt,
-    # « M09d »), levée depuis NBL-D103 ; le tirage est gardé pour les mesures de M4 : ni départ ni
-    # arrivée sur un monde où un autre joueur a des VC en guerre.
-    # Une flotte en paix peut passer en guerre au poids 1 : toute flotte étrangère armée compte.
+    # Évitait la limite de la base `emigration_et_blocage_hors_tranche` (non contrôlée au dépôt, « M09d »), levée depuis
+    # NBL-D103 ; le tirage est gardé pour les mesures de `test_missionnaire_emigration` : ni départ ni arrivée sur un
+    # monde où un autre joueur a des VC en guerre. Une flotte en paix peut passer en guerre au poids 1 : toute flotte
+    # étrangère armée compte.
     sieged = {f.world for f in state.fleets if f.owner not in (None, ident) and f.vc}
     for w in state.worlds:
         if w.owner != ident or w.id in sieged:
@@ -473,8 +474,8 @@ class ThreeTurnFuzzTests(unittest.TestCase):
                     code, base_code = refusal_code(refusal), refusal_code(base_refusal)
                     self.assertNotIn(code, M4_CODES | MISSIONARY_CODES)
                     self.assertIsNotNone(base_refusal)
-                    # La base s'arrête plus tôt à l'étape de capture (enveloppes), là où
-                    # D48/D52 laissent M4 aller jusqu'à la reprise du relevé (NBL-D55).
+                    # La base s'arrête plus tôt à l'étape de capture (enveloppes), là où NBL-D48/NBL-D52 laissent M4
+                    # aller jusqu'à la reprise du relevé (NBL-D55).
                     self.assertTrue(code == base_code
                                     or {code, base_code} <= BASE_CAPTURE_STEP | CAPTURE_STEP_SURVEY)
                     stats["tour_4_refus_de_la_base"] += 1

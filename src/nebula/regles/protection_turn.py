@@ -11,9 +11,6 @@ from .duel import NavalForce, resolve_concentrated, resolve_exchange, shot_loss
 from .orders import Order
 
 
-# Valeur de `mixed` dans `complet/1` : pertes partagées par moitié (NBL-D458) au lieu de D12.
-
-
 class ProtectionOutsideSlice(ValueError):
     """Le tir nécessite un état ou une répartition non qualifiés."""
 
@@ -25,14 +22,14 @@ class ProtectionShot:
     defender: str
     vi_lost: int
     vp_lost: int
-    # Lot Q, bloc D (Q23, NBL-D248) : `cible_vide` si le monde n'a plus aucun VI ni VP au poids 14 (tir sans effet,
-    # comme NBL-D164) ; l'agression demeure.
+    # `cible_vide` si le monde n'a plus aucun VI ni VP au poids 14 (tir sans effet, comme NBL-D164) ; l'agression
+    # demeure (NBL-D248).
     idle: Optional[str] = None
 
 
 def _halved_protection_losses(vi: int, vp: int, losses: int) -> tuple[int, int]:
-    """NBL-D458 (`complet/1`, code d'origine ; remplace D12) : moitié sur les VI, moitié sur les VP, l'unité impaire sur
-    les VP ; ce qu'un type ne peut pas perdre passe à l'autre."""
+    """Moitié sur les VI, moitié sur les VP, l'unité impaire sur les VP ; ce qu'un type ne peut pas perdre passe à
+    l'autre (NBL-D458, code d'origine)."""
     from_vi = min(vi, losses // 2)
     from_vp = min(vp, losses - from_vi)
     return losses - from_vp, from_vp
@@ -47,9 +44,7 @@ def _protection_losses(shooter: NavalForce, vi: int, vp: int, defence: int) -> t
 
 def _concentrated_protection_losses(shooters: tuple[NavalForce, ...], vi: int, vp: int,
                                     defence: int) -> tuple[int, int]:
-    """Lot P8 (NBL-D168) : plusieurs tirs sur les protections d'un même monde, D11 puis D12.
-
-    `each` (NBL-D383, `complet/1`) : chaque tir est arrondi à part."""
+    """Plusieurs tirs sur les protections d'un même monde, dont les puissances s'ajoutent (NBL-D168)."""
     loss = resolve_concentrated(shooters, NavalForce(vi + vp, 0, 0, 0, defence, 1))[1].vc_lost
     return _split_protection_loss(loss, vi, vp)
 
@@ -80,7 +75,7 @@ def plan_protection_shots(orders, worlds, fleets, players, *, jihads=MappingProx
             shots.append(ProtectionShot(order, world.id, world.owner, 0, 0, IDLE_TARGET))
             continue
         defence = _DEFENCE[players[world.owner].defence]
-        # NBL-D63 : +4 en ATT seulement si les protections appartiennent à la cible du Jihad.
+        # +4 en ATT seulement si les protections appartiennent à la cible du Jihad (NBL-D63).
         shooter = _force(fleet, players[order.player], jihad_bonus(jihads, order.player, world.owner))
         vi, vp = _protection_losses(shooter, world.vi, world.vp, defence)
         shots.append(ProtectionShot(order, world.id, world.owner, vi, vp))
@@ -88,8 +83,8 @@ def plan_protection_shots(orders, worlds, fleets, players, *, jihads=MappingProx
 
 
 def _admissible(order, worlds, fleets, players):
-    """NBL-D347, NBL-D348 : avec le joueur neutre parmi `players`, un monde neutre ou minier se vise aussi, et le tir
-    d'une flotte vide est sans effet (la flotte rendue est alors `None`)."""
+    """Avec le joueur neutre parmi `players`, un monde neutre ou minier se vise aussi, et le tir d'une flotte vide est
+    sans effet (la flotte rendue est alors `None`) (NBL-D347, NBL-D348)."""
     fleet = fleets[order.subject]
     world = worlds[fleet.world]
     if (world.kind != "ordinaire"  # NBL-D440
@@ -101,7 +96,7 @@ def _admissible(order, worlds, fleets, players):
 
 
 def _concentrated_protection_shots(orders, worlds, fleets, players, *, jihads):
-    """NBL-D168 : même contrôle par ordre que le tir seul, puis un calcul commun par monde visé."""
+    """Même contrôle par ordre que le tir seul, puis un calcul commun par monde visé (NBL-D168)."""
     groups = defaultdict(list)
     unable = set()
     for order in orders:
@@ -124,7 +119,7 @@ def _concentrated_protection_shots(orders, worlds, fleets, players, *, jihads):
             parts[group[0].id] = _protection_losses(forces[0], world.vi, world.vp, defence)
             continue
         vi, vp = _concentrated_protection_losses(forces, world.vi, world.vp, defence)
-        # NBL-D438 : chaque tir à son tour, sur ce que les précédents ont laissé.
+        # Chaque tir à son tour, sur ce que les précédents ont laissé (NBL-D438).
         whole = NavalForce(world.vi + world.vp, 0, 0, 0, defence, 1)
         hits = sorted(((o.subject, shot_loss(force, whole)) for o, force in zip(group, forces)),
                       key=lambda hit: number_order(hit[0]))

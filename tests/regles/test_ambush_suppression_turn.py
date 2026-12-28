@@ -1,4 +1,4 @@
-"""Oracles du Z m ciblé au poids 1, dans la tranche d'orbite attestée."""
+"""L'ordre Z annule une embuscade."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -64,7 +64,7 @@ class AmbushSuppressionTests(unittest.TestCase):
 
     def test_owned_protections_can_be_suppressed_without_resolving_their_fire(self):
         batteries = change(STATE, "N", vi=1, vp=2)
-        # Lot Q, bloc D (Q22, NBL-D244) : sans `Z m`, les VI et VP de B embusquent FA.
+        # Sans `Z m`, les VI et VP de B embusquent FA (NBL-D244).
         self.assertIn("embuscade", {e.kind for e in run(ROUTE, state=batteries).events})
         safe = run(ROUTE, SUPPRESS, state=batteries)
         self.assertEqual(record(safe.final.fleets, "FA"), Fleet("FA", "A", "S", 12, 0, 10))

@@ -1,3 +1,5 @@
+"""Un trajet de plusieurs mondes : distance, fuite et arrivée."""
+
 from dataclasses import asdict, replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -83,8 +85,8 @@ class RouteTurnTests(unittest.TestCase):
         self.assertEqual(finish(state).final.fleets[0].world, "W3")
         for orders in ((ROUTE, foreign), (foreign, ROUTE)):
             pass  # AVANT
-        # Lot L (NBL-D208) : l'arrivée d'un autre joueur sur un monde traversé n'est plus une interaction ; le trajet
-        # se résout comme seul, quel que soit l'ordre de saisie.
+        # L'arrivée d'un autre joueur sur un monde traversé n'est plus une interaction ; le trajet se résout comme seul,
+        # quel que soit l'ordre de saisie (NBL-D208).
         crossed = finish(state, (ROUTE, foreign))
         self.assertEqual(crossed, finish(state, (foreign, ROUTE)))
         self.assertEqual({f.id: f.world for f in crossed.final.fleets}, {"FA": "W3", "FB": "W1"})
@@ -102,7 +104,7 @@ class RouteTurnTests(unittest.TestCase):
         self.assertEqual(finish(build_state, (ROUTE, build)).final.fleets[0].world, "W3")
         colocated = avec(STATE, fleets=(STATE.fleets[0], replace(STATE.fleets[1], world="A0")))
         fire = Order("tir", "B", Action.FIRE, "FB", "FA")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         finish(colocated, (ROUTE, fire))
 
 

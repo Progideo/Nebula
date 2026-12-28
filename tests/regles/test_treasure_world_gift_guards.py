@@ -1,4 +1,4 @@
-"""R02 VII.3.6, VIII.1 et D21 : un don réussi transmet les trésors posés, pas les flottes."""
+"""R02 VII.3.6, VIII.1 et NBL-D21 : un don réussi transmet les trésors posés, pas les flottes."""
 
 from dataclasses import replace
 import unittest

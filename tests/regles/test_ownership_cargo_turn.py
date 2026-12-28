@@ -1,4 +1,4 @@
-"""D19 : dépassement du CAR lors du cadeau et du piratage de flotte."""
+"""Une flotte offerte ou piratée perd les MP qui dépassent la place de son nouveau propriétaire (NBL-D19)."""
 
 from dataclasses import replace
 from pathlib import Path

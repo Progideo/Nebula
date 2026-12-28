@@ -1,8 +1,5 @@
-"""R02 § VII.3.1 p. 42 : déclarations « A : j » et « E : j » du profil `alliances/1` et leurs effets (NBL-D170 à D178).
-
-Effets raccordés : embuscade (p. 42 et § VII.1.5 p. 40), blocage industriel (§ IV.7 p. 22), capture d'un monde
-(§ VII.4 p. 44), tirs conditionnels (§ VII.1.3 p. 39) et piratage (§ VI.2.2 p. 28).
-"""
+"""Déclarer un joueur allié ou ennemi : effets sur l'embuscade, le blocage industriel, la capture, les tirs
+conditionnels et le piratage (R02 § VII.3.1 p. 42, NBL-D170 à NBL-D178)."""
 
 from dataclasses import replace
 import unittest

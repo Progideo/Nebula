@@ -73,7 +73,7 @@ class TreasureRouteTurn(unittest.TestCase):
         plain = run(ROUTE, state=replace(state, treasures=()))
         self.assertIn(Event("14", "embuscade", "FB", "B", "P"), plain.events)
         self.assertEqual(record(plain.final.fleets, "FB"), replace(CARRIER, vc=4, world="R"))
-        # Lot Q, bloc D (Q26, NBL-D247) : le porteur subit l'embuscade comme sans trésor ; la pièce reste à bord.
+        # Le porteur subit l'embuscade comme sans trésor ; la pièce reste à bord (NBL-D247).
         carried = run(ROUTE, state=state)
         self.assertEqual(record(carried.final.fleets, "FB"), record(plain.final.fleets, "FB"))
         self.assertEqual(carried.treasures, (ON_BOARD,))

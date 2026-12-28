@@ -1,4 +1,4 @@
-"""Droits réévalués et conversations retrouvées sur un stockage privé."""
+"""Les conversations enregistrées se retrouvent, et les droits sont vérifiés à chaque lecture."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -11,7 +11,7 @@ from nebula.partie.publication import GamePublication
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, VIEW_C
 from tests.partie.test_turns import H
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 def source(*, full=False, game=None):

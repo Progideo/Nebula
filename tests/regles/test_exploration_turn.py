@@ -1,4 +1,4 @@
-"""R02 VI.6–VI.6.1, VIII.1 et D30 : bilan privé de fin de tour."""
+"""Le bilan d'exploration de fin de tour (R02 § VI.6, VI.6.1 et VIII.1 ; NBL-D30)."""
 
 from types import MappingProxyType
 from unittest import TestCase

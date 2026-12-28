@@ -424,7 +424,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   concernés : v1, v6, v7, `rapport-chargements-mp/1`, `missionnaire-penalites/1` et antérieurs.
 - **Différentiel des profils lançables** : un lot nouvellement accepté contient deux tirs sur les mêmes protections ;
   il était refusé, donc absent de toute partie jouée ; sa résolution est celle de NBL-D168, déjà en place.
-- **Lien** : `ConcentratedProtectionFireTests` ; `test_gardes_relachees.ConcentratedProtectionFireTests` adapté.
+- **Lien** : `ConcentratedProtectionFireTests` ; `test_depot_ordres_admis.ConcentratedProtectionFireTests` adapté.
 
 ## NBL-D257 — Lot Q, bloc E (Q36) : le brouillon web lit la classe et la CAR de la fiche (acceptée le 19 décembre 2026)
 
@@ -471,7 +471,7 @@ R02 § IV.2 p. 15 et § VIII.1 p. 46 (émigration au poids 5, plafond relevé au
   monde ni flotte. Ils sont regroupés sous « Ordres généraux ». Règle du propriétaire pour la refonte : tous les
   autres ordres se créeront sur l’écran de la carte.
 - **Rappel avant envoi** : « F_f D (x) PC » compte comme un ordre de flotte (`send_checks`).
-- **Lien** : `tests/ecrans/test_lot_q_interface.py` (`Q40InventoryTests`).
+- **Lien** : `tests/ecrans/test_inventaire_des_ordres.py` (`Q40InventoryTests`).
 
 ## NBL-D263 — Lot Q, bloc F (Q41) : refus possible au poids 1 signalé par le brouillon (acceptée le 19 décembre 2026)
 

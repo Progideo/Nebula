@@ -1,7 +1,7 @@
-"""NBL-D341 (PC24) et NBL-D342 : dans `complet/1`, les populations à bord suivent la flotte piratée ou offerte.
+"""Les populations à bord suivent la flotte piratée ou offerte (NBL-D341, NBL-D342).
 
-R02 § VI.2.2 p. 28 : « Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ».
-La place est celle du preneur (sa CAR) : les MP sont perdus d'abord, puis les populations au prorata.
+R02 § VI.2.2 p. 28 : « Le pirate capture alors toutes les flottes présentes sur le monde avec leur contenu ». La
+place est celle du preneur (sa CAR) : les MP sont perdus d'abord, puis les populations au prorata.
 """
 from dataclasses import replace
 import json
@@ -16,9 +16,9 @@ from nebula.regles.orders import Action, Order
 from nebula.regles.result import Event
 from nebula.regles.state import ConvertCargo, PopulationCargo, RobotCargo
 from nebula.regles.state_checks import _check_snapshot
-from tests.aides import partie_complete_mesure as M
+from tests.aides import partie_complete_mesure as mesure
 from tests.aides.parties import avec, resoudre
-from tests.regles.test_partie_complete_revue import Bench
+from tests.regles.test_fraudes_et_cas_rares import Bench
 
 
 class HandedCargoTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class HandedCargoTests(unittest.TestCase):
         busy = {f.world for f in b.state0.fleets}
         cls.calm = next(w.id for w in b.state0.worlds if w.owner is None and w.kind == "ordinaire"
                         and not w.vi + w.vp + w.population and w.id not in busy)
-        cls.draw = staticmethod(M.rm.seeded_draws(5))
+        cls.draw = staticmethod(mesure.robots_mi_partie.seeded_draws(5))
 
     def scene(self, owner, taker_vc, *, people=0, converts=0, robots=0, cars=(2, 2), **berth):
         """Flotte chargée de `owner` face à `taker_vc` VC du Pirate en guerre ; `cars` : CAR de `owner`, du Pirate."""
@@ -49,8 +49,8 @@ class HandedCargoTests(unittest.TestCase):
         return state, loaded.id
 
     def resolve(self, state, *orders):
-        result = resoudre(state, M.frozen(state, orders), self.draw)
-        _check_snapshot(M.nxt(state, result))  # Le tour suivant s'ouvre sur un état valide.
+        result = resoudre(state, mesure.frozen(state, orders), self.draw)
+        _check_snapshot(mesure.nxt(state, result))  # Le tour suivant s'ouvre sur un état valide.
         return result
 
     def cargo(self, result, ident):
@@ -101,13 +101,13 @@ class HandedCargoTests(unittest.TestCase):
                         players=tuple(replace(p, car=1) if p.id == self.E else p for p in state.players))
         gift = Order("don", self.V, Action.GIFT_FLEET, ident, self.E)
         result = self.resolve(state, gift)
-        self.assertEqual(self.cargo(result, ident), (self.E, 1, 4, 0, 0))  # NBL-D464 : au prorata.
+        self.assertEqual(self.cargo(result, ident), (self.E, 1, 4, 0, 0))  # Au prorata (NBL-D464).
         self.assertEqual(self.losses(result, ident), [
             ("17", "perte_mp_changement_proprietaire", self.E, 1),
             ("17", "perte_populations_changement_proprietaire", self.E, 5)])
 
     def test_convertis_et_robots_dans_la_meme_flotte(self):
-        # NBL-D342 : une flotte de robots reçue par un Missionnaire charge ses convertis ; le tour suivant s'ouvre.
+        # Une flotte de robots reçue par un Missionnaire charge ses convertis ; le tour suivant s'ouvre (NBL-D342).
         b = self.bench
         fleet = b.fleet(self.Mi)
         berth = {"vc": 5, "vt": 0, "peaceful": True, "cargo_mp": 1}
@@ -115,8 +115,8 @@ class HandedCargoTests(unittest.TestCase):
         state = avec(b.state0, fleets=fleets, population_cargo=(PopulationCargo(fleet.id, 1),),
                         robot_cargo=(RobotCargo(fleet.id, 1),), convert_cargo=(ConvertCargo(fleet.id, self.Mi, 2),))
         with self.assertRaisesRegex(TurnFlowError, "publiee_differente"):
-            M.Game(state, self.published(fleet, OwnConvertFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2)), b.bindings)
-        g = M.Game(state, self.published(fleet, OwnMixedFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2, 1)), b.bindings)
+            mesure.Game(state, self.published(fleet, OwnConvertFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2)), b.bindings)
+        g = mesure.Game(state, self.published(fleet, OwnMixedFleet(fleet.id, fleet.world, 5, 0, 1, True, 1, 2, 1)), b.bindings)
         error, _ = g.advance(5)
         self.assertIsNone(error)
         report = g.report(self.Mi)
@@ -132,7 +132,7 @@ class HandedCargoTests(unittest.TestCase):
             shown if f.id == fleet.id else f for f in r.knowledge.own_fleets))) for r in self.bench.reports)
 
     def test_revue_monde_offert_au_pirate_puis_tour_sans_ordre(self):
-        # Scène de la revue : le Pirate reçoit le monde qu'il assiégeait ; sans ordre, il prend la flotte chargée.
+        # Le Pirate reçoit le monde qu'il assiégeait ; sans ordre, il prend la flotte chargée.
         state, ident = self.scene(self.V, 6, people=3)
         self.assertEqual(self.cargo(self.resolve(state), ident), (self.P, 0, 3, 0, 0))
 

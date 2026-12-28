@@ -1,4 +1,4 @@
-"""D20 : priorité tirée au sort entre pillages légalement simultanés."""
+"""Priorité tirée au sort entre pillages légalement simultanés (NBL-D20)."""
 
 from dataclasses import replace
 from pathlib import Path

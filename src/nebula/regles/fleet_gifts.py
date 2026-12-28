@@ -34,7 +34,7 @@ class FleetGiftResolutionWithOverflow(FleetGiftResolution):
 def resolve_fleet_gifts(batch: FrozenOrders, phase_fleets: tuple[Fleet, ...],
                            players: tuple[Player, ...],
                            prior_names: tuple[PublishedNames, ...], people=MappingProxyType({})) -> FleetGiftResolution:
-    """Applique les cadeaux selon D19, avec perte immédiate de l'excédent.
+    """Applique les cadeaux selon NBL-D19, avec perte immédiate de l'excédent.
 
     `people` donne les populations à bord, {flotte: nombre}, qui partagent la place des MP (NBL-D341).
     """
@@ -48,14 +48,15 @@ def _resolve_fleet_gifts(batch, phase_fleets, players, prior_names, *, people=Ma
             or type(batch.orders) is not tuple or not all(map(order_shape, batch.orders))
             or len({order.id for order in batch.orders}) != len(batch.orders)):
         raise InvalidTurn("lot_de_cadeaux_invalide")
-    conflicts = exclusive_conflicts(batch.orders, by_author=True)  # NBL-D398 : version 2 seule.
+    conflicts = exclusive_conflicts(batch.orders, by_author=True)  # Version 2 seule (NBL-D398).
     if conflicts:
         raise InvalidTurn("ordres_exclusifs", conflicts)
 
     participants = {player.id: player for player in players}
     ledger = bind_published_names(prior_names, participants.keys(), game=batch.game, turn=batch.turn)
     fleets = {fleet.id: fleet for fleet in phase_fleets}
-    owners = {fleet.id: fleet.owner for fleet in phase_fleets}  # NBL-D398 : au début du poids 17, sans cadeaux en chaîne.
+    # Au début du poids 17, sans cadeaux en chaîne (NBL-D398).
+    owners = {fleet.id: fleet.owner for fleet in phase_fleets}
     outcomes, events = [], []
     for order in sorted(batch.orders, key=lambda o: o.id):
         if order.action is not Action.GIFT_FLEET:

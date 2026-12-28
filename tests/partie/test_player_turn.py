@@ -1,4 +1,4 @@
-"""Projection minimale du tour de dépôt, distincte du gel et de l'état réel."""
+"""Ce qu'un joueur voit au moment de donner ses ordres : rien de l'état réel des autres."""
 
 from dataclasses import asdict
 from pathlib import Path
@@ -12,7 +12,7 @@ from nebula.partie.turns import GameTurns
 from tests.aides.parties import rapport
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, C_FLEET, C_HOME, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_MOVE, H, TICK, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 class PlayerTurnContext(unittest.TestCase):

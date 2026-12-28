@@ -1,5 +1,5 @@
-"""Adresses du hall et de son administration (NBL-D404 à D408, D490). Le compte vient de la connexion, jamais du
-formulaire."""
+"""Adresses du hall et de son administration (NBL-D404 à NBL-D408, NBL-D490). Le compte vient de la connexion, jamais
+du formulaire."""
 
 from hmac import compare_digest
 

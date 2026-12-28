@@ -1,3 +1,5 @@
+"""Charger et décharger des MP : quantités, place à bord et ordre des étapes."""
+
 import unittest
 from dataclasses import asdict, replace
 

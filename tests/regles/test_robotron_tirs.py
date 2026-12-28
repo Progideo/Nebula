@@ -1,13 +1,13 @@
-"""Lot R9 : profil `robotron-tirs/1`, tirs sur les populations (« F_f * P ») et les industries (« F_f * I »).
+"""Tirer sur les populations et les industries d'un monde (NBL-D145 à NBL-D153).
 
-R02 § VII.1.1 p. 36 (cibles d'une flotte : « Les populations (sans distinction de convertis et de non-convertis)
-Les VP seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des
-dommages » ; « Les industries du monde. Les VI seront détruits avant les industries » ; ordres « F_f * P » et
-« F_f * I »), § VII.1.2 p. 37 (résolution d'un tir), § VII.1.3 p. 39 (tout tir est une agression), § VII.4 p. 44
-(« Un monde sans population est toujours neutre » ; « Un monde robotisé ne peut être capturé sans détruire les
-robots qui le peuplent en tirant sur les populations »), § VI.5 p. 31 (Robotron : 2 points par population et par
-industrie détruites), § VI.1 p. 27 et § VI.3 p. 28 (Empereur, Antiquaire : −1 par population détruite), § VIII.1
-p. 47 (poids 14). NBL-D145 à NBL-D153.
+R02 § VII.1.1 p. 36 (cibles d'une flotte : « Les populations (sans distinction de convertis et de non-convertis) Les
+VP seront détruits avant les populations. Une population est équivalente à un vaisseau au niveau des dommages » ; «
+Les industries du monde. Les VI seront détruits avant les industries » ; ordres « F_f * P » et « F_f * I »), §
+VII.1.2 p. 37 (résolution d'un tir), § VII.1.3 p. 39 (tout tir est une agression), § VII.4 p. 44 (« Un monde sans
+population est toujours neutre » ; « Un monde robotisé ne peut être capturé sans détruire les robots qui le peuplent
+en tirant sur les populations »), § VI.5 p. 31 (Robotron : 2 points par population et par industrie détruites), §
+VI.1 p. 27 et § VI.3 p. 28 (Empereur, Antiquaire : −1 par population détruite), § VIII.1 p. 47 (poids 14). NBL-D145 à
+NBL-D153.
 """
 
 from collections import Counter, defaultdict
@@ -20,23 +20,23 @@ from nebula.partie.draw_plans import DRAW_VERSION, DrawPlan, PlannedDraw
 from nebula.regles.orders import CATALOGUE, COMPLETE_PROFILE, Action, Order
 from tests.aides.parties import avec
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_robotron_cargaison as r8, test_robotron_combat as r2
+from tests.regles import test_robotron_cargaison as robotron_cargaison, test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
 FP, FI = Action.FIRE_POPULATIONS, Action.FIRE_INDUSTRIES
-# Carte de C4 et R8 (voir `test_cargaison_capture`) : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10
-# habitants, plafond 20 ; M0 (Robotron M, 10 robots, 10 industries) et P0 (Empereur P, 10 robots, 10 industries)
+# Carte de `test_cargaison_capture` et `test_robotron_cargaison` : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains,
+# 10 habitants, plafond 20 ; M0 (Robotron M, 10 robots, 10 industries) et P0 (Empereur P, 10 robots, 10 industries)
 # robotisés ; N neutre, vide. Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0. ATT et DEF 1 pour tous.
-STATE = replace(r8.STATE, game="robotron-tirs", profile=PROFILE)
+STATE = replace(robotron_cargaison.STATE, game="robotron-tirs", profile=PROFILE)
 
-finish, refusal, deposit, final = r8.finish, r8.refusal, r8.deposit, r8.final
+finish, refusal, deposit, final = robotron_cargaison.finish, robotron_cargaison.refusal, robotron_cargaison.deposit, robotron_cargaison.final
 
 
 def setup(*fleets, state=STATE, **worlds):
-    return r8.setup(*fleets, state=state, **worlds)
+    return robotron_cargaison.setup(*fleets, state=state, **worlds)
 
 WORLD_FIRE_KINDS = frozenset(("tir_populations", "tir_industries", "populations_tuees_par_tir", "robots_detruits_par_tir",
                               "industries_detruites_par_tir", "monde_vide_apres_tir"))
@@ -157,9 +157,9 @@ class FlowTests(unittest.TestCase):
 
 def checkpoint(state, lots):
     """Un tour joué par `GameTurns` (`c3.open_game`), résolu, publié et capturé ; rend (application, point)."""
-    from tests.regles import test_cargaison_declarations as c3
+    from tests.regles import test_cargaison_declarations as cargaison_declarations
     now = [H - TICK]
-    app = c3.open_game(state, clock=lambda: now[0])
+    app = cargaison_declarations.open_game(state, clock=lambda: now[0])
     for player, orders in lots.items():
         submitted = app.submit("compte-" + player.lower(), state.turn, orders)
         assert submitted.receipt is not None, submitted.review
@@ -174,10 +174,10 @@ def checkpoint(state, lots):
     return app, payload if isinstance(payload, str) else payload.decode()
 
 
-# --- Tirage NBL-D70 -------------------------------------------------------------------------------------------
+# --- Tirage
 # Chaque lot accepté au dépôt (`GameTurns.submit` sur le vrai rapport publié) est rejoué seul, puis suivi de trois
-# tours sans ordre ; une levée est classée « monde non observé », « information cachée », « base » (la même levée
-# sous `robotron-cargaison/1`, même instantané, même lot sans les tirs du lot R9) ou « seul », réduite par ddmin.
+# tours sans ordre (NBL-D70) ; une levée est classée « monde non observé », « information cachée », « base » (la même
+# levée avec le même lot sans ses tirs sur un monde) ou « seul », puis réduite aux ordres qui la causent.
 
 COLOCATED = (Action.FIRE_PROTECTIONS, Action.TRANSFER_VC_TO_VP, Action.TRANSFER_VC_TO_VI, Action.ROBOT_ATTACK,
              Action.DROP_BOMB, Action.UNLOAD_ROBOTS, Action.UNLOAD_POPULATION, Action.LOAD_MP, Action.MOVE,
@@ -185,9 +185,9 @@ COLOCATED = (Action.FIRE_PROTECTIONS, Action.TRANSFER_VC_TO_VP, Action.TRANSFER_
 
 
 def fire_state(rng, seed):
-    """Départ de `robot_state` (R8) dans `robotron-tirs/1`, où certaines flottes sont posées sur le monde d'un
-    autre joueur, pour que les tirs du lot R9 y soient plausibles."""
-    state = r8.robot_state(rng, seed)
+    """Départ de `robot_state` (`test_robotron_cargaison`) dans `robotron-tirs/1`, où certaines flottes sont posées
+    sur le monde d'un autre joueur, pour que les tirs de `test_robotron_tirs` y soient plausibles."""
+    state = robotron_cargaison.robot_state(rng, seed)
     owned = [w for w in state.worlds if w.owner is not None and w.kind == "ordinaire"]
     fleets = []
     for f in state.fleets:
@@ -199,11 +199,11 @@ def fire_state(rng, seed):
 
 
 def fire_orders(rng, state, ident, *, plausible=None):
-    """Lot de `robot_orders` (R8), plus des tirs sur les populations ou les industries des mondes d'autrui où l'auteur
-    a une flotte (ordres plausibles), parfois hors tranche (son monde, un monde neutre), et d'autres ordres de
-    l'auteur sur le même monde (protections, VC vers VP ou VI, attaque de robots, bombe, déchargements, MP,
-    arrivées, postures, tirs de flotte)."""
-    orders = list(r8.robot_orders(rng, state, ident))
+    """Lot de `robot_orders` (`test_robotron_cargaison`), plus des tirs sur les populations ou les industries des
+    mondes d'autrui où l'auteur a une flotte (ordres plausibles), parfois hors tranche (son monde, un monde neutre),
+    et d'autres ordres de l'auteur sur le même monde (protections, VC vers VP ou VI, attaque de robots, bombe,
+    déchargements, MP, arrivées, postures, tirs de flotte)."""
+    orders = list(robotron_cargaison.robot_orders(rng, state, ident))
     worlds = {w.id: w for w in state.worlds}
     mine = [f for f in state.fleets if f.owner == ident]
     extra = []
@@ -253,7 +253,7 @@ def fire_orders(rng, state, ident, *, plausible=None):
 def chain(state, orders, seed, idle, profile=None):
     if profile is not None:
         state = replace(state, profile=profile)
-    return r2.chain(state, orders, seed, idle)
+    return robotron_combat.chain(state, orders, seed, idle)
 
 
 def ddmin(orders, fails):
@@ -278,19 +278,21 @@ def ddmin(orders, fails):
     return tuple(orders)
 
 
-# Contrôles de R3 à R8 qui ignorent les tirs du lot R9 (populations ou robots d'un monde changés au poids 14, points
-# recalculés sans ces tirs) : comptés à part (`<clé>_tour_r9`) sur les tours où un tir du lot R9 est appliqué ; le
-# lot R9 les remplace par `registre_robots_r9_incoherent` et `tirs_monde_incoherents`.
+# Contrôles de `test_robotron_robots` à `test_robotron_cargaison` qui ignorent les tirs du populations ou robots d'un
+# monde changés au poids 14, points recalculés sans ces tirs : comptés à part (`<clé>_tour_r9`) sur les tours où un tir
+# de `test_robotron_tirs` est appliqué ; `test_robotron_tirs` les remplace par `registre_robots_r9_incoherent` et
+# `tirs_monde_incoherents`.
 R9_BLIND = ("registre_robots_incoherent", "ensemble_robotise_incoherent", "robots_incoherents",
             "populations_incoherentes")
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles du lot R8 (`r8.check_turn`) sur le résultat sans les points des tirs du lot R9, puis ceux du lot R9 :
-    plan recalculé (`checkpoint`), mondes vidés neutres, aucun évènement de tir publié."""
+    """Contrôles de `test_robotron_cargaison` (`r8.check_turn`) sur le résultat sans les points des tirs de
+    `test_robotron_tirs`, puis ceux de `test_robotron_tirs` : plan recalculé (`checkpoint`), mondes vidés neutres,
+    aucun évènement de tir publié."""
     seen = Counter()
     adjusted = _without_fire_points(result)
-    r8.check_turn(seen, state, adjusted, _ScoreView(app, adjusted))
+    robotron_cargaison.check_turn(seen, state, adjusted, _ScoreView(app, adjusted))
     touched = any(e.kind in ("tir_populations", "tir_industries") for e in result.events)
     for key, n in seen.items():
         stats[f"{key}_tour_r9" if key in R9_BLIND and touched else key] += n
@@ -331,7 +333,8 @@ def check_turn(stats, state, result, app):
 
 
 def _without_fire_points(result):
-    """Le résultat sans les points des tirs du lot R9, pour les contrôles de R2 à R8 qui ne les connaissent pas."""
+    """Le résultat sans les points des tirs de `test_robotron_tirs`, pour les contrôles de `test_robotron_combat` à
+    `test_robotron_cargaison` qui ne les connaissent pas."""
     roles = {p.id: p.role for p in result.players}
     kills, industries = Counter(), Counter()
     for e in result.events:
@@ -354,13 +357,13 @@ def _without_fire_points(result):
     return replace(result, scores=tuple(scores))
 
 
-class _ScoreView(r8._LandingScoreView):
+class _ScoreView(robotron_cargaison._LandingScoreView):
     pass
 
 
 # Levées que seuls les ordres d'autres joueurs (ou un monde non observé) peuvent provoquer dans un lot combiné.
-# `protection_de_monde_neutre_hors_tranche` : levée d'un lot combiné sans tir du lot R9 (ordres d'autres joueurs qui
-# rendent neutre, avant le poids 11, un monde où l'auteur transfère des VC vers les protections ; graine 2,
+# `protection_de_monde_neutre_hors_tranche` : levée d'un lot combiné sans tir de `test_robotron_tirs` (ordres d'autres
+# joueurs qui rendent neutre, avant le poids 11, un monde où l'auteur transfère des VC vers les protections ; graine 2,
 # `/tmp/r9dev/combined_probe.py`), information cachée antérieure au lot.
 HIDDEN = {"tir_monde_et_protections_hors_tranche", "protection_de_monde_neutre_hors_tranche"}
 

@@ -1,4 +1,4 @@
-"""Embuscades pendant une traversée : une ou plusieurs flottes en orbite, et protections (lot Q, bloc D)."""
+"""Embuscades pendant une traversée : une ou plusieurs flottes en orbite, et protections."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
@@ -13,14 +13,15 @@ from .state import Fleet
 
 @dataclass(frozen=True)
 class AmbushLeg:
-    """Lot Q, bloc D (NBL-D243) : embuscade subie sur un monde traversé, par une ou plusieurs auteures.
+    """Embuscade subie sur un monde traversé, par une ou plusieurs auteures (NBL-D243).
 
     `authors` : flottes (identifiant de flotte) et protections (identifiant du monde, Q22) qui tirent ensemble ;
     `losses` : pertes publiées, `(genre, auteure, montant, protections)` dans l'ordre de publication (VC, VT, MP, puis
     non-convertis, convertis et robots à bord, NBL-D356 ; auteures dans l'ordre de leurs identifiants), parts de NBL-D60
     au prorata de la puissance exacte. `protections` dit si l'auteure est un monde : une flotte et un monde peuvent porter
     le même numéro (NBL-D416), la flotte vient alors d'abord. `damage.cargo_lost` ne compte que les MP.
-    `shield` : les protections du monde sont parmi les auteures."""
+    `shield` : les protections du monde sont parmi les auteures.
+    """
     step: int
     world: str
     authors: tuple
@@ -36,9 +37,9 @@ class Ambush:
     defender: str
     survivor: "Fleet"
     damage: Damage
-    # Lot Q, bloc D (NBL-D243, NBL-D244) : vide pour l'embuscade ordinaire d'une seule flotte sur un seul monde (format
-    # et calcul inchangés) ; sinon toutes les embuscades du trajet, dans l'ordre des mondes. `step`, `world`,
-    # `defender` et `damage` décrivent alors la dernière, `survivor` la flotte laissée par toutes.
+    # Vide pour l'embuscade ordinaire d'une seule flotte sur un seul monde (format et calcul inchangés) ; sinon toutes
+    # les embuscades du trajet, dans l'ordre des mondes (NBL-D243, NBL-D244). `step`, `world`, `defender` et `damage`
+    # décrivent alors la dernière, `survivor` la flotte laissée par toutes.
     legs: tuple = ()
 
 
@@ -80,9 +81,9 @@ def _shield_force(world, player, bonus=0) -> NavalForce:
 
 
 def _strike_in_turn(step, ident, shooters, shield, victim, players, jihads, aboard):
-    """NBL-D436 (`complet/1`, code d'origine) : les tirs d'une embuscade se suivent. Les VP d'abord, puis les VI, puis les
-    flottes dans l'ordre de leurs numéros ; chaque tir vise ce que le précédent a laissé, cargaison comprise, et ses
-    dégâts reviennent à son auteure seule. Rend la flotte restante, l'embuscade et ce qui reste à bord."""
+    """Les tirs d'une embuscade se suivent (NBL-D436, code d'origine). Les VP d'abord, puis les VI, puis les flottes
+    dans l'ordre de leurs numéros ; chaque tir vise ce que le précédent a laissé, cargaison comprise, et ses dégâts
+    reviennent à son auteure seule. Rend la flotte restante, l'embuscade et ce qui reste à bord."""
     def bonus(owner):
         return jihad_bonus(jihads, owner, victim.owner)
 

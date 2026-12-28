@@ -1,4 +1,4 @@
-"""Oracles T06b pour le tour et la confidentialité, distincts du calcul du duel."""
+"""Un duel entre flottes dans un tour entier : pertes, ripostes et ce que chacun en apprend."""
 
 from dataclasses import replace
 from pathlib import Path

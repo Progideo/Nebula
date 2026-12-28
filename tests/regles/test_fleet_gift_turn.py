@@ -1,4 +1,4 @@
-"""R02 VII.3.6 et VIII.1 : cadeau raccordé au poids 17."""
+"""Offrir une flotte (R02 § VII.3.6, poids 17)."""
 
 from dataclasses import replace
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""T10d : provenance des noms au gel, sans nouvel ordre diplomatique."""
+"""Les noms des joueurs connus au moment du dépôt sont figés avec les ordres."""
 
 from dataclasses import replace
 from datetime import timedelta

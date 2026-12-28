@@ -1,4 +1,4 @@
-"""R02 VI.6–VI.6.1 pp. 32–33 et révision de septembre 1999 pour le plancher."""
+"""Les points de découverte d'un monde et leur plancher (R02 § VI.6 et VI.6.1 pp. 32–33)."""
 
 from dataclasses import FrozenInstanceError
 from unittest import TestCase

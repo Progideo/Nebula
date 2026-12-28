@@ -1,4 +1,4 @@
-"""Oracles T02 issus de R02 §III.4, IV–IV.2, V.5, VII.2/VII.4 et VIII.1."""
+"""Construire des VC, partir et capturer, sur plusieurs tours (R02 § III.4, IV.2, V.5, VII.2, VII.4 et VIII.1)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -60,7 +60,7 @@ def world(frame, name="A0"):
     return next(w for w in frame.worlds if w.id == name)
 
 
-class ConstructionT02(unittest.TestCase):
+class ConstructionTests(unittest.TestCase):
     def test_t02_trois_vc_batiments_mp_et_population_au_bon_poids(self):
         self.assertEqual((CATALOGUE[Action.BUILD_VC].phase, CATALOGUE[Action.BUILD_VC].historical),
                          ("3", "M_m C x VC F_f"))
@@ -82,7 +82,7 @@ class ConstructionT02(unittest.TestCase):
     def test_capture_de_flotte_vide_sur_monde_protege_suit_d15(self):
         protected = avec(STATE, worlds=tuple(replace(w, vi=1) if w.id == "A0" else w
                                                 for w in STATE.worlds))
-        # NBL-D107 (lot P5) : D15. Le VI d'A est le seul camp en guerre : l'enveloppe FA reste à A, en paix.
+        # NBL-D15 (NBL-D107). Le VI d'A est le seul camp en guerre : l'enveloppe FA reste à A, en paix.
         kept = fleet(resolve((MOVE,), protected).final)
         self.assertEqual((kept.owner, kept.world, kept.peaceful), ("A", "A0", True))
         self.assertEqual(fleet(resolve((BUILD, MOVE), protected).final).world, "N")

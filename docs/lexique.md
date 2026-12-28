@@ -71,6 +71,4 @@ Les noms du code sont en anglais, les commentaires et les écrans en français. 
 | FAQ | Les réponses des auteurs, de 2003 |
 | Nebutil | Le logiciel d’époque pour préparer ses ordres. Ses fichiers `NBT` et `NBA` se lisent encore |
 | NBL-D… | Le numéro d’une [décision du projet](decisions/README.md) |
-| D16 | La même décision que NBL-D16, dans d’anciens commentaires |
-| Hors tranche | Cas que l’étape de construction ne traitait pas encore |
-| Lot, tranche, T09, M05, R7, Q19, S1, PC32… | Étapes et questions passées du chantier, citées par d’anciens commentaires. Elles sont dans les [archives](archives/README.md) |
+| `…_hors_tranche` | Fin d’un code de refus : un cas que le moteur ne traite pas |

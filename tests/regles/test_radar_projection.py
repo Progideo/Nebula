@@ -1,3 +1,5 @@
+"""Ce que le radar montre d'un monde éloigné."""
+
 import unittest
 from dataclasses import replace
 

@@ -1,3 +1,5 @@
+"""Le blocage des industries par des VC adverses en guerre (R02 § IV.7, NBL-D07)."""
+
 from dataclasses import replace
 from itertools import permutations
 import unittest
@@ -54,7 +56,7 @@ class IndustryBlockadeTests(unittest.TestCase):
             without_resource_limit("D", 12, 0, 0, (enemy,), alliances=frozenset({("E",)}))
         with self.assertRaisesRegex(ValueError, "flotte_de_blocage_invalide"):
             without_resource_limit("D", 12, 0, 0, (enemy, enemy))
-        # NBL-D346 : les VC du neutre bloquent comme ceux d'un ennemi, quelle que soit la posture publiée.
+        # Les VC du neutre bloquent comme ceux d'un ennemi, quelle que soit la posture publiée (NBL-D346).
         for peaceful in (False, True):
             self.assertEqual(without_resource_limit("D", 12, 0, 0, (replace(enemy, owner=None, peaceful=peaceful),)),
                              Blockade(8, 4))

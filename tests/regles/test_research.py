@@ -1,3 +1,5 @@
+"""Le coût et le plafond des recherches, sans tour complet."""
+
 import unittest
 
 from nebula.regles.research import (

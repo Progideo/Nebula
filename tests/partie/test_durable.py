@@ -1,4 +1,4 @@
-"""Reprise de T12/T14 et V09 dans des connexions réellement refermées."""
+"""Une partie enregistrée se rouvre telle quelle après la fermeture du fichier."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, nullcontext
@@ -23,7 +23,7 @@ from nebula.partie.turn_records import AuthorizationDenied, Mode, Role, TurnFlow
 from tests.aides.parties import rapport, resoudre
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, ACCOUNT_C, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_MOVE, A_ORDERS, ADMIN, B_ORDERS, H, REFEREE, TICK, TURN
-from tests.regles.test_coloniser_n import DRAWS, VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import DRAWS, VIEW_A, VIEW_B
 
 
 PLAN = {key: (10, value) for key, value in DRAWS.items()}
@@ -117,7 +117,8 @@ class RepriseDurable(unittest.TestCase):
             self.assert_previous_reports(saved)
 
     def test_une_seule_relecture_entiere_a_la_fois(self):
-        """NBL-D434 : envois et relectures passent l'un après l'autre dans le processus, et n'en gardent que l'empreinte."""
+        """Envois et relectures passent l'un après l'autre dans le processus, et n'en gardent que l'empreinte
+        (NBL-D434)."""
         self.create().close_connection()
         original, inside, most = DurableGame._fetch, [], []
 

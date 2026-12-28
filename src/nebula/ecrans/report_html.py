@@ -150,7 +150,7 @@ def _trail(trail: FleetTrail) -> str:
 
 
 def meva_indicator(world: WorldIntel, report_turn: int) -> Optional[str]:
-    """NBL-D39 : valeur brute publiée, datée si l'observation est ancienne."""
+    """Valeur brute publiée, datée si l'observation est ancienne (NBL-D39)."""
     details = world.details
     if not isinstance(details, MevaWorldDetails):
         return None
@@ -223,13 +223,13 @@ def own_fleet_text(fleet: OwnFleet) -> str:
     if isinstance(fleet, OwnPosturedFleet):
         posture = " · En paix" if fleet.peaceful else " · En guerre"
     bomb = " · Transporte la bombe" if carries_bomb(fleet) else ""
-    # Lot C1 (NBL-D112) : `[2,7N]`, publié à son seul propriétaire.
+    # `[2,7N]`, publié à son seul propriétaire (NBL-D112).
     people = carried_population(fleet)
     people = f" + {people} non-convertis" if people else ""
-    # Lot C5 (NBL-D130) : `[2,7N,3C]`, ses convertis à bord.
+    # `[2,7N,3C]`, ses convertis à bord (NBL-D130).
     converts = carried_converts(fleet)
     people += f" + {converts} convertis" if converts else ""
-    # Lot R8 (NBL-D136) : `[2,7N,2R]`, ses robots à bord.
+    # `[2,7N,2R]`, ses robots à bord (NBL-D136).
     robots = carried_robots(fleet)
     people += f" + {robots} robots" if robots else ""
     return f"{fleet.vc} VC + {fleet.vt} VT · {fleet.cargo_mp} MP{people} en cargaison{posture}{bomb}"

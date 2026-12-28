@@ -5,7 +5,7 @@ from .known_worlds import CONVERTED_DETAILS, BlackHoleIntel, BombedWorldIntel, r
 
 
 def robots_report_matches(view, robots) -> bool:
-    """Lot R3 : les détails frais d'un rapport publient exactement les mondes robotisés de l'instantané.
+    """Les détails frais d'un rapport publient exactement les mondes robotisés de l'instantané.
 
     Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D76) et la résolution.
     """
@@ -15,7 +15,7 @@ def robots_report_matches(view, robots) -> bool:
 
 
 def bombs_report_matches(report, bombs) -> bool:
-    """Lot R7 : les flottes propres publiées portent exactement les bombes de l'instantané (NBL-D100).
+    """Les flottes propres publiées portent exactement les bombes de l'instantané (NBL-D100).
 
     Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D102) et la résolution ; les mondes frais
     publiés marqués bombés le sont dans l'instantané.
@@ -30,19 +30,19 @@ def bombs_report_matches(report, bombs) -> bool:
 
 
 def convert_cargo_report_matches(view, cargo) -> bool:
-    """Lot C5 : les flottes propres publiées portent exactement les convertis de l'instantané (NBL-D130)."""
+    """Les flottes propres publiées portent exactement les convertis de l'instantané (NBL-D130)."""
     expected = {entry.fleet: entry.count for entry in cargo or ()}
     return all(carried_converts(f) == expected.get(f.id, 0) for f in view.own_fleets)
 
 
 def robot_cargo_report_matches(view, cargo) -> bool:
-    """Lot R8 : les flottes propres publiées portent exactement les robots de l'instantané (NBL-D136)."""
+    """Les flottes propres publiées portent exactement les robots de l'instantané (NBL-D136)."""
     expected = {entry.fleet: entry.count for entry in cargo or ()}
     return all(carried_robots(f) == expected.get(f.id, 0) for f in view.own_fleets)
 
 
 def population_cargo_report_matches(view, cargo) -> bool:
-    """Lot C1 : les flottes propres publiées portent exactement les non-convertis de l'instantané (NBL-D112).
+    """Les flottes propres publiées portent exactement les non-convertis de l'instantané (NBL-D112).
 
     Garantit la parité entre l'aperçu, la garde du dépôt (NBL-D113) et la résolution.
     """

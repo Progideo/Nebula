@@ -1,4 +1,4 @@
-"""R02 VII.3 / VIII.1 : rubrique des noms et frontière de publication."""
+"""Le rapport donne les noms officiels des joueurs, qui servent aux déclarations (R02 § VII.3 et VIII.1)."""
 
 from dataclasses import replace
 from datetime import timedelta

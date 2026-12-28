@@ -1,13 +1,10 @@
-"""Septième lot du Missionnaire : profil `missionnaire-jihad/1`.
+"""Le Jihad : déclaration, bonus d'attaque, mondes corrompus et points (NBL-D59 à NBL-D66).
 
-R02 § VI.4 p. 29 (points du Missionnaire, « Contre l'adversaire à qui il a
-déclaré le Jihad : 2 points par population ou vaisseau ennemi ou industrie
-détruit »), § VI.4.1 p. 29 (ordre « J:j », +4 en ATT au-delà du maximum,
-mondes corrompus, indication dans le CR, changement 5 tours après la
-déclaration, un seul Jihad à la fois), § VII.1.4 p. 39 (bombe), § VIII.1
-pp. 46–47 (déclarations « immédiatement actives » ; « On augmente les compteurs
-(possession, corruption de mondes) » à la mise au point), annexe « Liste des
-ordres ». NBL-D59 à NBL-D61 et NBL-D62 à NBL-D66. Base `missionnaire-penalites/1`.
+R02 § VI.4 p. 29 (points du Missionnaire, « Contre l'adversaire à qui il a déclaré le Jihad : 2 points par population
+ou vaisseau ennemi ou industrie détruit »), § VI.4.1 p. 29 (ordre « J:j », +4 en ATT au-delà du maximum, mondes
+corrompus, indication dans le CR, changement 5 tours après la déclaration, un seul Jihad à la fois), § VII.1.4 p. 39
+(bombe), § VIII.1 pp. 46–47 (déclarations « immédiatement actives » ; « On augmente les compteurs (possession,
+corruption de mondes) » à la mise au point), annexe « Liste des ordres ». NBL-D59 à NBL-D61 et NBL-D62 à NBL-D66.
 """
 
 from collections import Counter
@@ -44,7 +41,8 @@ STATE = replace(M6_STATE, profile=PROFILE, jihad=seed_jihad_ledger(M6_STATE.worl
 
 
 def scene(*fleets, jihads=(), records=(), converts=(), state=STATE, players=None, **worlds):
-    """Carte de M3 (E0, J0, K0, M0, N, P0) sous M7 ; M, J, K Missionnaires, E, P Empereurs, ATT et DEF 1.
+    """Carte de `test_missionnaire_conversion` (E0, J0, K0, M0, N, P0) avec les règles de `test_missionnaire_jihad` ;
+    M, J, K Missionnaires, E, P Empereurs, ATT et DEF 1.
 
     `jihads` : Jihad actifs ; `records` : compteurs de corruption qui remplacent ceux de l'amorce.
     """
@@ -125,7 +123,7 @@ class ProfileTests(unittest.TestCase):
 
 
 class DeclarationTests(unittest.TestCase):
-    """NBL-D62 : « J:j » au poids 1, un seul Jihad, changement 5 tours après la déclaration."""
+    """« J:j » au poids 1, un seul Jihad, changement 5 tours après la déclaration (NBL-D62)."""
 
     def test_declaration_is_recorded_and_immediately_active(self):
         # 7 VC : au pire cas (DEF 1, cargaison pleine), 6 pertes au plus ; 6 VC seraient refusés au dépôt.
@@ -192,7 +190,7 @@ class DeclarationTests(unittest.TestCase):
 
 
 class AttackBonusTests(unittest.TestCase):
-    """NBL-D63 : +4 en ATT contre la cible, quel que soit le niveau, au-delà du maximum."""
+    """+4 en ATT contre la cible, quel que soit le niveau, au-delà du maximum (NBL-D63)."""
 
     def test_table_beyond_twelve(self):
         self.assertEqual(_ATTACK[13:], (157, 173))
@@ -243,7 +241,7 @@ class AttackBonusTests(unittest.TestCase):
 
 
 class PointsTests(unittest.TestCase):
-    """NBL-D64 : +2 par vaisseau détruit en Jihad, sans pénalité ; pénalité maintenue ailleurs."""
+    """+2 par vaisseau détruit en Jihad, sans pénalité ; pénalité maintenue ailleurs (NBL-D64)."""
 
     def test_target_fleet_anywhere(self):
         state = scene(war("FM", "M", "N", 4), war("FE", "E", "N", 6), jihads=(Jihad("M", "E", 2),))
@@ -271,7 +269,7 @@ class PointsTests(unittest.TestCase):
 
 
 class CountersTests(unittest.TestCase):
-    """NBL-D65 : compteurs par monde et par joueur, augmentés à la mise au point."""
+    """Compteurs par monde et par joueur, augmentés à la mise au point (NBL-D65)."""
 
     def test_seed_and_increment(self):
         self.assertEqual(STATE.jihad.worlds, tuple(WorldRecord(w, o) for w, o in
@@ -326,7 +324,7 @@ class CountersTests(unittest.TestCase):
 
 
 class PublicationTests(unittest.TestCase):
-    """NBL-D65 : le Missionnaire voit son Jihad et les mondes corrompus qu'il voit ; personne d'autre."""
+    """Le Missionnaire voit son Jihad et les mondes corrompus qu'il voit ; personne d'autre (NBL-D65)."""
 
     def state(self, jihads=(Jihad("M", "E", 2),)):
         records = (WorldRecord("M0", "M", (("E", 5), ("M", 9))), WorldRecord("P0", "E", (("P", 3),)))
@@ -361,7 +359,8 @@ class ReplayTests(unittest.TestCase):
 
 
 def jihad_state(rng, seed, profile=PROFILE):
-    """`combat_state` de M6 sous M7, avec Jihad et compteurs de corruption tirés au hasard."""
+    """`combat_state` de `test_missionnaire_martyrs` avec les règles de `test_missionnaire_jihad`, avec Jihad et
+    compteurs de corruption tirés au hasard."""
     state = m6_combat_state(rng, seed)
     ids = [p.id for p in state.players]
     roles = {p.id: p.role for p in state.players}
@@ -444,8 +443,8 @@ def overkill_orders(rng, state, ident):
 
 
 class JihadOverkillTests(unittest.TestCase):
-    """NBL-D63 : un tir en Jihad qui peut vider une flotte de la cible était refusé au dépôt ; depuis le lot G
-    (NBL-D191), la base le résout (P8, NBL-D163) et le dépôt l'accepte, sans levée à la résolution."""
+    """Un tir en Jihad qui peut vider une flotte de la cible est admis au dépôt (NBL-D191) : la base le résout (P8,
+    NBL-D163) et le dépôt l'accepte, sans levée à la résolution (NBL-D63)."""
 
     def test_large_enough_fleet_is_accepted(self):
         # Pire cas : DEF 1 inconnu, cargaison pleine (coefficient doublé) : 3 × 2 = 6 pertes au plus.
@@ -455,7 +454,7 @@ class JihadOverkillTests(unittest.TestCase):
         result = finish(fire, state=state)
         self.assertEqual(lost(result, "FE"), {"perte_vc_combat": 3})
         self.assertEqual(gain(result, "M"), 6)
-        # Six VC : refusés avant le lot G ; acceptés depuis (NBL-D191).
+        # Six VC : refusés autrefois, acceptés désormais (NBL-D191).
         six = scene(war("FM", "M", "E0", 4), war("FE", "E", "E0", 6), jihads=(Jihad("M", "E", 1),))
         self.assertEqual(submit_codes(six, "M", (fire,)), set())
 
@@ -498,7 +497,7 @@ class JihadOverkillTests(unittest.TestCase):
                 stats["points_du_jihad"] += gain(result, "M")
                 state = following(state, result, f"v{state.turn + 1}")
         self.assertGreater(stats["tours_sans_ordre_resolus"], 150, stats)
-        # Lot G (NBL-D191) : plus aucun tir refusé au titre de la destruction complète.
+        # Plus aucun tir refusé au titre de la destruction complète (NBL-D191).
         self.assertEqual(stats["tirs_refuses_au_depot"], 0, stats)
         for key in ("tirs_du_missionnaire_acceptes", "points_du_jihad"):
             self.assertGreater(stats[key], 0, (key, stats))

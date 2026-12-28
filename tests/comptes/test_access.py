@@ -1,4 +1,4 @@
-"""NBL-D343, NBL-D424 : comptes, mots de passe, liens à usage unique, plafonds de courriels, sessions et barrière web."""
+"""Comptes, mots de passe, liens à usage unique, plafonds de courriels, sessions et barrière web (NBL-D343, NBL-D424)."""
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone

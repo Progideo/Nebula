@@ -1,4 +1,4 @@
-"""NBL-D414 : la fiche d'un monde en icônes garde tous les ordres du dépôt et s'ouvre sans script."""
+"""La fiche d'un monde en icônes garde tous les ordres du dépôt et s'ouvre sans script (NBL-D414)."""
 
 from collections import Counter
 from dataclasses import replace
@@ -19,7 +19,7 @@ from nebula.ecrans.world_panel import _SHORT, world_panel
 from nebula.partie.annexes import Annexes
 from nebula.partie.durable_drafts import DurableDraftStore
 from nebula.regles.orders import Action, Order
-from tests.aides import partie_complete_mesure as pm, parties_entieres_mesure as whole
+from tests.aides import partie_complete_mesure as mesure, parties_entieres_mesure as whole
 
 MOVES = {Action.MOVE, Action.ROUTE}
 
@@ -41,7 +41,7 @@ class PanelTests(unittest.TestCase):
     def setUpClass(cls):
         folder = TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
-        cls.panels, advance = [], pm.Game.advance  # (poste, monde, page)
+        cls.panels, advance = [], mesure.Game.advance  # (poste, monde, page)
 
         def look(game, seed):
             root = Path(folder.name) / str(len(cls.panels))
@@ -53,7 +53,7 @@ class PanelTests(unittest.TestCase):
                 cls.panels += [(desk, w, world_panel(desk, w)) for w in desk.view.worlds]
             return advance(game, seed)
 
-        with patch.object(pm.Game, "advance", look):
+        with patch.object(mesure.Game, "advance", look):
             whole.play(41, 1, turns=4)
 
     def test_tous_les_ordres_restent_accessibles(self):

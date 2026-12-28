@@ -6,7 +6,7 @@ from typing import Optional
 
 
 class CaptureOutsideSlice(ValueError):
-    """L'oracle ne tranche pas ce cas, sans aucun résultat partiel."""
+    """Aucune règle ne dit qui prend ce monde ; aucun résultat partiel."""
 
 
 class WorldCaptureReason(str, Enum):
@@ -82,16 +82,14 @@ def classify_ordinary_capture(
 ) -> CaptureDecision:
     """Détermine la possession, à partir des seules forces encore en orbite.
 
-    L'appelant de confiance fournit la situation après conversion. Aucun
-    transfert, changement d'attitude, traitement minier ou effet particulier
-    de classe n'est appliqué ici. D15 ne modifie que le classement des
-    enveloppes et laisse intact le classement du monde.
+    L'appelant de confiance fournit la situation après conversion. Aucun transfert, changement d'attitude, traitement
+    minier ou effet particulier de classe n'est appliqué ici. NBL-D15 ne modifie que le classement des enveloppes et
+    laisse intact le classement du monde.
 
-    `alliances` (lot « Alliances », NBL-D175) : paires (déclarant, allié) du
-    registre de `alliances/1`. R02 § VII.3.1 p. 42 : « Vous ne lui capturerez
+    `alliances` (NBL-D175) : paires (déclarant, allié) en vigueur. R02 § VII.3.1 p. 42 : « Vous ne lui capturerez
     pas un monde lui appartenant, même si les conditions de capture sont
     respectées » : le seul camp en guerre qui a déclaré le propriétaire allié
-    laisse le monde à son propriétaire. Lot Q (NBL-D218) : il en va de même
+    laisse le monde à son propriétaire. NBL-D218 : il en va de même
     quand le propriétaire est lui-même en guerre sur son monde, ou que
     plusieurs camps l'ont déclaré allié : seuls ses ennemis le lui disputent
     (§ VII.4 p. 44). Dès qu'un camp en guerre n'a pas déclaré le propriétaire
@@ -113,9 +111,9 @@ def classify_ordinary_capture(
     elif not armed or armed == {owner}:
         world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
     elif owner is not None and all(p == owner or (p, owner) in alliances for p in armed):
-        # Lot Q (NBL-D218) : « Un monde non protégé reste à son propriétaire tant qu'aucun ennemi ne débarque
-        # avec des vaisseaux en guerre » (§ VII.4 p. 44) ; un camp qui a déclaré le propriétaire allié n'est pas
-        # son ennemi (§ VII.3.1 p. 42). Le propriétaire garde le monde, qu'il y soit en guerre ou non.
+        # « Un monde non protégé reste à son propriétaire tant qu'aucun ennemi ne débarque avec des vaisseaux en guerre
+        # » (§ VII.4 p. 44, NBL-D218) ; un camp qui a déclaré le propriétaire allié n'est pas son ennemi (§ VII.3.1 p.
+        # 42). Le propriétaire garde le monde, qu'il y soit en guerre ou non.
         world_owner, reason = owner, WorldCaptureReason.NO_HOSTILE
     elif len(armed) == 1:
         world_owner, reason = next(iter(armed)), WorldCaptureReason.CAPTURE

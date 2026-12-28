@@ -1,4 +1,4 @@
-"""R02 III.3 p. 9 et VI.6.3 p. 35 : identifier les trous noirs voisins."""
+"""L'Explorateur reconnaît les trous noirs voisins (R02 § III.3 p. 9 et § VI.6.3 p. 35)."""
 
 from dataclasses import replace
 from unittest import TestCase

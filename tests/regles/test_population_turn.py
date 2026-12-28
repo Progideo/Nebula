@@ -1,3 +1,5 @@
+"""La croissance, l'émigration et la surpopulation dans un tour entier."""
+
 from dataclasses import replace
 import unittest
 

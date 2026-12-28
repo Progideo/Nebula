@@ -1,4 +1,4 @@
-"""R02 VII.3, VI.2.1 et A6 : PI/NPI et pillage du Pirate évincé."""
+"""Autoriser un pillage, et le droit du Pirate évincé (R02 § VII.3 et VI.2.1)."""
 
 from dataclasses import replace
 from datetime import timedelta

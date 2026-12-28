@@ -1,4 +1,4 @@
-"""NBL-D403 : la lecture partielle rend exactement la lecture entière, et ne masque aucune altération."""
+"""La lecture partielle rend exactement la lecture entière, et ne masque aucune altération (NBL-D403)."""
 
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -59,7 +59,7 @@ class PartialReadTests(unittest.TestCase):
         self.assertEqual([len(turns) for turns in _known_games.values()], [3])
 
     def test_les_copies_exactes_sont_partagees_sans_confondre_les_types(self):
-        """NBL-D432 : une seule valeur par contenu dans un tour ; 1 et vrai restent distincts."""
+        """Une seule valeur par contenu dans un tour ; 1 et vrai restent distincts (NBL-D432)."""
         turn = _read_checkpoint(self.payloads[2]).turns[0]
         first, second = turn.result.phases[:2]
         self.assertTrue(any(a is b for a in first.worlds for b in second.worlds))
@@ -71,7 +71,7 @@ class PartialReadTests(unittest.TestCase):
         self.assertIs(read([1000, 0]), read([1000, 0]))
 
     def test_l_empreinte_d_un_lot_ne_change_pas(self):
-        """NBL-D433 : l'empreinte commencée d'avance est celle du texte entier."""
+        """L'empreinte commencée d'avance est celle du texte entier (NBL-D433)."""
         initial = _read_checkpoint(self.payloads[2]).turns[0].initial
         fields = {name: value for name, value in asdict(initial).items() if value is not None}
         whole = json.dumps(("nebula/lot-gele/1", fields, "fin"), sort_keys=True, separators=(",", ":")).encode("ascii")

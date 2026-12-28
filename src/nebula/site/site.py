@@ -171,7 +171,7 @@ class Site:
                                            if moment > self._clock()), default=deadline)
             except Exception:
                 _LOG.exception("partie %s : nouvel essai au prochain passage", game.id)
-                try:  # NBL-D417 : une panne de tour ne reste pas dans le seul journal.
+                try:  # Une panne de tour ne reste pas dans le seul journal (NBL-D417).
                     self.lobby.turn_stalled(game.id, game.turn)
                 except Exception:
                     _LOG.exception("partie %s : alerte impossible", game.id)

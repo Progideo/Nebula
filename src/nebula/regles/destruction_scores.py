@@ -1,8 +1,7 @@
-"""Lot S1-b (PC6, PC7 ; NBL-D273, NBL-D274, NBL-D282) : barème croisé unique des destructions de `complet/1`.
+"""Barème croisé unique des destructions (NBL-D273, NBL-D274, NBL-D282).
 
 Un seul module calcule les points de toutes les destructions du tour, par auteur, par classe et par moyen
-(NBL-D284). Il n'est appelé que dans `complet/1` : les
-autres profils gardent leurs comptes par chaîne, à l'octet près.
+(NBL-D284).
 
 Moyens (`MEANS`) : tir de flotte sur une flotte (`tir`), tir de flotte sur les protections d'un monde
 (`tir_protections`), tir sur un monde (`tir_monde` : VP et populations, VI et industries), embuscade (`embuscade` :
@@ -73,22 +72,23 @@ class Drop:
 
 def holy_destruction(entry: Destruction, role: Optional[str], aims: Mapping[str, str],
                      corrupted: Callable[[str, str], bool]) -> bool:
-    """NBL-D64, NBL-D181 : destruction d'un Missionnaire en Jihad. `aims` : cible du Jihad de chaque Missionnaire ;
-    `corrupted(cible, monde)` dit si le monde est corrompu par la cible. Une industrie d'un tiers sur un monde
-    corrompu reste ordinaire (§ VI.4.1 : « vaisseaux et populations » seulement)."""
+    """Destruction d'un Missionnaire en Jihad (NBL-D64, NBL-D181).
+    `aims` : cible du Jihad de chaque Missionnaire ; `corrupted(cible, monde)` dit si le monde est corrompu par la
+    cible. Une industrie d'un tiers sur un monde corrompu reste ordinaire (§ VI.4.1 : « vaisseaux et populations »
+    seulement)."""
     aim = aims.get(entry.author)
     if role != "missionnaire" or aim is None:
         return False
     if entry.victim == aim:
         return True
     if entry.means in ("tir", "embuscade"):
-        return False  # NBL-D462 (code d'origine) : un vaisseau d'une flotte ne compte que si elle est à la cible.
+        return False  # Un vaisseau d'une flotte ne compte que si elle est à la cible (NBL-D462, code d'origine).
     return entry.nature != "industries" and corrupted(aim, entry.site)
 
 
 def bomb_penalized(drop: Drop, role: Optional[str], aims: Mapping[str, str]) -> bool:
-    """NBL-D274, NBL-D456 : la bombe d'un Missionnaire sur un monde possédé ou corrompu par la cible de son Jihad ne
-    coûte pas 100 points."""
+    """La bombe d'un Missionnaire sur un monde possédé ou corrompu par la cible de son Jihad ne coûte pas 100 points
+    (NBL-D274, NBL-D456)."""
     return not (role == "missionnaire" and drop.author in aims
                 and (drop.corrupted or aims[drop.author] == drop.owner))
 
@@ -104,7 +104,7 @@ def destruction_motives(entries: Iterable[Destruction], drops: Iterable[Drop], r
     counts = {p: Counter() for p in roles}
     for e in entries:
         if e.means == "cargaison":
-            continue  # NBL-D441 : ce qui meurt à bord d'une flotte ne rapporte et ne coûte rien, à aucune classe.
+            continue  # Ce qui meurt à bord d'une flotte ne rapporte et ne coûte rien, à aucune classe (NBL-D441).
         role = roles[e.author]
         c = counts[e.author]
         if role == "robotron":
@@ -112,7 +112,7 @@ def destruction_motives(entries: Iterable[Destruction], drops: Iterable[Drop], r
                "industries": "industries_detruites"}[e.nature]] += ROBOTRON_POINTS * e.count
         elif role == "missionnaire":
             if e.nature == "industries":
-                continue  # NBL-D457 (code d'origine) : une industrie détruite ne lui rapporte et ne lui coûte rien.
+                continue  # Une industrie détruite ne lui rapporte et ne lui coûte rien (NBL-D457, code d'origine).
             if e.holy:
                 c["destructions_en_jihad"] += JIHAD_POINTS * e.count
             else:

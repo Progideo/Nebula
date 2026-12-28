@@ -1,4 +1,4 @@
-"""Poids 14, conventions D14 pour une traversée directe."""
+"""Poids 14, conventions NBL-D14 pour une traversée directe."""
 
 from dataclasses import dataclass, replace
 
@@ -13,14 +13,14 @@ class BlackHolePassage:
     vc_lost: int
     vt_lost: int
     mp_lost: int
-    people_lost: int = 0  # Populations et robots à bord (`complet/1`, NBL-D367).
+    people_lost: int = 0  # Populations et robots à bord (NBL-D367).
 
 
 def plan_black_hole_passage(game, turn, fleet, entrance, ordinary_ids, car, draw, people=0):
     """Prend une flotte non vide et la liste triée complète des mondes ordinaires.
 
-    `people` (`complet/1`, NBL-D367) : populations et robots à bord, perdus au prorata des
-    MP, comme sous un tir (NBL-D464)."""
+    `people` (NBL-D367) : populations et robots à bord, perdus au prorata des MP, comme sous un tir (NBL-D464).
+    """
     def pick(kind, bound, index=0):
         return draw((game, turn, "14", f"{kind}_trou_noir_d14", fleet.id, index), bound)
 

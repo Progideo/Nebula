@@ -12,16 +12,16 @@ import unittest
 HERE = Path(__file__).resolve().parent
 SLOW = {
     # Secondes, mesurées le 23 décembre 2026. Une valeur périmée déséquilibre les parts, sans perdre de test.
-    "test_robotron_combat": 72, "test_parite_depot_resolution": 57, "test_partie_complete_garde": 34,
-    "test_missionnaire_emigration": 20, "test_service": 35, "test_gardes_relachees": 18, "test_robotron_robots": 17,
-    "test_missionnaire_conversion": 16, "test_robotron_construction": 13, "test_partie_complete_rejeu": 10,
-    "test_partie_complete_revue": 10, "test_tours_combines": 10, "test_robotron_attaque": 9,
-    "test_partie_complete_bombes": 8, "test_robotron_emigration": 8, "test_cargaison_capture": 7,
-    "test_missionnaire_martyrs": 7, "test_partie_complete_finale": 7, "test_robotron_bombe": 7,
+    "test_robotron_combat": 72, "test_parite_depot_resolution": 57, "test_depot_et_reprise_cargaisons": 34,
+    "test_missionnaire_emigration": 20, "test_service": 35, "test_depot_ordres_admis": 18, "test_robotron_robots": 17,
+    "test_missionnaire_conversion": 16, "test_verification_par_rejeu": 10,
+    "test_fraudes_et_cas_rares": 10, "test_ordres_de_plusieurs_joueurs": 10, "test_robotron_attaque": 9,
+    "test_bombes": 8, "test_robotron_emigration": 8, "test_cargaison_capture": 7,
+    "test_missionnaire_martyrs": 7, "test_fin_de_partie": 7, "test_robotron_bombe": 7,
     "test_robotron_cargaison": 7, "test_cargaison_declarations": 6, "test_missionnaire_deconversion": 6,
     "test_robotron_tirs": 6, "test_cargaison_populations": 5, "test_missionnaire_cargaison": 5,
-    "test_missionnaire_jihad": 5, "test_partie_complete": 5, "test_partie_complete_noms": 5, "test_alliances": 4,
-    "test_missionnaire_tirs": 4, "test_partie_complete_foi_robots": 4, "test_robotron_destructions": 4,
+    "test_missionnaire_jihad": 5, "test_sept_classes": 5, "test_noms_des_mondes": 5, "test_alliances": 4,
+    "test_missionnaire_tirs": 4, "test_foi_et_robots": 4, "test_robotron_destructions": 4,
 }
 
 

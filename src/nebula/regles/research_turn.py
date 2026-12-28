@@ -15,7 +15,7 @@ _LEGACY = (Technology.DEP, Technology.CAR)
 _COMBAT = (Technology.ATT, Technology.DEF)
 _OBSERVATION = (Technology.RAD, Technology.ALI)
 
-# Les deux classes admises par le profil ont les mêmes termes DEP.
+# Termes DEP employés quand la classe du joueur n'est pas donnée.
 _DEP_TERMS = standard_terms("empereur", Technology.DEP)
 
 

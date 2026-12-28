@@ -1,4 +1,4 @@
-"""T09r : le rapport privé donne le chargement réalisé au poids 13."""
+"""Le rapport dit combien de MP une flotte a vraiment chargés."""
 
 from dataclasses import replace
 from unittest import TestCase
@@ -10,7 +10,7 @@ from nebula.regles.result import MpLoadOutcome, Outcome
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec
 from tests.regles.test_ali_intelligence_turn import resolve, seeds
-from tests.regles.test_mp_contention_turn import initial
+from tests.aides.situation_mp_disputes import initial
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import record
 from tests.regles.test_treasure_fleet_depletion_turn import ESCORT, SHOT, SMALL, armed_state

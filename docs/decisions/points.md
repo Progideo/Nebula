@@ -65,7 +65,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
 - **Confirmée par le propriétaire le 23 décembre 2026** : la pénalité de 100 points n’est levée que sur un monde de la
   cible du Jihad (p. 29). La lecture alternative est écartée ; la condition de
   `destruction_scores.destruction_motives` et la scène
-  `test_partie_complete_revue.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad` ne changent pas.
+  `test_fraudes_et_cas_rares.CheckpointReviewTests.test_bombe_du_missionnaire_en_jihad` ne changent pas.
 - **État** : bloc 6 (S1-b) et lot S2 (I7).
 
 ## NBL-D276 — Lot S1, PC9 : finale (acceptée le 19 décembre 2026)
@@ -105,7 +105,7 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
   plusieurs joueurs mêlés, Q16) n'ont pas de victime nommée, donc pas de +2 de Jihad ; le monde corrompu est lu, pour
   toutes les destructions du tour (poids 5 compris), sur les compteurs d'ouverture et les propriétaires du poids 14,
   comme les tirs (NBL-D64).
-- **Lien** : `tests/regles/test_partie_complete_bareme.py` (`ModuleTests`, `SceneTests`).
+- **Lien** : `tests/regles/test_points_des_destructions.py` (`ModuleTests`, `SceneTests`).
 
 ## NBL-D283 — Lot S1-b, bloc 5 : points des embuscades (acceptée le 19 décembre 2026)
 
@@ -151,6 +151,6 @@ ne modifie ni l'éligibilité aux points ni les plafonds propres à chaque règl
   `bonus_final_familles` (Antiquaire, sur un monde), `bonus_final_tomes` et `bonus_final_collections` (toutes les
   classes), en plus des motifs ordinaires du tour. Les PE non crédités d'un monde de départ, les compteurs du Jihad et
   les avances minières sont perdus à la fin : ils ne se convertissent pas en points. Aucun bonus hors du dernier tour.
-- **Tests** : `test_partie_complete_finale.FinaleMoteurTests` (musée 100 et 1 000, famille de cinq 10 et 100, trois
+- **Tests** : `test_fin_de_partie.FinaleMoteurTests` (musée 100 et 1 000, famille de cinq 10 et 100, trois
   tomes 500, seule croix du catalogue 500 ; même tour hors du dernier : le reste du score des sept classes est
   identique).

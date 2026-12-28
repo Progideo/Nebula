@@ -1,4 +1,4 @@
-"""Oracles R02 § IV.3.6 p. 18 : ALI, rapports connus et contre-espionnage."""
+"""Ce que la technologie ALI cache à un adversaire dans son rapport (R02 § IV.3.6 p. 18)."""
 
 from dataclasses import asdict, replace
 import unittest

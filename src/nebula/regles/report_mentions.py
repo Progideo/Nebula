@@ -65,23 +65,22 @@ def report_scope(result: Resolution, player: str) -> ReportScope:
     visible.update(f.world for f in prior_fleets if f.owner == player)
     visible.update(w.id for w in result.final.worlds if w.owner == player)
     visible.update(e.target for e in result.events if e.kind == "emigration" and e.player == player)
-    # Lot R6 (NBL-D94) : des robots émigrés renseignent leur propriétaire comme des populations (§ IV.2 p. 14).
+    # Des robots émigrés renseignent leur propriétaire comme des populations (§ IV.2 p. 14, NBL-D94).
     visible.update(e.target for e in result.events if e.kind == "emigration_robots" and e.player == player)
     visible.update(e.target for e in result.events if e.kind == "saut_trajet" and e.player == player)
-    # NBL-D484 : une flotte renseigne son propriétaire sur le monde où elle arrive, même si un Pirate la prend ensuite.
+    # Une flotte renseigne son propriétaire sur le monde où elle arrive, même si un Pirate la prend ensuite (NBL-D484).
     visible.update(e.target for e in result.events if e.kind == "deplacement" and e.player == player)
-    # NBL-D49 : l'ancien propriétaire apprend la perte d'un monde par conversion,
-    # et le Missionnaire est informé par ses convertis (R02 § VI.4.3 p. 31) des
-    # mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour.
+    # L'ancien propriétaire apprend la perte d'un monde par conversion, et le Missionnaire est informé par ses convertis
+    # (R02 § VI.4.3 p. 31) des mondes où ils se trouvent en fin de tour ou qu'ils ont quittés ce tour (NBL-D49).
     visible.update(e.subject for e in result.events if e.kind == "capture_conversion" and e.target == player)
     visible.update(c.world for c in result.converts if c.faith == player)
-    # Lot M5 : la Foi apprend aussi la perte de convertis déconvertis par des PC.
+    # La Foi apprend aussi la perte de convertis déconvertis par des PC.
     visible.update(e.subject for e in result.events
                    if e.kind in ("convertis_perdus", "mortalite_convertis", "deconversion")
                    and e.player == player)
     outcomes = tuple(o for o in result.outcomes if o.player == player)
     passages = tuple(o.passage for o in outcomes if isinstance(o, BlackHoleOutcome))
-    visible.update(p.exit for p in passages)  # NBL-D484 : même si aucun vaisseau n'a survécu au trou noir.
+    visible.update(p.exit for p in passages)  # Même si aucun vaisseau n'a survécu au trou noir (NBL-D484).
     probed_or_crossed = {e.target for e in result.events if e.kind in PROBE_EVENTS and e.player == player}
     probed_or_crossed.update(p.entrance for p in passages)
     probed_or_crossed.update(e.subject for e in result.events if e.kind == SHOWN and e.player == player)  # NBL-D467.

@@ -1,46 +1,28 @@
-"""Générateur de mi-partie pour `robotron-combat/1` (NBL-D70), repris du troisième réviseur (`gen3.py`).
+"""Générateur de milieux de partie avec des Robotrons, pour chercher les tours que le moteur ne sait pas résoudre.
 
-Outil de recette hors de la découverte de `unittest` (nom sans préfixe `test`) ; la suite n'en joue
-qu'un échantillon (`test_robotron_combat.MidGameFuzzTests`). Usage :
+`unittest` ne le lance pas : il n'en joue qu'un échantillon (`test_robotron_combat.MidGameFuzzTests`). Usage :
 
-    PYTHONPATH=src python3 -m tests.aides.robotron_mi_partie <graine> <parties> [tours_amorce] [tours_fuzz]
+    PYTHONPATH=src python3 -m tests.aides.robotron_mi_partie <graine> <parties> [tours_amorce] [tours_fuzz] [mode]
 
-(`tours_amorce` -1 : 5 à 10 tirés au sort ; mesures de NBL-D70 : `<graine> 250 -1 5`, graines 11 à 40).
-Un cinquième argument `robots` joue le profil `robotron-robots/1` (lot R3) avec des mondes robotisés
-au départ (mesures de NBL-D76) ; `construction` joue le profil `robotron-construction/1` (lot R4) sur les
-mêmes départs, avec des ordres de robots tirés du rapport publié (mesures de NBL-D81) ; `attaque` joue le
-profil `robotron-attaque/1` (lot R5) avec, en plus, des attaques de robots tirées du rapport publié
-(mesures de NBL-D88) ; `emigration` joue le profil `robotron-emigration/1` (lot R6) avec, en plus, des
-émigrations de robots tirées du rapport publié (mesures de NBL-D95) ; `bombe` joue le profil `robotron-bombe/1`
-(lot R7) avec, en plus, des constructions et largages de bombes tirés du rapport publié, sur des départs où
-certaines flottes de départ reçoivent 25 à 35 VC (mesures de NBL-D102) ; `cargaison` joue le profil
-`cargaison-populations/1` (lot C1) sur les départs de `bombe`, avec en plus des chargements et déchargements
-de non-convertis tirés du rapport publié, sur des mondes propres et parfois d'autrui (mesures de NBL-D113) ;
-`cargaison-c3` joue `cargaison-populations/2` (lot C3) : en plus, déclarations « CP », « DP », « NCP »,
-« NDP » vers les rencontres publiées, chargements et déchargements sur les mondes d'autrui (mesures de NBL-D124) ;
-`cargaison-c4` joue `cargaison-populations/3` (lot C4) : en plus, déchargements sur les mondes neutres vus sans
-population, qui les prennent (mesures de NBL-D126) ; `robotron-cargaison` joue `robotron-cargaison/1` (lot R8) : en
-plus, chargements de robots sur ses mondes robotisés et déchargements de robots tirés du rapport publié (mesures de
-NBL-D141) ; `robotron-tirs` joue `robotron-tirs/1` (lot R9) : en plus, tirs sur les populations et les industries
-des mondes d'autrui vus au tour (mesures de NBL-D152).
+`tours_amorce` à -1 : 5 à 10 tours, tirés au sort. Le mode choisit les ordres ajoutés à ceux d'une partie ordinaire :
 
-Structure (différente de `fuzz_state` / `fuzz_orders` de la recette et de `fuzz2.py` de la deuxième revue) :
-- départ réel : galaxie générée (trous noirs possibles), dossier de départ gelé, rapports du tour zéro ;
-  mondes non possédés retouchés (population, plafond, MP, mines neutres, parfois industries) ;
-- 5 à 10 tours d'amorce joués par un joueur scripté par classe (expansion par émigration, construction
-  de VC/VT, chargement/déchargement, exploration en paix, mise en guerre et tirs quand une cible est vue),
-  chaque lot passant par le dépôt réel (garde comprise) ;
-- puis tours « fuzz » : les ordres sont tirés du SEUL rapport publié (pas de l'instantané) : chaînes de
-  transferts entre plusieurs flottes d'une orbite, VT construits puis chargés, déchargements sur mondes
-  étrangers, sondages vers mondes non propres, recherches RAD/ALI, plafonds, VC→VI/VP puis VI→flotte,
-  émigrations multiples, trajets, tirs multiples ;
-- chaque lot accepté est rejoué seul puis 3 tours sans ordre ; une levée est classée « monde_non_observe »
-  si retirer les entrées en monde non observé la fait disparaître, ou si le lot réduit (ddmin) ne tient
-  qu'à ces entrées ; sinon « SEUL ». Un tour n'est mesuré que si la base le résout sans aucun lot.
+- `robots` : des mondes robotisés au départ ; `construction` : en plus, des ordres de robots ;
+- `attaque`, puis `emigration` : en plus, des attaques et des émigrations de robots ;
+- `bombe` : en plus, des bombes ; certaines flottes de départ ont 25 à 35 VC ;
+- `cargaison` : en plus, des non-convertis chargés et déchargés ; `cargaison-c3` : aussi chez les autres joueurs, avec les
+  déclarations ; `cargaison-c4` : aussi sur les mondes neutres vides, qui sont alors pris ;
+- `robotron-cargaison` : en plus, des robots transportés ; `robotron-tirs` : en plus, des tirs sur les mondes.
 
-Lot Q, bloc B : avec `--reprise` (sixième argument ou n'importe où après le cinquième), chaque tour publié de chaque
-partie passe par le point de reprise (`checkpoint.capture` de toute la partie, puis `restore`) : compteurs
-`reprise_ok` (reprise exacte, même capture) et `REPRISE_<motif>`.
+Déroulement :
+
+- vrai départ : galaxie, dossier de départ et rapports du tour zéro, avec des mondes libres retouchés ;
+- tours d'amorce joués par un joueur programmé par classe, chaque envoi passant par le vrai dépôt ;
+- puis tours tirés au sort, à partir du seul rapport publié et jamais de l'état réel ;
+- chaque envoi accepté est rejoué seul, puis suivi de trois tours sans ordre (NBL-D70). S'il lève une erreur, elle est
+  classée « monde_non_observe » quand elle tient aux seuls ordres vers un monde non observé, sinon « SEUL ».
+
+Avec `--reprise`, chaque tour publié est enregistré puis relu : `reprise_ok` si la copie est exacte, sinon
+`REPRISE_<motif>`.
 """
 import random
 import sys
@@ -82,7 +64,8 @@ GUARD = frozenset((
 
 
 def nxt(state, result):
-    # Lot R5 : les mondes robotisés suivent le résultat (inchangés dans R3 et R4).
+    # Les mondes robotisés suivent le résultat (inchangés dans `test_robotron_robots` et
+    # `situation_robots_a_construire`).
     return avec(state, turn=state.turn + 1, revision=f"v{state.turn + 1}", worlds=result.final.worlds,
                    fleets=result.final.fleets, players=tuple(result.players), robots=result.robots,
                    bombs=result.bombs, population_cargo=result.population_cargo,
@@ -109,7 +92,7 @@ def chain(state, orders, seed, idle=3):
 
 
 def robotize(rng, worlds, reports):
-    """Lot R3 : mondes robotisés au départ, publiés comme `project_report` les publierait (NBL-D75).
+    """Mondes robotisés au départ, publiés comme `project_report` les publierait (NBL-D75).
 
     Le monde de départ de chaque Robotron une fois sur deux (robots parfois au-delà du plafond), puis un
     à trois mondes ordinaires peuplés non possédés, donnés surtout aux Robotrons, mais aussi à l'Empereur
@@ -196,7 +179,7 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
                    else COMPLETE_PROFILE if construction else COMPLETE_PROFILE)
         state = avec(state, profile=profile, worlds=worlds, robots=chosen)
     if bomb:
-        # Lot R7 : une flotte de départ sur deux reçoit 25 à 35 VC (dans l'instantané et dans les rapports
+        # Une flotte de départ sur deux reçoit 25 à 35 VC (dans l'instantané et dans les rapports
         # du tour zéro), pour que des bombes se construisent pendant l'amorce.
         extra = {f.id: rng.randint(25, 35) for f in state.fleets if rng.random() < 0.5}
 
@@ -209,17 +192,17 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
 
         state = avec(state, fleets=tuple(grown(f) for f in state.fleets), bombs=BombLedger())
         if cargo:
-            # Lot C1 : `robotron-bombe/1` et la cargaison de non-convertis, vide au départ.
+            # `robotron-bombe/1` et la cargaison de non-convertis, vide au départ.
             state = replace(state, profile=COMPLETE_PROFILE, population_cargo=())
         if rights:
-            # Lot C3 : `cargaison-populations/2`, sans droit déclaré au départ.
+            # `cargaison-populations/2`, sans droit déclaré au départ.
             state = replace(state, profile=COMPLETE_PROFILE if capture else COMPLETE_PROFILE,
                             population_loading_grants=(), population_unloading_grants=())
         if robot_cargo:
-            # Lot R8 : `robotron-cargaison/1`, sans robot à bord au départ.
+            # `robotron-cargaison/1`, sans robot à bord au départ.
             state = replace(state, profile=COMPLETE_PROFILE, robot_cargo=())
         if world_fire:
-            # Lot R9 : `robotron-tirs/1`, sur R8.
+            # `robotron-tirs/1`, sur `test_robotron_cargaison`.
             state = replace(state, profile=COMPLETE_PROFILE)
         reports = tuple(replace(r, knowledge=replace(r.knowledge, own_fleets=tuple(
             grown(f) for f in r.knowledge.own_fleets)), foreign_fleets=tuple(grown(f) for f in r.foreign_fleets))
@@ -227,7 +210,7 @@ def make_start(rng, seed, robots=False, construction=False, attack=False, emigra
     return state, reports
 
 
-RESTORE = None  # Lot Q, bloc B (`--reprise`) : compteurs des reprises, sinon aucune reprise.
+RESTORE = None  # `--reprise` : compteurs des reprises, sinon aucune reprise.
 
 
 class Game:
@@ -288,7 +271,7 @@ class Game:
         self.app.publish(self.state.turn)
         result = self.app._publication._resolved[self.state.turn].result
         if RESTORE is not None:
-            # Lot Q, bloc B : toute la partie passe par le point de reprise après chaque tour publié.
+            # Toute la partie passe par le point de reprise après chaque tour publié.
             plans = self.__dict__.setdefault("plans", {})
             plans[self.state.turn] = DrawPlan(batch.reference, DRAW_VERSION, tuple(
                 PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
@@ -347,7 +330,7 @@ def bot_raids(rng, state, me, orders, dep):
 
 
 def robot_orders(rng, fresh, own, me, add):
-    """Lot R4 : ordres de robots sur les mondes robotisés propres publiés (le Robotron surtout).
+    """Ordres de robots sur les mondes robotisés propres publiés (le Robotron surtout).
 
     Constructions dans le budget publié (parfois au-delà), transformations en VC (flotte propre en
     orbite), VI, VP et industries ; quantités paires ou multiples de 12, parfois non ; parfois tous les
@@ -380,7 +363,7 @@ def robot_orders(rng, fresh, own, me, add):
 
 
 def attack_orders(rng, fresh, own, me, add, orders):
-    """Lot R5 : attaques de robots des flottes propres, tirées du rapport publié (refus compris).
+    """Attaques de robots des flottes propres, tirées du rapport publié (refus compris).
 
     Une flotte avec des VC attaque son monde d'orbite une fois sur trois (en mode fuzz) : x pair jusqu'à
     tous ses VC, parfois impair ou au-delà ; mise en paix une fois sur trois ; ses ordres exclusifs sont
@@ -401,7 +384,7 @@ def attack_orders(rng, fresh, own, me, add, orders):
 
 
 def robot_emigration_orders(rng, fresh, known_links, me, orders):
-    """Lot R6 : émigrations de robots des mondes robotisés propres publiés (toute classe), refus compris.
+    """Émigrations de robots des mondes robotisés propres publiés (toute classe), refus compris.
 
     Sept fois sur dix par monde (trois fois sur dix seulement s'il n'a aucun voisin vu au tour, neutre ou
     robotisé propre, non minier) : vers un voisin connu (quatre fois sur cinq un tel voisin), de 1 robot au
@@ -443,7 +426,7 @@ def robot_emigration_orders(rng, fresh, known_links, me, orders):
 
 
 def bomb_orders(rng, fresh, own, me, add, orders):
-    """Lot R7 : bombes des flottes propres, tirées du rapport publié (refus compris).
+    """Bombes des flottes propres, tirées du rapport publié (refus compris).
 
     Une flotte porteuse (`F#`) largue sa bombe deux fois sur cinq, ses autres ordres exclusifs le plus souvent
     retirés ; une flotte d'au moins 25 VC publiés en construit une une fois sur trois, une autre rarement.
@@ -460,7 +443,7 @@ def bomb_orders(rng, fresh, own, me, add, orders):
 
 
 def robot_cargo_orders(rng, fresh, own, me, add, fuzz):
-    """Lot R8 : sur son monde robotisé, une flotte avec de la place charge des robots deux fois sur cinq ; une
+    """Sur son monde robotisé, une flotte avec de la place charge des robots deux fois sur cinq ; une
     flotte qui porte des robots les décharge une fois sur deux (souvent sur un monde neutre vu sans population, sur
     son monde ou chez autrui). En fuzz, quelques ordres hors de ces cas (refus attendus au dépôt)."""
     for f in own:
@@ -476,7 +459,7 @@ def robot_cargo_orders(rng, fresh, own, me, add, fuzz):
 
 
 def world_fire_orders(rng, fresh, own, me, add, fuzz):
-    """Lot R9 : une flotte en orbite d'un monde d'autrui vu au tour tire sur ses populations ou ses industries une
+    """Une flotte en orbite d'un monde d'autrui vu au tour tire sur ses populations ou ses industries une
     fois sur trois. En fuzz, quelques tirs sur son monde, un monde neutre ou non vu (refus attendus au dépôt)."""
     for f in own:
         here = fresh.get(f.world)
@@ -486,14 +469,14 @@ def world_fire_orders(rng, fresh, own, me, add, fuzz):
 
 
 def cargo_orders(rng, fresh, own, me, add, fuzz, rights=False, encounters=(), capture=False):
-    """Lot C1 : non-convertis chargés et déchargés par des flottes propres, tirés du rapport publié.
+    """Non-convertis chargés et déchargés par des flottes propres, tirés du rapport publié.
 
     Sur un monde propre, une flotte charge deux fois sur cinq (quantité absente une fois sur deux) ; une flotte
     chargée décharge une fois sur deux (parfois plus qu'elle ne porte). En fuzz, quelques ordres sur des mondes
     d'autrui ou neutres, sur des mines ou des mondes robotisés (refus attendus au dépôt).
     """
     if rights:
-        # Lot C3 : déclarations vers les joueurs rencontrés (« CP », « DP » surtout), parfois un retrait.
+        # Déclarations vers les joueurs rencontrés (« CP », « DP » surtout), parfois un retrait.
         for target in encounters:
             if rng.random() < 0.6:
                 action = rng.choice((Action.GRANT_LOAD_POPULATION, Action.GRANT_UNLOAD_POPULATION,
@@ -506,7 +489,7 @@ def cargo_orders(rng, fresh, own, me, add, fuzz, rights=False, encounters=(), ca
         owned = here is not None and (here.owner == me or rights and here.owner is not None)
         if (owned or fuzz and rng.random() < 0.15) and rng.random() < 0.4:
             add(Action.LOAD_POPULATION, f.id, None, None if rng.random() < 0.5 else rng.randint(1, 12))
-        # Lot C4 : une flotte chargée en orbite d'un monde neutre vu sans population y décharge souvent.
+        # Une flotte chargée en orbite d'un monde neutre vu sans population y décharge souvent.
         vacant = capture and here is not None and here.owner is None and not here.population
         if (carried or fuzz and rng.random() < 0.05) and rng.random() < (0.9 if vacant else 0.5):
             add(Action.UNLOAD_POPULATION, f.id, None,
@@ -690,8 +673,8 @@ def gen_orders(rng, report, me, mode, construction=False, attack=False, emigrati
 
 
 def entering_unobserved(report, orders, known_black_holes=False):
-    """`known_black_holes` (revue de S1, NBL-D306 ; défaut inchangé) : un trou noir que la vue du joueur connaît
-    (`BlackHoleIntel`, sans `details` par nature) n'est pas un monde non observé."""
+    """`known_black_holes` (NBL-D306 ; défaut inchangé) : un trou noir que la vue du joueur connaît (`BlackHoleIntel`,
+    sans `details` par nature) n'est pas un monde non observé."""
     k = report.knowledge
     fresh = {w.id for w in k.worlds if getattr(w, "seen_turn", None) == k.turn and getattr(w, "details", None) is not None}
     if known_black_holes:
@@ -803,8 +786,8 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
                         # ceux-ci du lot entier peut révéler une autre levée, d'un lot jamais déposé.
                         label = "monde_non_observe"
                     if cargo and label == "SEUL":
-                        # Lot C1 : un tir sur une flotte d'autrui dont la cargaison n'est pas publiée (`[?]`) ;
-                        # lot R8 : aussi un déchargement vers un monde où un autre joueur a une flotte.
+                        # Un tir sur une flotte d'autrui dont la cargaison n'est pas publiée (`[?]`) ;
+                        # Aussi un déchargement vers un monde où un autre joueur a une flotte.
                         if robot_cargo:
                             from tests.regles.test_robotron_cargaison import foreign_info as foreign_fire
                         else:
@@ -838,8 +821,8 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
         if not same:
             stats["rejeu_different"] += 1
         if robots or construction:
-            # Lot R3 : mêmes contrôles que la recette (robots inchangés, points, populations, visibilité) ;
-            # lot R4 : robots changés par les seuls ordres du tour.
+            # Mêmes contrôles que la recette (robots inchangés, points, populations, visibilité) ;
+            # Robots changés par les seuls ordres du tour.
             if world_fire:
                 from tests.regles.test_robotron_tirs import check_turn
             elif robot_cargo:
@@ -857,7 +840,7 @@ def game(seed, rng, warm, fuzz_turns, stats, alone, samples, tally, robots=False
             elif attack:
                 from tests.regles.test_robotron_attaque import check_turn
             elif construction:
-                from tests.regles.test_robotron_construction import check_turn
+                from tests.aides.situation_robots_a_construire import check_turn
             else:
                 from tests.regles.test_robotron_robots import check_turn
             previous = avec(g.state, turn=g.state.turn - 1, worlds=result.phase("initialisation").worlds,

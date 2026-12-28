@@ -1,4 +1,4 @@
-"""Plan d'arbitrage privé du piratage automatique (R02 VI.2.2, D18)."""
+"""Plan d'arbitrage privé du piratage automatique (R02 VI.2.2, NBL-D18)."""
 
 from collections import defaultdict
 

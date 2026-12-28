@@ -1,3 +1,5 @@
+"""Augmenter la limite de population d'un monde (R02 § IV.6)."""
+
 import unittest
 
 from nebula.regles.population import PopulationCapacity, plan_capacity

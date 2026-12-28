@@ -1,3 +1,5 @@
+"""Une recherche en attaque ou en défense compte dès le combat du même tour."""
+
 from dataclasses import asdict, replace
 from datetime import timedelta
 from pathlib import Path

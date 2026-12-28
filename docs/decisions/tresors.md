@@ -126,7 +126,7 @@ Voir [le profil et les oracles](../archives/scores-tresors.md#t09c13--trésors-d
   interprétation du projet : R02 ne cite aucun autre cas de déplacement ou de perte.
 - **Effet** : `contenant_de_tresor_non_statique` ne se lève plus dans ce profil. Les profils antérieurs gardent leurs repères.
 - **Remplace** la partie de PC31 qui prévoyait de traiter ces cas un par un.
-- **Tests** : `tests/regles/test_partie_complete_supports_tresors.py` ; oracle `oracle_treasures` de `partie_complete_mesure.py`.
+- **Tests** : `tests/regles/test_tresor_suit_son_support.py` ; oracle `oracle_treasures` de `partie_complete_mesure.py`.
 
 ## NBL-D358 — Transferts de trésors réservés aux Antiquaires (acceptée le 24 décembre 2026)
 
@@ -137,11 +137,11 @@ Voir [le profil et les oracles](../archives/scores-tresors.md#t09c13--trésors-d
   flottes vers la flotte d'un Antiquaire. Seul l'Antiquaire le fait passer d'une de ses flottes à toute autre. Le formulaire et le
   dépôt n'offrent plus aux autres leurs propres flottes ; la classe d'autrui n'étant pas publiée, un envoi vers un autre joueur
   reste accepté et n'a pas d'effet s'il n'est pas Antiquaire (`transfert_reserve_aux_antiquaires`).
-- **Remplace** pour ce profil NBL-D26. **Tests** : `tests/regles/test_regles_faq_marchand.py`.
+- **Remplace** pour ce profil NBL-D26. **Tests** : `tests/regles/test_faq_et_marchand.py`.
 
 ## NBL-D450 — L'Antiquaire donne un trésor à qui il veut (acceptée le 26 décembre 2026)
 
 - **Origine** : NBL-D436. Unité lue : chargements.
 - **Décision** (`complet/1`) : il peut charger un trésor de son monde sur toute flotte en orbite. Les autres classes ne le peuvent que vers un Antiquaire.
 - **Remplace** : NBL-D358 sur ce point.
-- **Tests** : `tests/regles/test_regles_faq_marchand.py`, `tests/partie/test_simulation_et_relecture.py`.
+- **Tests** : `tests/regles/test_faq_et_marchand.py`, `tests/partie/test_simulation_et_relecture.py`.

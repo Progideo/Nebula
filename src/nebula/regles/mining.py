@@ -1,4 +1,4 @@
-"""Extraction et ancienneté du propriétaire, avec l'avance des MEVA CM (T09z-e)."""
+"""Extraction et ancienneté du propriétaire, avec l'avance que donnent les MEVA."""
 
 from dataclasses import dataclass
 from typing import Optional
@@ -16,8 +16,8 @@ def settle_ordinary_mine(capacity: int, possession_turns: Optional[int], availab
     """Décompte pur R02 III.1.6 et A5, sur une main-d'œuvre déjà déterminée.
 
     Le changement de propriétaire par capture ne passe pas par cette fonction.
-    Le cadeau ordinaire ne transfère pas de crédit de possession ni de MEVA ;
-    `extracts` (NBL-D386, `complet/1`) : le monde offert extrait ses MP au tour du cadeau.
+    Le cadeau ordinaire ne transfère pas de crédit de possession ni de MEVA,
+    mais le monde offert extrait ses MP au tour du cadeau (NBL-D386).
     """
     if type(capacity) is not int or not 0 <= capacity <= 10:
         raise ValueError("capacite_miniere_invalide")
@@ -37,7 +37,7 @@ def settle_ordinary_mine(capacity: int, possession_turns: Optional[int], availab
 
 
 def transfer_mine(capacity: int, possession_turns: int, advance_before: int, advance_after: int) -> tuple[int, int]:
-    """NBL-D390 (`complet/1`) : capacité et avance restante d'un monde neutre, pris, offert ou devenu neutre ce tour.
+    """Capacité et avance restante d'un monde neutre, pris, offert ou devenu neutre ce tour (NBL-D390).
 
     Le gain d'une MEVA CM est acquis au poids 12 : un point par multiple de 7 que l'avance du tour fait franchir au
     compteur lu à l'ouverture (`possession_turns`, 0 pour un monde neutre). Le compteur de possession repart ensuite de
@@ -74,8 +74,8 @@ def settle_meva_mine(capacity: int, possession_turns: Optional[int], advance_bef
       possession 0 et une avance égale au compteur, ce qui garde le compteur
       effectif continu.
 
-    `immediate` (NBL-D460, `complet/1`, code d'origine) : sur une capacité nulle, le tour de la MEVA compte déjà comme un
-    tour de possession.
+    `immediate` (NBL-D460, code d'origine) : sur une capacité nulle, le tour de la MEVA compte déjà comme un tour de
+    possession.
 
     L'extraction utilise la capacité actualisée, comme `settle_ordinary_mine`.
     """

@@ -1,9 +1,4 @@
-"""Lot L — trajets des profils lançables (NBL-D208, NBL-D209).
-
-Hors des profils de la garde NBL-D70 (lot K), un trajet accepté au dépôt faisait lever le tour combiné
-(`interaction_en_trajet_hors_tranche`) dès qu'une flotte d'un autre joueur arrivait sur un monde traversé, le
-traversait aussi ou, dans les profils à embuscade, en partait. Une flotte qui se déplace a reçu un ordre exclusif et ne
-fait pas d'embuscade (R02 § VII.1.5 p. 40) : `crossed_routes_supported` étend la règle de K aux profils lançables.
+"""Un trajet passe même si une flotte arrive sur un monde traversé, le traverse aussi ou en part (NBL-D208, NBL-D209).
 """
 
 from dataclasses import replace
@@ -24,8 +19,8 @@ def resolve(state, lots, seed):
 
 
 def restore_forged(seed, state, lots, forge):
-    """Cycle réel (ouverture de `parite_fuzz`), résultat contrefait par `forge`, puis point de reprise : None si la
-    reprise est acceptée, sinon le code de refus."""
+    """Cycle réel, résultat contrefait par `forge`, puis point de reprise : None si la reprise est acceptée, sinon le
+    code de refus."""
     from tests.regles.test_missionnaire_conversion import seeded_draws
     from tests.partie.test_turns import H, TICK
 
@@ -67,8 +62,8 @@ class AmbushProfileTests(unittest.TestCase):
 
     def test_static_foreign_fleet_ambush_or_suppression_still_raise(self):
         leave = Order("partir", "B", Action.MOVE, "FB", "B0")
-        # Lot M (NBL-D211, NBL-D213) : une flotte immobile en paix, et l'auteure d'une embuscade ordinaire, ne font plus
-        # lever (`test_flottes_presentes`) ; une flotte en guerre avec un ordre exclusif, si (NBL-D212).
+        # Une flotte immobile en paix, et l'auteure d'une embuscade ordinaire, ne font plus lever
+        # (`test_flottes_presentes`) ; une flotte en guerre avec un ordre exclusif, si (NBL-D212, NBL-D211, NBL-D213).
         committed = Fleet("FP", "B", "N", 1, 0, 0, False)
         cases = {
             "flotte_immobile_en_guerre_ordre_exclusif": (
@@ -77,7 +72,7 @@ class AmbushProfileTests(unittest.TestCase):
         }
         for name, (state, orders) in cases.items():
             with self.subTest(name):
-                # Lot Q, bloc D (Q20, NBL-D242) : l'ordre exclusif resté au lot ne fait plus lever.
+                # L'ordre exclusif resté au lot ne fait plus lever (NBL-D242).
                 self.assertNotIn("embuscade", {e.kind for e in run(*orders, state=state).events})
 
 

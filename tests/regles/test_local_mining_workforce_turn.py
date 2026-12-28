@@ -1,4 +1,4 @@
-"""D13 : l'émigration change la main-d'œuvre locale avant l'extraction."""
+"""L'émigration change la main-d'œuvre locale avant l'extraction (NBL-D13)."""
 
 from dataclasses import replace
 import unittest

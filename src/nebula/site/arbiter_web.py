@@ -1,4 +1,4 @@
-"""Écrans de l'arbitre d'une partie : la suivre tour par tour et écrire à un joueur (NBL-D499 et D500).
+"""Écrans de l'arbitre d'une partie : la suivre tour par tour et écrire à un joueur (NBL-D499 et NBL-D500).
 
 Le site vérifie avant chaque demande que ce compte arbitre la partie et n'y joue pas. Rien ici ne change la partie. L'arbitre
 ne voit que les tours publiés : ni les ordres du tour ouvert, ni les brouillons, ni les notes, ni les messages entre joueurs.

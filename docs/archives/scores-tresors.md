@@ -144,7 +144,7 @@ retient le plafonnement du barème, sans retirer la 14e pièce de l'inventaire.
 
 Voir [les barèmes](../../tests/regles/test_treasure_scores.py),
 [les oracles d'inventaire](../../tests/regles/test_treasure_collection_motives.py)
-et [la recette de la finale](../../tests/regles/test_terminal_treasure_families_pilot.py).
+et [la recette de la finale](../../tests/regles/test_bareme_familles_de_tresors.py).
 L'amorce, l'immobilité de l'inventaire et de ses supports, la fermeture du
 tour final et les limites sur La Chose sont celles du profil `/2`.
 Aucune partie réelle ni déploiement ne sont couverts par ce lot.
@@ -175,7 +175,7 @@ Les profils statiques `/1`, `/2` et `/3` conservent leurs garde-fous.
 | Limites de résolution | Une bascule ultérieure au poids 17 reste refusée, même si elle rend le monde à son propriétaire initial. Une famille devenue admissible chez le nouvel Antiquaire est revalidée avant le score. |
 | Visibilité et archive | Les deux rapports ne montrent que leurs propres motifs agrégés, après publication. Ni les pièces ni leur emplacement ne sont révélés par ce lot. Le classement terminal est privé jusqu’à publication. |
 
-La [recette durable et de rejeu](../../tests/regles/test_world_capture_treasures_pilot.py)
+La [recette durable et de rejeu](../../tests/regles/test_tresors_monde_capture.py)
 fige ce cas, contrôle les rapports de deux joueurs, la reprise sans
 recalcul, le passage au dernier tour puis l’archive. Aucun déploiement,
 ouverture de partie réelle, transfert d’objet ou nouvelle interface de

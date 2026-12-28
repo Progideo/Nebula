@@ -1,7 +1,4 @@
-"""T09z-d : indicateur public E et formulaire de mise en valeur.
-
-R02 § VI.6.2 pp. 33–35 (indicateur « visible par tous », ordre
-`F_f E x VC P`), NBL-D31, D35, D39 et la maquette MEVA validée.
+"""L'indicateur public des mises en valeur et leur formulaire (R02 § VI.6.2 pp. 33–35 ; NBL-D31, NBL-D35, NBL-D39).
 """
 
 from dataclasses import astuple

@@ -1,12 +1,11 @@
-"""Lot C3 de la cargaison de populations : profil `cargaison-populations/2`, déclarations « CP : j », « NCP : j »,
-« DP : j », « NDP : j », chargement et déchargement sur le monde d'autrui, chargements concurrents.
+"""Charger et décharger des populations chez un autre joueur, avec son autorisation (NBL-D119 à NBL-D124).
 
-R02 § V.3 pp. 23–24 (« Pour charger une cargaison, il faut être propriétaire du monde. Si le monde ne vous
-appartient pas, il faut que le propriétaire du monde vous ait déclaré chargeur » ; pour décharger des populations,
-« être propriétaire du monde, soit avoir été déclaré déchargeur de populations par le propriétaire du monde, soit
-être en présence d'un monde n'ayant aucune population »), § VII.3.3 p. 42 (déclarations), § VIII.1 pp. 46–47
-(déclarations « immédiatement actives » au poids 1 ; déchargements au poids 5 « comptées comme des populations
-émigrées » ; chargements au poids 13, puis « Résolution des conflits lors du chargement »). NBL-D119 à NBL-D124.
+R02 § V.3 pp. 23–24 (« Pour charger une cargaison, il faut être propriétaire du monde. Si le monde ne vous appartient
+pas, il faut que le propriétaire du monde vous ait déclaré chargeur » ; pour décharger des populations, « être
+propriétaire du monde, soit avoir été déclaré déchargeur de populations par le propriétaire du monde, soit être en
+présence d'un monde n'ayant aucune population »), § VII.3.3 p. 42 (déclarations), § VIII.1 pp. 46–47 (déclarations «
+immédiatement actives » au poids 1 ; déchargements au poids 5 « comptées comme des populations émigrées » ;
+chargements au poids 13, puis « Résolution des conflits lors du chargement »). NBL-D119 à NBL-D124.
 """
 
 from collections import Counter
@@ -23,7 +22,7 @@ from nebula.regles.errors import InvalidTurn
 from nebula.regles.orders import COMPLETE_PROFILE, POPULATION_DECLARATIONS, Action, Order
 from tests.aides.parties import resoudre
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_cargaison_populations as c1, test_robotron_combat as r2
+from tests.regles import test_cargaison_populations as cargaison_populations, test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
@@ -32,14 +31,15 @@ BASE = COMPLETE_PROFILE
 LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
 CP, NCP = Action.GRANT_LOAD_POPULATION, Action.REVOKE_LOAD_POPULATION
 DP, NDP = Action.GRANT_UNLOAD_POPULATION, Action.REVOKE_UNLOAD_POPULATION
-# Carte de R7 (voir `test_cargaison_populations`) : E0 (Empereur E), J0 et K0 (Robotrons J et K) humains, 10
-# habitants, plafond 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre (8 humains). CAR 1 pour tous.
-STATE = replace(c1.STATE, game="cargaison-declarations", profile=PROFILE, population_loading_grants=(),
+# Carte de `test_robotron_bombe` (voir `test_cargaison_populations`) : E0 (Empereur E), J0 et K0 (Robotrons J et K)
+# humains, 10 habitants, plafond 20 ; M0 (Robotron M) et P0 (Empereur P) robotisés ; N neutre (8 humains). CAR 1 pour
+# tous.
+STATE = replace(cargaison_populations.STATE, game="cargaison-declarations", profile=PROFILE, population_loading_grants=(),
                 population_unloading_grants=())
 
 
 def setup(*fleets, cargo=(), cp=(), dp=(), state=STATE, **worlds):
-    state = c1.setup(*fleets, cargo=cargo, state=state, **worlds)
+    state = cargaison_populations.setup(*fleets, cargo=cargo, state=state, **worlds)
     return replace(state, population_loading_grants=tuple(sorted(set(cp))),
                    population_unloading_grants=tuple(sorted(set(dp))))
 
@@ -48,8 +48,8 @@ def declare(ident, player, action, target):
     return Order(ident, player, action, player, target)
 
 
-finish, refusal = c1.finish, c1.refusal
-load, unload, cargo, population, kinds, reason = c1.load, c1.unload, c1.cargo, c1.population, c1.kinds, c1.reason
+finish, refusal = cargaison_populations.finish, cargaison_populations.refusal
+load, unload, cargo, population, kinds, reason = cargaison_populations.load, cargaison_populations.unload, cargaison_populations.cargo, cargaison_populations.population, cargaison_populations.kinds, cargaison_populations.reason
 
 
 def met(state, ident):
@@ -60,7 +60,7 @@ def met(state, ident):
 
 
 def report(ident, state):
-    published = r2.view(ident, state)
+    published = robotron_combat.view(ident, state)
     return replace(published, knowledge=replace(published.knowledge, encounters=met(state, ident)))
 
 
@@ -85,7 +85,7 @@ def conditions(state, player, *orders):
 
 
 def following(state, result):
-    return r2.following(state, result, f"v{state.turn + 1}")
+    return robotron_combat.following(state, result, f"v{state.turn + 1}")
 
 
 # --- Profil et instantané ----------------------------------------------------------------------------------
@@ -187,7 +187,7 @@ class FlowTests(unittest.TestCase):
         plan = DrawPlan(batch.reference, DRAW_VERSION, tuple(
             PlannedDraw(d.key, d.bound, d.value) for d in sorted(result.draws, key=lambda d: d.key)))
         app.publish(4)
-        # NBL-D123 : ni le registre ni la déclaration n'apparaissent dans un rapport ; J ne voit que sa cargaison.
+        # Ni le registre ni la déclaration n'apparaissent dans un rapport ; J ne voit que sa cargaison (NBL-D123).
         for account in ("compte-e", "compte-j", "compte-k"):
             published = repr(asdict(app.report(account)))
             self.assertNotIn("chargeur_population", published)
@@ -209,12 +209,13 @@ class FlowTests(unittest.TestCase):
         restored.open(nxt, H + timedelta(days=7))
 
 
-# --- Tirage : générateurs C1 et C2 étendus aux droits et au monde d'autrui ----------------------------------
+# --- Tirage : générateurs `test_cargaison_populations` étendus aux droits et au monde d'autrui
 
 
 def rights_state(rng, seed):
-    """Départ de `cargo_state` (C1) dans `cargaison-populations/2`, avec des droits tirés (un sens sur quatre)."""
-    state = c1.cargo_state(rng, seed)
+    """Départ de `cargo_state` (`test_cargaison_populations`) dans `cargaison-populations/2`, avec des droits tirés
+    (un sens sur quatre)."""
+    state = cargaison_populations.cargo_state(rng, seed)
     ids = sorted(p.id for p in state.players)
     pairs = [(a, b) for a in ids for b in ids if a != b]
     return replace(state, game=f"c3-{seed}", profile=PROFILE,
@@ -223,10 +224,10 @@ def rights_state(rng, seed):
 
 
 def rights_orders(rng, state, ident):
-    """Lot de `combat_orders` (C2), plus des chargements et déchargements de ses flottes sur les mondes d'autrui
-    (souvent avec droit), plusieurs flottes sur un même monde, et des déclarations « CP », « NCP », « DP »,
-    « NDP » vers d'autres joueurs, rencontrés ou non, parfois contradictoires (refus attendus au dépôt)."""
-    orders = list(c1.combat_orders(rng, state, ident))
+    """Lot de `combat_orders` (`test_cargaison_populations`), plus des chargements et déchargements de ses flottes sur
+    les mondes d'autrui (souvent avec droit), plusieurs flottes sur un même monde, et des déclarations « CP », « NCP
+    », « DP », « NDP » vers d'autres joueurs, rencontrés ou non, parfois contradictoires (refus attendus au dépôt)."""
+    orders = list(cargaison_populations.combat_orders(rng, state, ident))
     busy = {(o.action, o.subject) for o in orders}
     owners = {w.id: w.owner for w in state.worlds}
     carried = {e.fleet: e.count for e in state.population_cargo or ()}
@@ -250,14 +251,15 @@ def rights_orders(rng, state, ident):
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles de C1 et C2 (`test_cargaison_populations.check_turn`), puis ceux de C3.
+    """Contrôles de `test_cargaison_populations` (`test_cargaison_populations.check_turn`), puis ceux de
+    `test_cargaison_declarations`.
 
     Chaque chargement (poids 13) et déchargement (poids 5) se fait sur un monde de l'auteur ou d'un joueur qui l'a
     déclaré ; registres = ouverture + déclarations du lot gelé ; partage : chaque flotte reçoit sa demande
     (min(x, place après les MP)) sauf si la population chargeable est épuisée (un habitant reste) ; aucun registre
     ni déclaration dans un rapport (NBL-D123).
     """
-    c1.check_turn(stats, state, result, app)
+    cargaison_populations.check_turn(stats, state, result, app)
     resolved = app._publication._resolved[result.turn]
     orders = resolved.batch.orders
     frame13 = result.phase("13")

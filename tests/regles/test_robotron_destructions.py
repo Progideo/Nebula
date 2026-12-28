@@ -1,9 +1,7 @@
-"""Premier lot du Robotron : profil `robotron-destructions/1`.
+"""Le Robotron marque deux points par vaisseau détruit (NBL-D67).
 
-R02 § VI.5 p. 31 (points du Robotron : « 2 points par vaisseau détruit »),
-§ IV.3.2–3 pp. 16–17 (ATT et DEF au plus 10 pour « les autres personnages »),
-§ VIII.1 p. 47 (combats au poids 14, points à la mise au point) ; NBL-D67.
-Base `trajet-ordinaire/1`.
+R02 § VI.5 p. 31 (points du Robotron : « 2 points par vaisseau détruit »), § IV.3.2–3 pp. 16–17 (ATT et DEF au plus
+10 pour « les autres personnages »), § VIII.1 p. 47 (combats au poids 14, points à la mise au point) ; NBL-D67.
 """
 
 from collections import Counter
@@ -223,12 +221,11 @@ def fuzz_orders(rng, state):
     sans fuite de la cible ni flotte vidée (limites communes à toutes les classes). Une fois sur
     dix, un monde reçoit des tirs sans ces précautions, pour recetter la parité de ces refus.
 
-    Biais assumé : le filtre `b.vc + b.vt > 3 * (a.vc + a.vt) + 2` ne garde, neuf fois sur dix,
-    que des cibles plus de trois fois plus grosses que le tireur, qui survivent au tir. Ce
-    générateur recette la parité avec la base, pas la fréquence des refus : sans ce filtre,
-    58 % à 72 % des lots contenant un tir accepté d'un Robotron lèvent à la résolution
-    (surtout `combat_flotte_detruite_hors_tranche`), à l'identique dans la base
-    (docs/archives/robotron.md, recette de R1).
+    Biais assumé : le filtre `b.vc + b.vt > 3 * (a.vc + a.vt) + 2` ne garde, neuf fois sur dix, que des cibles plus de
+    trois fois plus grosses que le tireur, qui survivent au tir. Ce générateur recette la parité avec la base, pas la
+    fréquence des refus : sans ce filtre, 58 % à 72 % des lots contenant un tir accepté d'un Robotron lèvent à la
+    résolution (surtout `combat_flotte_detruite_hors_tranche`), à l'identique dans la base (docs/archives/robotron.md,
+    recette de `test_robotron_destructions`).
     """
     worlds = {w.id: w for w in state.worlds}
     orders, engaged = {p.id: [] for p in state.players}, set()

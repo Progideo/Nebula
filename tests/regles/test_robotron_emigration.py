@@ -1,14 +1,13 @@
-"""Sixième lot du Robotron : profil `robotron-emigration/1`, émigration de robots « M_m E x R M_n ».
+"""Faire émigrer des robots (NBL-D90 à NBL-D95).
 
-R02 § IV.2 pp. 14–15 (« Il est possible d'émigrer tous les types de populations, aussi bien des populations
-normales que des convertis ou des robots. Il faut noter que l'émigration de robots est traitée comme une
-attaque de robots sur le monde où ils arrivent » ; 1 UP par population émigrée), § VI.5.1 pp. 31–32 (1 robot
-tue 4 populations, 4 populations tuent 1 robot), § VII.4 p. 44 (« Un monde sans population est toujours
-neutre et ne peut être capturé sans ajout de populations ou de robots » ; « Le monde ne peut être capturé
-que si les robots émigrés détruisent toute la population et qu'au moins un robot survit. Et cela même si
-d'autres joueurs ont des vaisseaux en guerre sur ce monde »), § VIII.1 p. 46 (poids 5 : « Les robots
-appartiennent au propriétaire du monde d'où il vient, pas forcément au robotron qui les a créés »).
-NBL-D90 à NBL-D95. Base `robotron-attaque/1` (NBL-D82 à NBL-D88).
+R02 § IV.2 pp. 14–15 (« Il est possible d'émigrer tous les types de populations, aussi bien des populations normales
+que des convertis ou des robots. Il faut noter que l'émigration de robots est traitée comme une attaque de robots sur
+le monde où ils arrivent » ; 1 UP par population émigrée), § VI.5.1 pp. 31–32 (1 robot tue 4 populations, 4
+populations tuent 1 robot), § VII.4 p. 44 (« Un monde sans population est toujours neutre et ne peut être capturé
+sans ajout de populations ou de robots » ; « Le monde ne peut être capturé que si les robots émigrés détruisent toute
+la population et qu'au moins un robot survit. Et cela même si d'autres joueurs ont des vaisseaux en guerre sur ce
+monde »), § VIII.1 p. 46 (poids 5 : « Les robots appartiennent au propriétaire du monde d'où il vient, pas forcément
+au robotron qui les a créés »). NBL-D90 à NBL-D95.
 """
 
 from collections import Counter, defaultdict
@@ -21,39 +20,39 @@ from nebula.regles.orders import (
 )
 from nebula.regles.state import Fleet, MiningWorld, World
 from tests.aides.parties import avec
-from tests.regles import test_robotron_attaque as r5, test_robotron_combat as r2, test_robotron_robots as r3
+from tests.regles import test_robotron_attaque as robotron_attaque, test_robotron_combat as robotron_combat, test_robotron_robots as robotron_robots
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
 EMIGRATE = Action.EMIGRATE_ROBOTS
-MOTIVE = r5.MOTIVE
-# Carte de R3 : M0 (Robotron M, 10 robots) et P0 (Empereur P, 10 robots) robotisés ; E0, J0, K0 humains
-# (10 habitants) ; N neutre (8 humains). Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0. Ici, M0 et P0 ont
-# 10 industries et 20 MP (budget de 10).
-STATE = r3.setup(state=replace(r5.STATE, game="robotrons-emigration", profile=PROFILE),
+MOTIVE = robotron_attaque.MOTIVE
+# Carte de `test_robotron_robots` : M0 (Robotron M, 10 robots) et P0 (Empereur P, 10 robots) robotisés ; E0, J0, K0
+# humains (10 habitants) ; N neutre (8 humains). Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0. Ici, M0 et P0 ont 10
+# industries et 20 MP (budget de 10).
+STATE = robotron_robots.setup(state=replace(robotron_attaque.STATE, game="robotrons-emigration", profile=PROFILE),
                  M0={"industries": 10}, P0={"industries": 10})
 
 
 def setup(*fleets, state=STATE, robots=(), **worlds):
-    return r3.setup(*fleets, state=state, robots=robots, **worlds)
+    return robotron_robots.setup(*fleets, state=state, robots=robots, **worlds)
 
 
 def finish(*orders, state=STATE, draws=None):
-    return r2.finish(*orders, state=state, draws=draws)
+    return robotron_combat.finish(*orders, state=state, draws=draws)
 
 
 def refusal(state, *orders):
-    return r2.refusal(state, *orders)
+    return robotron_combat.refusal(state, *orders)
 
 
 def deposit(state, player, *orders):
-    return r2.deposit(state, player, *orders)
+    return robotron_combat.deposit(state, player, *orders)
 
 
 def world(result, ident):
-    return r3.world(result, ident)
+    return robotron_robots.world(result, ident)
 
 
 def emigrate(ident, player, source, target, amount):
@@ -72,11 +71,12 @@ def kinds(result, kind):
 WATCH = war("FM", "M", "N", 1, peaceful=True)
 
 
-# --- Tirage : émigrations de robots ajoutées aux générateurs de R2 à R5 ------------------------------
+# --- Tirage : émigrations de robots ajoutées aux générateurs de `test_robotron_combat` à `test_robotron_attaque`
 
 
 def emigration_state(rng, seed):
-    """Départ de `attack_state` (R5), avec des mondes robotisés qui ont un budget et des voisins à prendre.
+    """Départ de `attack_state` (`test_robotron_attaque`), avec des mondes robotisés qui ont un budget et des voisins
+    à prendre.
 
     Quatre fois sur cinq, un monde robotisé ordinaire (de toute classe) reçoit des industries et des MP ; sept
     fois sur dix, il gagne un voisin nouveau : neutre (vide, peuplé, parfois industriel ou protégé), ou, une
@@ -85,7 +85,7 @@ def emigration_state(rng, seed):
     robotisées gardent leur réserve (NBL-D76). Six fois sur dix, les flottes étrangères quittent l'orbite du
     monde robotisé (sinon le blocage IV.7 refuse presque toujours l'émigration).
     """
-    state = r5.attack_state(rng, seed)
+    state = robotron_attaque.attack_state(rng, seed)
     worlds = {w.id: w for w in state.worlds}
     order = [w.id for w in state.worlds]
     fleets = list(state.fleets)
@@ -181,9 +181,10 @@ def robot_emigrations(rng, state, ident, orders):
 
 
 def emigration_orders(rng, state, ident):
-    """Lot de R5 (toutes familles, ordres de robots et attaques compris) puis émigrations de robots ; une fois
-    sur deux, seulement quelques ordres de R5 avec les émigrations (sinon le lot entier est souvent refusé)."""
-    orders = r5.attack_orders(rng, state, ident)
+    """Lot de `test_robotron_attaque` (toutes familles, ordres de robots et attaques compris) puis émigrations de
+    robots ; une fois sur deux, seulement quelques ordres de `test_robotron_attaque` avec les émigrations (sinon le
+    lot entier est souvent refusé)."""
+    orders = robotron_attaque.attack_orders(rng, state, ident)
     if rng.random() < 0.5:
         orders = tuple(rng.sample(orders, min(len(orders), rng.randint(0, 3))))
     # Identifiants renumérotés : les générateurs enchaînés peuvent en répéter (lot refusé en entier).
@@ -192,9 +193,9 @@ def emigration_orders(rng, state, ident):
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles de R6 sur un tour publié : ensemble robotisé et robots selon les évènements (constructions,
-    transformations, émigrations, renforts, captures, attaques), monde de départ jamais vidé, points des
-    populations tuées et des mondes robotisés, populations de l'Empereur, visibilité."""
+    """Contrôles de `test_robotron_emigration` sur un tour publié : ensemble robotisé et robots selon les évènements
+    (constructions, transformations, émigrations, renforts, captures, attaques), monde de départ jamais vidé, points
+    des populations tuées et des mondes robotisés, populations de l'Empereur, visibilité."""
     before = {w.id: w for w in state.worlds}
     robots = set(state.robots)
     change = Counter()
@@ -216,8 +217,8 @@ def check_turn(stats, state, result, app):
             stats["mondes_neutres_vides_par_emigration"] += 1
         elif e.kind == "populations_tuees" and e.phase == "5":
             stats["populations_tuees_par_emigration"] += e.amount
-    # Lot Q, bloc C (Q16, NBL-D236) : humains émigrés vers un monde robotisé, recalculés ici indépendamment
-    # (1 robot tue 4 humains, 4 humains tuent 1 robot ; robots construits compris).
+    # Humains émigrés vers un monde robotisé, recalculés ici indépendamment (1 robot tue 4 humains, 4 humains tuent 1
+    # robot ; robots construits compris) (NBL-D236).
     humans_in = Counter(e.target for e in result.events if e.kind == "emigration" and e.target in robots
                         for _ in range(e.amount))
     derobotized = set()
@@ -242,7 +243,7 @@ def check_turn(stats, state, result, app):
             expected.discard(e.subject)
         elif e.kind == "populations_tuees":
             stats["populations_tuees"] += e.amount
-    attackers = defaultdict(set)  # Lot Q, bloc C : plusieurs attaquants d'un même monde (A4, NBL-D201).
+    attackers = defaultdict(set)  # Plusieurs attaquants d'un même monde (A4, NBL-D201).
     for e in result.events:
         if e.kind == "attaque_robots" and e.amount:
             attackers[e.target].add(e.player)
@@ -267,11 +268,11 @@ def check_turn(stats, state, result, app):
         if roles[p.id] == "robotron":
             killed = 2 * sum(e.amount for e in result.events if e.kind == "populations_tuees" and e.player == p.id)
             stats["points_populations_incoherents"] += got.get(MOTIVE) != killed
-            stats["points_robotises_incoherents"] += got.get(r3.MOTIVE) != 20 * sum(w.id in final for w in owned)
+            stats["points_robotises_incoherents"] += got.get(robotron_robots.MOTIVE) != 20 * sum(w.id in final for w in owned)
         else:
-            # Lot Q (NBL-D219) : −1 par humain tué par ses robots émigrés, publié seulement s'il n'est pas nul.
+            # −1 par humain tué par ses robots émigrés, publié seulement s'il n'est pas nul (NBL-D219).
             killed = sum(e.amount for e in result.events if e.kind == "populations_tuees" and e.player == p.id)
-            stats["motif_a_tort"] += got.get(MOTIVE) != (-killed if killed else None) or r3.MOTIVE in got
+            stats["motif_a_tort"] += got.get(MOTIVE) != (-killed if killed else None) or robotron_robots.MOTIVE in got
             stats["points_d_emigration_hors_robotron"] += killed
         if roles[p.id] == "empereur":
             stats["populations_incoherentes"] += got["populations"] != sum(
@@ -283,7 +284,7 @@ def check_turn(stats, state, result, app):
             stats["fuite"] += 1
         visible = {w.id for w in knowledge.worlds if w.seen_turn == knowledge.turn and w.details is not None}
         stats["captures_publiees_hors_vue"] += any(c not in visible for c in report.captures)
-        # NBL-D94 : des robots émigrés renseignent leur propriétaire sur le monde d'arrivée.
+        # Des robots émigrés renseignent leur propriétaire sur le monde d'arrivée (NBL-D94).
         stats["arrivee_non_vue"] += any(e.target not in visible for e in result.events
                                         if e.kind == "emigration_robots" and e.player == p.id)
     for ident in final:
@@ -297,7 +298,7 @@ class RulesTests(unittest.TestCase):
 
 
     def test_reinforcing_an_own_robotized_world(self):
-        # NBL-D92 : comme l'attaque (§ VI.5.1 p. 32), les robots s'ajoutent, au-delà du plafond (NBL-D76).
+        # Comme l'attaque (§ VI.5.1 p. 32), les robots s'ajoutent, au-delà du plafond (NBL-D76, NBL-D92).
         state = setup(robots=("M0", "N", "P0"), N={"owner": "M", "population": 19, "cap": 20})
         o = emigrate("e", "M", "M0", "N", 7)
         self.assertEqual(deposit(state, "M", o), set())

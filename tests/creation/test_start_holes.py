@@ -1,4 +1,4 @@
-"""T01, le voisin trou noir ne révèle sa nature qu'à l'explorateur."""
+"""Au départ, seul l'Explorateur apprend qu'un monde voisin est un trou noir."""
 
 from datetime import datetime, timezone
 from pathlib import Path

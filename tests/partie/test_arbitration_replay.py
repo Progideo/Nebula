@@ -1,3 +1,5 @@
+"""Un tour exporté pour l'arbitre se rejoue à l'identique, et un export modifié est refusé."""
+
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory

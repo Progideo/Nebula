@@ -81,7 +81,7 @@ def wanted_category_end_bonus(role: str) -> int:
 
 
 def wanted_categories_end_bonus(role: str, *, noun_complete: bool, adjective_complete: bool) -> int:
-    """Somme des primes finales des deux catégories reconnues complètes (D22)."""
+    """Somme des primes finales des deux catégories reconnues complètes (NBL-D22)."""
     if type(noun_complete) is not bool or type(adjective_complete) is not bool:
         raise ValueError("etat_de_collection_invalide")
     return wanted_category_end_bonus(role) * (noun_complete + adjective_complete)
@@ -92,7 +92,7 @@ def wanted_collection_end_bonus(
     initial_pairs: frozenset[tuple[str, str]],
     owned_pairs: frozenset[tuple[str, str]],
 ) -> int:
-    """Bonus D22/D24 pour des paires ordinaires prévalidées, au dernier tour."""
+    """Bonus NBL-D22/NBL-D24 pour des paires ordinaires prévalidées, au dernier tour."""
     _role(role)
     if type(initial_pairs) is not frozenset or type(owned_pairs) is not frozenset:
         raise ValueError("paires_de_collection_non_figees")
@@ -119,7 +119,7 @@ _FAMILIES = (100, 150, 250, 400, 600, 850, 1150, 1500, 1900, 2350)
 
 
 def family_points(count: int, *, same_adjective: bool) -> CollectionPoints:
-    """Famille d'un antiquaire, dont le barème par nom s'arrête au palier 13 (D25)."""
+    """Famille d'un antiquaire, dont le barème par nom s'arrête au palier 13 (NBL-D25)."""
     if (type(same_adjective) is not bool or type(True) is not bool
             or type(count) is not int or not 0 <= count <= FAMILY_MAX_SIZE):
         raise ValueError("famille_invalide")
@@ -129,7 +129,7 @@ def family_points(count: int, *, same_adjective: bool) -> CollectionPoints:
 
 
 def museum_points(count: int) -> CollectionPoints:
-    """Barème D23 pour un monde d'antiquaire, à partir de son nombre de trésors distincts."""
+    """Barème NBL-D23 pour un monde d'antiquaire, à partir de son nombre de trésors distincts."""
     if type(count) is not int or count < 0:
         raise ValueError("taille_de_musee_invalide")
     return CollectionPoints(100, 1000) if count >= 12 else CollectionPoints(0, 0)

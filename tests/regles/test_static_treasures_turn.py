@@ -1,4 +1,4 @@
-"""Oracles R02 III.6 pp. 11–13, VI.3.1 p. 29 et VIII.1 p. 48."""
+"""Les points des trésors qui ne bougent pas (R02 § III.6 pp. 11–13, § VI.3.1 p. 29 et § VIII.1 p. 48)."""
 
 from dataclasses import replace
 import unittest

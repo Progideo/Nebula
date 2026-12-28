@@ -1,4 +1,4 @@
-"""R02 VII.2/VII.4 et D15 : un monde neutre protégé compte comme camp en guerre."""
+"""Un monde neutre protégé compte comme un camp en guerre (R02 § VII.2 et VII.4, NBL-D15)."""
 
 from dataclasses import replace
 from itertools import product
@@ -44,7 +44,7 @@ class NeutralProtectedEnvelopesTests(unittest.TestCase):
                     self.assertEqual(record(at_capture.fleets, fleet.id), fleet)
                 if population == 0 and vi == 1:
                     older = replace(initial, profile=COMPLETE_PROFILE)
-                    # NBL-D105 (lot P3) : là où `neutralisation-mines/1` refusait, même capture que ce profil.
+                    # Là où `neutralisation-mines/1` refusait, même capture que ce profil (NBL-D105).
                     fallback = resolve(initial=older).phase("capture")
                     self.assertEqual((fallback.worlds, fallback.fleets), (at_capture.worlds, at_capture.fleets))
 

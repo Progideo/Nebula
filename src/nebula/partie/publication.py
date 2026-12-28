@@ -47,10 +47,10 @@ class PublishedReport:
     score: Optional[OwnScore] = None
     known_names: Optional[PublishedNames] = None
     known_military: tuple[KnownMilitaryTechnology, ...] = ()
-    # Lot M7, rapport du seul Missionnaire en Jihad. Python 3.9 n'a pas `kw_only` :
-    # ce champ précède ceux de `PublishedTreasureReport`, à passer par mot-clé (NBL-D65).
+    # Au seul Missionnaire en Jihad (NBL-D65). Il précède les champs de `PublishedTreasureReport` : le passer par
+    # mot-clé.
     jihad: Optional[JihadIntel] = None
-    # NBL-D363 à NBL-D365, `complet/1` seulement.
+    # NBL-D363 à NBL-D365.
     statistics: Optional[OwnStatistics] = field(default=None, kw_only=True)
     surveys: tuple[PublishedSurvey, ...] = field(default=(), kw_only=True)
     trails: tuple[FleetTrail, ...] = field(default=(), kw_only=True)
@@ -87,7 +87,7 @@ class PublishedReport:
         if type(report) is PlayerTreasureReport:
             return PublishedTreasureReport(*fields, own_treasures=report.own_treasures,
                                            museum_worlds=report.museum_worlds, **extras)
-        # Lot M7 : Jihad et mondes corrompus, au seul Missionnaire en Jihad (NBL-D65).
+        # Jihad et mondes corrompus, au seul Missionnaire en Jihad (NBL-D65).
         return cls(*fields, jihad=report.jihad, **extras)
 
 
@@ -99,8 +99,7 @@ class PublishedTreasureReport(PublishedReport):
     def __post_init__(self):
         super().__post_init__()
         if self.jihad is not None:
-            # Aucun profil à trésors n'a de Jihad : un inventaire passé par position
-            # dans le champ hérité `jihad` est refusé (NBL-D65).
+            # Un inventaire passé par position tomberait dans le champ hérité `jihad`.
             raise ValueError("jihad_publie_hors_profil")
         if (type(self.own_treasures) is not tuple
                 or any(type(item) is not OwnTreasure for item in self.own_treasures)
@@ -197,7 +196,8 @@ class ReplayFrame:
     paths: tuple[tuple[str, tuple[str, ...]], ...] = ()
     orders: tuple[tuple[str, object, PublishedReport], ...] = ()
     origins: tuple[tuple[str, str, Optional[str]], ...] = ()  # Flotte, monde et propriétaire au début du tour.
-    # NBL-D498 : (tour, mondes, flottes) du départ à ce tour, et ce tour en entier, pour les cargaisons, les trésors et les convertis.
+    # (tour, mondes, flottes) du départ à ce tour, et ce tour en entier, pour les cargaisons, les trésors et les
+    # convertis (NBL-D498).
     past: tuple[tuple[int, tuple, tuple], ...] = ()
     state: Optional[Union[Snapshot, Resolution]] = None
     over: bool = True

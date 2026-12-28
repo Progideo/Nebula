@@ -1,4 +1,4 @@
-"""R02 VII.3.6, VIII.1 et D19 : les pièces restent à bord d'une flotte réellement donnée."""
+"""R02 VII.3.6, VIII.1 et NBL-D19 : les pièces restent à bord d'une flotte réellement donnée."""
 
 from dataclasses import replace
 import unittest

@@ -1,4 +1,4 @@
-"""Mesure de NBL-D339 : des parties `complet/1` entières, avec ou sans trésors, doivent toutes atteindre leur dernier tour.
+"""Des parties entières, avec ou sans trésors, doivent toutes atteindre leur dernier tour (NBL-D339).
 
 Usage : PYTHONHASHSEED=0 PYTHONPATH=src python3 -m tests.aides.parties_entieres_mesure BASE PARTIES
         [--moyen] [--tresors=mondes|flottes] [--tours=20] [--reprise] [--cruel]
@@ -14,7 +14,7 @@ import random
 import sys
 
 from nebula.regles.fallback import unforeseen_code
-from tests.aides import partie_complete_mesure as pm, robotron_mi_partie as rm
+from tests.aides import partie_complete_mesure as mesure, robotron_mi_partie as robots_mi_partie
 
 
 def play(base, count, fmt="petit", treasures=False, turns=20, cruel=False):
@@ -23,17 +23,17 @@ def play(base, count, fmt="petit", treasures=False, turns=20, cruel=False):
     rng = random.Random(base)
     for number in range(count):
         warm, seed = rng.randint(5, 10), base * 10000 + number
-        state, reports, bindings = (pm.make_cruel_start(seed) if cruel else
-                                    pm.make_start(rng, seed, pm.CLASSES, fmt, turns, treasures))
+        state, reports, bindings = (mesure.make_cruel_start(seed) if cruel else
+                                    mesure.make_start(rng, seed, mesure.CLASSES, fmt, turns, treasures))
         roles = {p.id: p.role for p in state.players}
-        game = pm.Game(state, reports, bindings)
+        game = mesure.Game(state, reports, bindings)
         stats["parties"] += 1
         for step in range(turns):
             mode = "bot" if step < warm else "fuzz"
             for p in game.state.players:
-                orders = pm.gen_orders(rng, game.report(p.id), p.id, roles[p.id], mode)
+                orders = mesure.gen_orders(rng, game.report(p.id), p.id, roles[p.id], mode)
                 if mode == "bot":
-                    orders = rm.bot_raids(rng, game.state, p.id, orders, p.dep)
+                    orders = robots_mi_partie.bot_raids(rng, game.state, p.id, orders, p.dep)
                 stats["ordres"] += len(game.deposit(p.id, orders))
             stats["tours"] += 1
             error, info = game.advance(seed * 100 + step)
@@ -56,15 +56,15 @@ def main(argv):
     base, count = (int(a) for a in argv if not a.startswith("--"))
     value = lambda name, default: next((f.split("=", 1)[1] for f in flags if f.startswith(name + "=")), default)
     if "--reprise" in flags:
-        pm.RESTORE = Counter()
+        mesure.RESTORE = Counter()
     stats, codes, stops = play(base, count, "moyen" if "--moyen" in flags else "petit", value("--tresors", False),
                                int(value("--tours", 20)), "--cruel" in flags)
     print("STATS", dict(sorted(stats.items())))
     print("CAS_NON_PREVUS", dict(codes.most_common()))
     print("ARRETS", dict(stops))
-    print("ORACLES_ECARTS", {k: v for k, v in pm.ORACLE.items() if "ECART" in k})
-    if pm.RESTORE is not None:
-        print("REPRISES", dict(pm.RESTORE), "VERIFICATION", dict(pm.VERIFY))
+    print("ORACLES_ECARTS", {k: v for k, v in mesure.ORACLE.items() if "ECART" in k})
+    if mesure.RESTORE is not None:
+        print("REPRISES", dict(mesure.RESTORE), "VERIFICATION", dict(mesure.VERIFY))
 
 
 if __name__ == "__main__":

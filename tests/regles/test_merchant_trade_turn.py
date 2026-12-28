@@ -1,4 +1,4 @@
-"""R02 VI.7 : points des livraisons de marchand, sans reprise concurrente."""
+"""Les points du Marchand pour ses livraisons de MP (R02 § VI.7)."""
 
 from dataclasses import replace
 from pathlib import Path
@@ -14,7 +14,7 @@ from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import Fleet
 from tests.aides.parties import avec, rapport
 from tests.partie.test_turns import H, TICK
-from tests.regles.test_black_hole_traversal import JUMP, STATE as TRAVERSAL, draws, run as run_traversal
+from tests.aides.situation_trou_noir_traversee import JUMP, STATE as TRAVERSAL, draws, run as run_traversal
 from tests.regles.test_observation_research_turn import A_REPORT, B_REPORT, STATE as BASE, prior_view, run
 from tests.regles.test_radar_projection import change
 from tests.regles.test_research_turn import record

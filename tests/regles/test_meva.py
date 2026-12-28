@@ -1,4 +1,4 @@
-"""R02 § VI.6.2, pp. 34–35 : pertes, points et effets MEVA séparés."""
+"""Le calcul d'une mise en valeur : pertes, points et effets (R02 § VI.6.2 pp. 34–35)."""
 
 from unittest import TestCase
 from unittest.mock import Mock
@@ -148,7 +148,7 @@ class SharedExplorationCountTests(TestCase):
         observed = settle_exploration({"M": result.count_after_meva}, {
             "B": ExplorationFacts(ExplorationMemory(here), here, here),
         })
-        # D30 lit le compteur après la MEVA : 10 points, pas les 20 qu'aurait donnés E=2.
+        # NBL-D30 lit le compteur après la MEVA : 10 points, pas les 20 qu'aurait donnés E=2.
         self.assertEqual(observed.players[0].observation_points, 10)
         self.assertEqual(observed.next_counts, (("M", 4),))
         for previous in (0, 8, 10):

@@ -1,4 +1,4 @@
-"""R02 III.3–4 p. 9 et V.3 p. 24 : un trésor reste dans l'enveloppe (D14, D15)."""
+"""R02 III.3–4 p. 9 et V.3 p. 24 : un trésor reste dans l'enveloppe (NBL-D14, NBL-D15)."""
 
 from dataclasses import replace
 from unittest import TestCase
@@ -13,7 +13,7 @@ from nebula.regles.treasure_inventory import OrdinaryTreasure, SpecialTreasurePi
 from nebula.regles.treasure_scores import SpecialTreasure
 from tests.aides.parties import avec, resoudre
 from tests.aides.tresors_conserves import same_treasure_catalogue
-from tests.regles.test_black_hole_traversal import JUMP, STATE as D14_STATE, draws
+from tests.aides.situation_trou_noir_traversee import JUMP, STATE as D14_STATE, draws
 from tests.regles.test_piracy_turn import report_seed
 from tests.regles.test_research_turn import MEMBERS, record
 

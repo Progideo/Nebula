@@ -26,7 +26,7 @@ Le profil `blocage-industriel/1` prolonge `fuite-directe/1`. Le [R02 § VIII.1 p
 - **Activité en mise au point.** Le calcul reprend la même pression orbitale et les stocks et populations utilisés à la mise au point par ce moteur non minier (R02 § VIII.1 p. 47). Ce nombre n’est pas le budget engagé au poids 1. Après avoir dépensé 24 des 25 MP de l’oracle, il reste une MP et aucune industrie active sous une unité de blocage. Un déchargement de trois MP au poids 8 ne peut pas financer cette recherche, mais donne trois industries actives en mise au point, quand il reste quatre MP.
 - **Visibilité.** La trace exacte du blocage est interne. L’aperçu garde sa validation sur le budget maximal connu d’après le rapport et n’utilise ni posture ni défense non publiées. Un brouillon ou un dépôt recevable à ce contrôle ne promet donc pas que le budget officiel suffira. Aucun formulaire, rapport ou format de sauvegarde n’est ajouté.
 
-Les [oracles M09d](../../tests/regles/test_blockade_turn.py) couvrent 22 et 24 UP, les changements de posture, les refus de stabilité, l’aperçu identique face à une posture cachée différente, l’empreinte d’un ancien gel M08d et le rejeu après suppression du point de reprise SQLite.
+Les [oracles M09d](../../tests/aides/situation_blocage_industriel.py) couvrent 22 et 24 UP, les changements de posture, les refus de stabilité, l’aperçu identique face à une posture cachée différente, l’empreinte d’un ancien gel M08d et le rejeu après suppression du point de reprise SQLite.
 
 ## Parité P1 — mines et reprise à la capture (NBL-D55)
 

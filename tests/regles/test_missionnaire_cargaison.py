@@ -1,14 +1,11 @@
-"""Lot C5 de la cargaison de populations : profil `missionnaire-cargaison/1`.
+"""Le Missionnaire transporte ses convertis (NBL-D130 à NBL-D135).
 
-Convertis transportés sur la chaîne du Missionnaire : « F_f C (x) C », « F_f D (x) C », « F_f C (x) P »,
-« F_f D (x) P », avec « C x N » et « D x N » du lot C1 et le combat d'une flotte chargée du lot C2.
-
-R02 § V.3 pp. 23–24 (cargaison mixte `[2,7N,3C,2R]` ; « Un missionnaire est le seul à pouvoir charger ses
-convertis » ; propriétaire du monde ; « C x P » et « D x P » « en conservant le rapport avec lequel ils sont
-présents »), § VI.4 p. 29 (« 2 points par martyr », « Un martyr est une population convertie tuée par un autre
-joueur », « Sauf si la personne tuant le converti est celle à qui le missionnaire a déclaré le Jihad » ; −1 par
-population détruite, +2 en Jihad), § VI.4.2 p. 30 (« ce qu'une flotte ne peut pas faire » : tirer sélectivement),
-§ VII.1.2 pp. 36–38 (cargaison de la défense), § VIII.1 pp. 46–47 (poids 5 et 13). NBL-D130 à NBL-D135.
+R02 § V.3 pp. 23–24 (cargaison mixte `[2,7N,3C,2R]` ; « Un missionnaire est le seul à pouvoir charger ses convertis »
+; propriétaire du monde ; « C x P » et « D x P » « en conservant le rapport avec lequel ils sont présents »), § VI.4
+p. 29 (« 2 points par martyr », « Un martyr est une population convertie tuée par un autre joueur », « Sauf si la
+personne tuant le converti est celle à qui le missionnaire a déclaré le Jihad » ; −1 par population détruite, +2 en
+Jihad), § VI.4.2 p. 30 (« ce qu'une flotte ne peut pas faire » : tirer sélectivement), § VII.1.2 pp. 36–38 (cargaison
+de la défense), § VIII.1 pp. 46–47 (poids 5 et 13). NBL-D130 à NBL-D135.
 """
 
 from collections import Counter
@@ -31,7 +28,7 @@ from nebula.regles.result import following_snapshot
 from nebula.regles.state import ConvertCargo, Converts, FrozenOrders, MiningWorld, PopulationCargo, World
 from tests.aides.parties import avec, rapport, resoudre
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_missionnaire_jihad as m7
+from tests.regles import test_missionnaire_jihad as jihad_essais
 from tests.regles.test_missionnaire_conversion import Draws, seeded_draws, war
 from tests.regles.test_missionnaire_deconversion import deconversion_orders
 from tests.regles.test_missionnaire_martyrs import fire_orders
@@ -42,14 +39,16 @@ BASE = COMPLETE_PROFILE
 LN, LC, LP = Action.LOAD_POPULATION, Action.LOAD_CONVERTS, Action.LOAD_POPULATIONS
 UN, UC, UP = Action.UNLOAD_POPULATION, Action.UNLOAD_CONVERTS, Action.UNLOAD_POPULATIONS
 FIRE, CFIRE = Action.FIRE, Action.CONDITIONAL_FIRE
-# Carte de M3 sous M7 : E0 (E), J0 (J), K0 (K), M0 (M), P0 (P), 10 habitants, plafond 20 ; N neutre (8).
-# M, J, K Missionnaires ; E, P Empereurs ; ATT, DEF et CAR 1. Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0.
-STATE = replace(m7.STATE, game="missionnaire-cargaison", profile=PROFILE, population_cargo=(), convert_cargo=())
+# Carte de `test_missionnaire_conversion` avec les règles de `test_missionnaire_jihad` : E0 (E), J0 (J), K0 (K), M0 (M),
+# P0 (P), 10 habitants, plafond 20 ; N neutre (8). M, J, K Missionnaires ; E, P Empereurs ; ATT, DEF et CAR 1. Liaisons
+# : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0.
+STATE = replace(jihad_essais.STATE, game="missionnaire-cargaison", profile=PROFILE, population_cargo=(), convert_cargo=())
 
 
 def scene(*fleets, converts=(), n=(), c=(), jihads=(), state=STATE, players=None, **worlds):
-    """Instantané de la carte de M7 sous C5 ; `n` : (flotte, non-convertis) ; `c` : (flotte, convertis)."""
-    base = m7.scene(*fleets, converts=converts, jihads=jihads, state=state, players=players, **worlds)
+    """Instantané de la carte de `test_missionnaire_jihad` sous `test_missionnaire_cargaison` ; `n` : (flotte,
+    non-convertis) ; `c` : (flotte, convertis)."""
+    base = jihad_essais.scene(*fleets, converts=converts, jihads=jihads, state=state, players=players, **worlds)
     owners = {f.id: f.owner for f in base.fleets}
     return replace(base, population_cargo=tuple(PopulationCargo(f, k) for f, k in sorted(n)),
                    convert_cargo=tuple(ConvertCargo(f, owners[f], k) for f, k in sorted(c)))
@@ -119,7 +118,7 @@ def own_fleets(knowledge, state, ident):
 
 def view(ident, state):
     """Rapport publié du tour précédent (rencontres : tous), cargaison propre comprise ; voisins signalés."""
-    knowledge = m7.met_view(ident, state)
+    knowledge = jihad_essais.met_view(ident, state)
     seen = {w.id for w in knowledge.worlds}
     near = sorted({link for w in state.worlds if w.id in seen for link in w.links} - seen)
     knowledge = avec(knowledge, worlds=tuple(sorted(knowledge.worlds + tuple(WorldIntel(i) for i in near),
@@ -178,7 +177,7 @@ class LoadTests(unittest.TestCase):
         result = finish(order("c", "E", LP, "FE"), state=state)
         self.assertEqual(aboard(result), ({"FE": 4}, {}))
         self.assertEqual(faiths(result)["E0"][0], "M")
-        # Le monde ne garde que des convertis : il passe à leur Foi à l'étape de capture (D48), comme en M2.
+        # Le monde ne garde que des convertis : il passe à leur Foi à l'étape de capture (NBL-D48), comme en M2.
         state = scene(war("FE", "E", "E0", 6, 0, True), converts=(Converts("E0", "M", 5),))
         result = finish(order("c", "E", LN, "FE"), state=state)
         self.assertEqual(aboard(result)[0], {"FE": 5})
@@ -216,7 +215,7 @@ class UnloadTests(unittest.TestCase):
         self.assertTrue(any(key[3] == "conflit_de_foi" for key, _ in draws.keys))
 
     def test_unload_populations_keeps_the_ratio(self):
-        # NBL-D132 : 4 N et 3 C à bord ; « D 5 P » : 5 × 3 / 7 = 2,14 → 2 C, 3 N.
+        # 4 N et 3 C à bord ; « D 5 P » : 5 × 3 / 7 = 2,14 → 2 C, 3 N (NBL-D132).
         state = scene(war("FM", "M", "M0", 3, 4, True), n=(("FM", 4),), c=(("FM", 3),))
         result = finish(order("d", "M", UP, "FM", 5), state=state)
         self.assertEqual(aboard(result), ({"FM": 1}, {"FM": 1}))
@@ -227,7 +226,7 @@ class UnloadTests(unittest.TestCase):
 
 
 class AboardTests(unittest.TestCase):
-    """NBL-D133 : les convertis à bord ne convertissent pas, ne comptent pas et ne sont pas déconvertis."""
+    """Les convertis à bord ne convertissent pas, ne comptent pas et ne sont pas déconvertis (NBL-D133)."""
 
     def test_pc_do_not_deconvert_the_cargo(self):
         fleet = replace(war("FM", "M", "E0", 4, 6), cargo_mp=4)
@@ -260,9 +259,9 @@ class CombatTests(unittest.TestCase):
         shot = Order("t", "E", FIRE, "FS", "FM")
         loaded = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), n=(("FM", 2),), E0={"vp": 1})
         empty = scene(war("FM", "M", "E0", 0, 2), war("FS", "E", "E0", 1), E0={"vp": 1})
-        self.assertIsNone(refusal(loaded, shot))  # Lot P8 (NBL-D163) : la base vide la flotte chargée.
+        self.assertIsNone(refusal(loaded, shot))  # La base vide la flotte chargée (NBL-D163).
         self.assertIsNone(refusal(empty, shot))
-        # Lot G (NBL-D191) : la garde de C5 (NBL-D134) ne refuse plus ces tirs, que la base résout.
+        # La garde de `test_missionnaire_cargaison` (NBL-D134) ne refuse plus ces tirs, que la base résout (NBL-D191).
         for state in (loaded, empty):
             self.assertEqual(deposit(state, "E", shot), set())
             self.assertEqual(deposit(state, "E", replace(shot, action=CFIRE)), set())
@@ -294,13 +293,13 @@ class VisibilityTests(unittest.TestCase):
         state = scene(war("FM", "M", "M0", 3, 2, True), war("FE", "E", "M0", 1, 0, True),
                       converts=(Converts("M0", "M", 4),))
         result = finish(order("c", "M", LP, "FM"), state=state)
-        own = project_report(result, m7.met_view("M", state))
+        own = project_report(result, jihad_essais.met_view("M", state))
         fm = next(f for f in own.knowledge.own_fleets if f.id == "FM")
         self.assertIsInstance(fm, OwnConvertFleet)
         self.assertEqual((carried_population(fm), carried_converts(fm)), (3, 2))
         self.assertTrue(convert_cargo_report_matches(own.knowledge, result.convert_cargo))
         self.assertTrue(population_cargo_report_matches(own.knowledge, result.population_cargo))
-        foreign = project_report(result, m7.met_view("E", state))
+        foreign = project_report(result, jihad_essais.met_view("E", state))
         published = repr(asdict(foreign))
         for word in ("converts=2", "chargement_convertis", "OwnConvertFleet", "martyrs"):
             self.assertNotIn(word, published)
@@ -358,9 +357,10 @@ class FlowTests(unittest.TestCase):
 
 
 def cargo_state(rng, seed):
-    """`jihad_state` de M7 sous C5 : non-convertis à bord d'une flotte possédée sur trois, convertis de sa Foi à
-    bord d'une flotte de Missionnaire sur trois, dans la place restante après les MP (CAR 1)."""
-    state = m7.jihad_state(rng, seed, profile=PROFILE)
+    """`jihad_state` de `test_missionnaire_jihad` sous `test_missionnaire_cargaison` : non-convertis à bord d'une
+    flotte possédée sur trois, convertis de sa Foi à bord d'une flotte de Missionnaire sur trois, dans la place
+    restante après les MP (CAR 1)."""
+    state = jihad_essais.jihad_state(rng, seed, profile=PROFILE)
     roles = {p.id: p.role for p in state.players}
     people, converted = [], []
     for f in state.fleets:
@@ -380,14 +380,15 @@ def cargo_state(rng, seed):
 
 
 def cargo_orders(rng, state, ident):
-    """Lot de M7 (postures, sondages, PC, tirs, « J:j ») puis ordres de populations tirés de l'instantané, sans
-    filtre de tranche : chargements N, C, P surtout chez soi mais aussi ailleurs, déchargements des flottes chargées, quantités parfois
-    au-delà ; tirs sur les flottes chargées d'autrui ; sondages et cessions de ses flottes chargées."""
+    """Lot de `test_missionnaire_jihad` (postures, sondages, PC, tirs, « J:j ») puis ordres de populations tirés de
+    l'instantané, sans filtre de tranche : chargements N, C, P surtout chez soi mais aussi ailleurs, déchargements des
+    flottes chargées, quantités parfois au-delà ; tirs sur les flottes chargées d'autrui ; sondages et cessions de ses
+    flottes chargées."""
     roles = {p.id: p.role for p in state.players}
     orders = tuple(o for o in deconversion_orders(rng, state, ident)
                    if o.action in (Action.SET_WAR, Action.SET_PEACE, Action.PROBE_VC, Action.UNLOAD_PC,
                                    Action.EMIGRATE, Action.EMIGRATE_CONVERTS, Action.EMIGRATE_POPULATIONS))
-    orders += m7.jihad_orders(rng, state, ident) + fire_orders(rng, state, ident, orders)
+    orders += jihad_essais.jihad_orders(rng, state, ident) + fire_orders(rng, state, ident, orders)
     orders = list(orders)
     people = {e.fleet: e.count for e in state.population_cargo}
     converted = {e.fleet: e.count for e in state.convert_cargo}
@@ -437,8 +438,9 @@ def chain(state, orders, seed, idle):
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles de C5 sur un tour publié : cargaison N et C cohérente et dans la place, Foi du propriétaire,
-    partage des pertes au prorata (NBL-D134), martyrs et points, visibilité (NBL-D112, NBL-D130)."""
+    """Contrôles de `test_missionnaire_cargaison` sur un tour publié : cargaison N et C cohérente et dans la place,
+    Foi du propriétaire, partage des pertes au prorata (NBL-D134), martyrs et points, visibilité (NBL-D112, NBL-D130).
+    """
     opening_n = Counter({e.fleet: e.count for e in state.population_cargo})
     opening_c = Counter({e.fleet: e.count for e in state.convert_cargo})
     n, c = Counter(opening_n), Counter(opening_c)

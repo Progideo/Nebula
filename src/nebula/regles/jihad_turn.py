@@ -1,4 +1,4 @@
-"""Lot M7 : le Jihad du Missionnaire (R02 § VI.4 et § VI.4.1 p. 29, § VIII.1 pp. 46–47).
+"""Le Jihad du Missionnaire (R02 § VI.4 et § VI.4.1 p. 29, § VIII.1 pp. 46–47).
 
 Registre privé de l'instantané et du résultat : le Jihad de chaque Missionnaire
 (cible et tour de déclaration, NBL-D62) et, monde par monde, les compteurs qui
@@ -49,13 +49,12 @@ class JihadLedgerError(ValueError):
 
 
 def seed_jihad_ledger(worlds) -> JihadLedger:
-    """NBL-D65 : registre au lancement du profil.
+    """Registre au départ de la partie (NBL-D65).
 
-    Chaque monde possédé a son propriétaire actuel pour premier propriétaire ;
-    aucun Jihad et aucun tour de possession compté. Exact au tour 1 de
-    `provision_pilot` (mondes de départ) ; sur un instantané en cours de partie,
-    le passé que l'instantané ne porte pas est écrasé : propriétaire actuel
-    déclaré premier propriétaire, monde neutre sans historique (limite de D65).
+    Chaque monde possédé a son propriétaire actuel pour premier propriétaire ; aucun Jihad et aucun tour de possession
+    compté. Exact au tour 1 (mondes de départ) ; sur un instantané en cours de partie, le passé que l'instantané ne
+    porte pas est écrasé : propriétaire actuel déclaré premier propriétaire, monde neutre sans historique (limite de
+    NBL-D65).
     """
     return JihadLedger((), tuple(WorldRecord(w.id, w.owner) for w in sorted(worlds, key=lambda w: w.id)
                                  if w.owner is not None))
@@ -108,7 +107,7 @@ def jihad_targets(ledger: Optional[JihadLedger]) -> dict[str, str]:
 
 def declaration_refusal(ledger: JihadLedger, roles: Mapping[str, str], turn: int,
                         author: str, target) -> Optional[str]:
-    """NBL-D62 : même règle au dépôt et à la résolution, sur le registre d'ouverture."""
+    """Même règle au dépôt et à la résolution, sur le registre d'ouverture (NBL-D62)."""
     if roles.get(author) != "missionnaire":
         return "jihad_reserve_au_missionnaire"
     if not _label(target) or target not in roles or target == author:

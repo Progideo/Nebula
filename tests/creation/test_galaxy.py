@@ -1,4 +1,4 @@
-"""Oracles topologiques de T01, avant le générateur."""
+"""La galaxie tirée au sort : liaisons, distances entre départs et trous noirs."""
 
 from dataclasses import replace
 import unittest
@@ -8,7 +8,7 @@ from tests.aides.galaxie_simple import generate_galaxy
 from tests.aides.parties import avec
 
 
-class GalaxyT01(unittest.TestCase):
+class GalaxyTests(unittest.TestCase):
     def test_meme_graine_carte_egale_nombre_et_separation(self):
         spec = GalaxySpec(18, 12, 74, 3, 5, 16)
         a = generate_galaxy(spec, 1229)

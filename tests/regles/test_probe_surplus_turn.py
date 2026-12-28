@@ -1,4 +1,4 @@
-"""Oracles de la convention D10 avant recherche ou construction."""
+"""Sonder avec un vaisseau d'une flotte pleine fait perdre l'excédent (NBL-D10)."""
 
 from dataclasses import replace
 from pathlib import Path

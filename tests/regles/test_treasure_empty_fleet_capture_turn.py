@@ -1,4 +1,4 @@
-"""R02 III.4, V.3, VII.4 et D15 : capturer une enveloppe porteuse déjà vide."""
+"""R02 III.4, V.3, VII.4 et NBL-D15 : capturer une enveloppe porteuse déjà vide."""
 
 from dataclasses import replace
 import unittest

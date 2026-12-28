@@ -37,7 +37,7 @@ def _shifted(player, technology, step):
 def act(treasures, worlds, fleets, players, robotized, draw, log):
     """Rend (trésors, points gagnés ou perdus par son possesseur). Modifie `worlds` et `players`.
 
-    `draw(étape, borne)` : entier de 0 à `borne` exclue ; `log(genre, sujet, joueur, cible, montant)` : évènement du tour."""
+    `draw(étape, borne)` : entier de 0 à cette borne exclue ; `log(genre, sujet, joueur, cible, montant)` : évènement du tour."""
     piece = find(treasures)
     if piece is None:
         return treasures, 0

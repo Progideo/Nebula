@@ -39,7 +39,7 @@ def _ordered_batch(state, batch, players):
     if repeated_logistics(tuple(o for o in orders if o.action in CARGO_ACTIONS)):
         raise UnsupportedScenario("ordres_mp_multiples_hors_tranche")
     if repeated_population_orders(orders):
-        # Lot C1 : un chargement et un déchargement de populations au plus par flotte et par tour.
+        # Un chargement et un déchargement de populations au plus par flotte et par tour.
         raise InvalidTurn("ordres_populations_multiples")
     if any(o.player not in players for o in orders):
         raise InvalidTurn("joueur_d_ordre_inconnu")
@@ -47,13 +47,11 @@ def _ordered_batch(state, batch, players):
 
 
 def repeated_population_orders(orders) -> tuple[tuple[str, ...], ...]:
-    """Lots C1 et C5 : ordres de populations d'une même flotte au même poids (un chargement, un déchargement).
+    """Ordres de populations d'une même flotte au même poids (un chargement, un déchargement).
 
-    Lot C5 (NBL-D132) : « C x N », « C x C » et « C x P » d'une même flotte se cumulent dans un seul ordre
-    « C x P » ; la flotte n'en donne qu'un par tour, de même au déchargement. Sans le lot C5, seuls
-    « C x N » (poids 13) et « D x N » (poids 5) existent : même regroupement que par action.
-
-    `pairs` (`complet/1`, NBL-D400) : une flotte peut donner « C x N » et « C x C », ou « D x N » et « D x C ».
+    « C x N », « C x C » et « C x P » d'une même flotte se cumulent dans un seul ordre « C x P » ; la flotte n'en
+    donne qu'un par tour, de même au déchargement (NBL-D132). Elle peut pourtant donner « C x N » et « C x C », ou « D
+    x N » et « D x C » (NBL-D400).
     """
     groups = defaultdict(list)
     for o in orders:
@@ -94,8 +92,8 @@ def plan_treasure_loads(treasures, worlds, fleets, orders, roles=None,
                          positions=None) -> tuple[tuple[Order, Optional[EngineTreasure]], ...]:
     """Plan privé du poids 12, lu avant toute attribution de ce poids.
 
-    `positions` (`complet/1`, NBL-D482) : rang de saisie de chaque ordre. Un même trésor peut être chargé plusieurs fois
-    dans le tour ; les ordres s'exécutent l'un après l'autre et leur auteur garde la main sur le trésor jusqu'au bout.
+    `positions` (NBL-D482) : rang de saisie de chaque ordre. Un même trésor peut être chargé plusieurs fois dans le
+    tour ; les ordres s'exécutent l'un après l'autre et leur auteur garde la main sur le trésor jusqu'au bout.
     """
     loads = sorted((order for order in orders if order.action is Action.LOAD_TREASURE), key=lambda o: o.id)
     if positions is not None:
@@ -118,7 +116,7 @@ def plan_treasure_loads(treasures, worlds, fleets, orders, roles=None,
 
 
 def production_claims(orders, worlds, players) -> dict[str, list]:
-    """NBL-D160 (lot P7) : `{monde: [(ordre, coût en UP), …]}` des ordres qui dépensent le budget d'un monde.
+    """`{monde: [(ordre, coût en UP), …]}` des ordres qui dépensent le budget d'un monde (NBL-D160).
 
     Mêmes coûts que le contrôle du lot (`phases.control`) : constructions, recherche et robots au poids 3, plafond de
     population au poids 4, émigrations au poids 5, industries au poids 6. `worlds` : état du poids 1.

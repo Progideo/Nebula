@@ -1,4 +1,4 @@
-"""D27 : garder les trésors sur l'enveloppe vidée par les tirs orbitaux."""
+"""Garder les trésors sur l'enveloppe vidée par les tirs orbitaux (NBL-D27)."""
 
 from dataclasses import replace
 import unittest

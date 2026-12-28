@@ -1,8 +1,4 @@
-"""T09z-c : ordre MEVA de l'Explorateur dans un profil résolu.
-
-R02 § VI.6 p. 32, § VI.6.2 pp. 33–35, § III.1.5 p. 7, § VIII.1 p. 47 ;
-NBL-D05, D31, D35.
-"""
+"""La mise en valeur d'un monde par l'Explorateur (R02 § VI.6.2 pp. 33–35 ; NBL-D05, NBL-D31, NBL-D35)."""
 
 from dataclasses import replace
 import json

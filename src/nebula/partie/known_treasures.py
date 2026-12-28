@@ -75,7 +75,7 @@ def project_own_treasures(player, worlds, fleets, treasures):
 
 
 def treasure_transfer_limited(role) -> bool:
-    """NBL-D358 : dans `complet/1`, seul l'Antiquaire fait passer un trésor d'une de ses flottes à une autre."""
+    """Seul l'Antiquaire fait passer un trésor d'une de ses flottes à une autre (NBL-D358)."""
     return role is not None and role != "antiquaire"
 
 

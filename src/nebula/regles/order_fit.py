@@ -1,4 +1,4 @@
-"""Ordres de production qui demandent trop : exécutés au maximum possible (NBL-D443, `complet/1`).
+"""Ordres de production qui demandent trop : exécutés au maximum possible (NBL-D443).
 
 Règle du moteur d'origine : dans l'ordre des étapes 2 à 7, puis de saisie, chaque ordre prend ce qui reste au monde ou à la
 flotte (vaisseaux, UP, robots, populations). Sans reste, il est sans effet. Les étapes elles-mêmes ne changent pas : elles
@@ -33,7 +33,7 @@ def fit_orders(orders, worlds, fleets, players, converts, robotized, budgets, po
     ships = {ident: f.vc for ident, f in fleets.items()}
     progress = {}
     amounts, refused = {}, {}
-    gone = set()  # NBL-D486 : mondes dont tous les robots se sont transformés, neutres pour les ordres suivants.
+    gone = set()  # Mondes dont tous les robots se sont transformés, neutres pour les ordres suivants (NBL-D486).
 
     def fit(o):
         """Quantité possible, puis retrait de ce qu'elle consomme ; zéro : l'ordre est sans effet."""

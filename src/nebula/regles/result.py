@@ -107,19 +107,19 @@ class Resolution:
     mp_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     treasures: Optional[tuple[EngineTreasure, ...]] = None
     exploration: Optional[Union[MevaMinesLedger, MevaLedger, ExplorationLedger]] = None
-    converts: Optional[tuple[Converts, ...]] = None  # État final du profil M2.
-    jihad: Optional[JihadLedger] = None  # Lot M7 : registre après la mise au point.
-    robots: Optional[tuple[str, ...]] = None  # Lot R3 : mondes robotisés après la mise au point.
-    bombs: Optional[BombLedger] = None  # Lot R7 : bombes après la mise au point.
-    population_cargo: Optional[tuple[PopulationCargo, ...]] = None  # Lot C1 : après la mise au point.
-    # Lot C3 : droits « CP : j » et « DP : j » après le poids 1 (NBL-D120).
+    converts: Optional[tuple[Converts, ...]] = None  # Après la mise au point.
+    jihad: Optional[JihadLedger] = None  # Registre après la mise au point.
+    robots: Optional[tuple[str, ...]] = None  # Mondes robotisés après la mise au point.
+    bombs: Optional[BombLedger] = None  # Bombes après la mise au point.
+    population_cargo: Optional[tuple[PopulationCargo, ...]] = None  # Après la mise au point.
+    # Droits « CP : j » et « DP : j » après le poids 1 (NBL-D120).
     population_loading_grants: Optional[tuple[tuple[str, str], ...]] = None
     population_unloading_grants: Optional[tuple[tuple[str, str], ...]] = None
-    convert_cargo: Optional[tuple[ConvertCargo, ...]] = None  # Lot C5 : après la mise au point.
-    robot_cargo: Optional[tuple[RobotCargo, ...]] = None  # Lot R8 : après la mise au point.
-    # Lot « Alliances » (NBL-D171) : alliances après le poids 1.
+    convert_cargo: Optional[tuple[ConvertCargo, ...]] = None  # Après la mise au point.
+    robot_cargo: Optional[tuple[RobotCargo, ...]] = None  # Après la mise au point.
+    # Alliances après le poids 1 (NBL-D171).
     alliance_grants: Optional[tuple[tuple[str, str], ...]] = None
-    surveys: tuple[Survey, ...] = ()  # NBL-D364 : relevés des espions du tour, complets.
+    surveys: tuple[Survey, ...] = ()  # Relevés des espions du tour, complets (NBL-D364).
 
     def phase(self, label: str) -> PhaseFrame:
         return next(frame for frame in self.phases if frame.phase == label)

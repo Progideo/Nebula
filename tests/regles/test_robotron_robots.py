@@ -1,11 +1,9 @@
-"""Troisième lot du Robotron : profil `robotron-robots/1`, robots dans l'état du monde.
+"""Les mondes robotisés : croissance, limite, pillage, capture et points (NBL-D72 à NBL-D76).
 
-R02 § III.1.5 pp. 7–8 (trois types de population, robots et humains ne coexistent pas,
-`[P=25R(167)]`, robots au-delà de la limite), § IV.4 p. 18 (les robots ne comptent pas dans
-le total des populations), § IV.6 p. 21 (surpopulation), § VI.2.1 p. 27 (le pillage épargne
-les robots), § VI.5 p. 31 (20 points par tour par monde robotisé possédé), § VII.4 pp. 44–45
-(capture d'un monde robotisé), § VIII.1 pp. 46–47, légende p. 52 (`P=50R(26)`, `{-7R}`).
-NBL-D72 à NBL-D76. Base `robotron-combat/1` (NBL-D67 à NBL-D71).
+R02 § III.1.5 pp. 7–8 (trois types de population, robots et humains ne coexistent pas, `[P=25R(167)]`, robots au-delà
+de la limite), § IV.4 p. 18 (les robots ne comptent pas dans le total des populations), § IV.6 p. 21 (surpopulation),
+§ VI.2.1 p. 27 (le pillage épargne les robots), § VI.5 p. 31 (20 points par tour par monde robotisé possédé), § VII.4
+pp. 44–45 (capture d'un monde robotisé), § VIII.1 pp. 46–47, légende p. 52 (`P=50R(26)`, `{-7R}`). NBL-D72 à NBL-D76.
 """
 
 from dataclasses import replace
@@ -17,29 +15,30 @@ from nebula.partie.report_matches import robots_report_matches
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import MiningWorld
 from tests.aides.parties import avec
-from tests.regles import test_robotron_combat as r2
+from tests.regles import test_robotron_combat as robotron_combat
 from tests.regles.test_missionnaire_conversion import war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
 MOTIVE = "mondes_robotises"
-# Carte de R2 (celle de M3) : E0 (E), J0 (J), K0 (K), M0 (M), N (neutre, 8 habitants), P0 (P).
-# J, K et M sont des Robotrons ; E et P des Empereurs. M0 (Robotron M) et P0 (Empereur P) sont robotisés.
-STATE = replace(r2.STATE, game="robotrons-robots", profile=PROFILE, robots=("M0", "P0"))
+# Carte de `test_robotron_combat` (celle de `test_missionnaire_conversion`) : E0 (E), J0 (J), K0 (K), M0 (M), N (neutre,
+# 8 habitants), P0 (P). J, K et M sont des Robotrons ; E et P des Empereurs. M0 (Robotron M) et P0 (Empereur P) sont
+# robotisés.
+STATE = replace(robotron_combat.STATE, game="robotrons-robots", profile=PROFILE, robots=("M0", "P0"))
 
 
 def setup(*fleets, state=STATE, robots=(), **worlds):
-    state = r2.setup(*fleets, state=state, **worlds)
+    state = robotron_combat.setup(*fleets, state=state, **worlds)
     return state if robots is None else replace(state, robots=robots)
 
 
 def finish(*orders, state=STATE, draws=None):
-    return r2.finish(*orders, state=state, draws=draws)
+    return robotron_combat.finish(*orders, state=state, draws=draws)
 
 
 def refusal(state, *orders):
-    return r2.refusal(state, *orders)
+    return robotron_combat.refusal(state, *orders)
 
 
 def world(result, ident):
@@ -55,11 +54,11 @@ def order(ident, player, action, subject, target=None, amount=None):
 
 
 def deposit(state, player, *orders):
-    return r2.deposit(state, player, *orders)
+    return robotron_combat.deposit(state, player, *orders)
 
 
 def report_of(state, result, ident):
-    return project_report(result, r2.view(ident, state).knowledge)
+    return project_report(result, robotron_combat.view(ident, state).knowledge)
 
 
 def seen_worlds(state, result, ident):
@@ -71,17 +70,17 @@ def humans(state):
     return replace(state, profile=BASE, robots=())
 
 
-# --- Tirage : mondes robotisés ajoutés au générateur de R2 ---------------------------------------
+# --- Tirage : mondes robotisés ajoutés au générateur de `test_robotron_combat`
 
 
 def robot_state(rng, seed):
-    """Départ de `fuzz_state` (R2) dont environ 40 % des mondes possédés sont robotisés.
+    """Départ de `fuzz_state` (`test_robotron_combat`) dont environ 40 % des mondes possédés sont robotisés.
 
     Robots au-delà du plafond une fois sur trois (jusqu'à 30 de plus, sans limite de surpopulation),
     mondes robotisés de chaque classe (Robotron, Empereur, Antiquaire), mines robotisées industrielles
     avec assez de robots pour leurs industries et l'extraction maximale de 10 (NBL-D76).
     """
-    state = r2.fuzz_state(rng, seed)
+    state = robotron_combat.fuzz_state(rng, seed)
     worlds, chosen = [], []
     for w in state.worlds:
         if w.owner and rng.random() < 0.4:
@@ -98,7 +97,7 @@ def robot_state(rng, seed):
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles de R3 sur un tour publié : robots inchangés, points, populations, visibilité."""
+    """Contrôles de `test_robotron_robots` sur un tour publié : robots inchangés, points, populations, visibilité."""
     robots = set(state.robots)
     before = {w.id: w for w in state.worlds}
     stats["mondes_robotises_vus"] += len(robots)
@@ -144,7 +143,7 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(world(finish(build, state=state), "M0").vi, 20)
 
     def test_robots_do_not_grow(self):
-        # NBL-D72 : 10 robots restent 10 ; 10 humains deviennent 11 (§ III.1.5 p. 7).
+        # 10 robots restent 10 ; 10 humains deviennent 11 (§ III.1.5 p. 7, NBL-D72).
         result = finish()
         self.assertEqual(world(result, "M0").population, 10)
         self.assertEqual(world(result, "E0").population, 11)
@@ -152,29 +151,28 @@ class RulesTests(unittest.TestCase):
         self.assertEqual(world(finish(state=humans(STATE)), "M0").population, 11)
 
     def test_robots_work_industries_and_mines(self):
-        # NBL-D73 : `[I=2]=3 [P=25R(167)]=1 MP=7(+1)` (§ III.1.5 p. 8) : les robots font produire.
+        # `[I=2]=3 [P=25R(167)]=1 MP=7(+1)` (§ III.1.5 p. 8) : les robots font produire (NBL-D73).
         state = setup(war("FM", "M", "M0", 2), M0={"industries": 5})
         result = finish(order("m", "M", Action.BUILD_VC, "M0", "FM", 5), state=state)
         self.assertEqual(next(f for f in result.final.fleets if f.id == "FM").vc, 7)
         self.assertEqual(world(result, "M0").active, 5)
-        mine = r2.as_mine(setup(M0={"industries": 3, "population": 13}), "M0", capacity=2)
+        mine = robotron_combat.as_mine(setup(M0={"industries": 3, "population": 13}), "M0", capacity=2)
         result = finish(state=mine)
         self.assertEqual(world(result, "M0").mp, 22)  # 2 MP extraites par les robots.
         self.assertEqual(world(result, "M0").active, 3)
 
     def test_guard_on_the_envelopes_of_a_robotized_world(self):
-        # Mi-partie, graine 11 : sur un monde robotisé industriel et protégé, une flotte qui entre en guerre
-        # rend neutre l'enveloppe du propriétaire (D15, deux camps) ; le relevé du blocage change et la
-        # résolution lève. La garde compare l'issue des enveloppes avec et sans le lot (NBL-D76).
+        # Mi-partie, graine 11 : sur un monde robotisé industriel et protégé, une flotte qui entre en guerre rend neutre
+        # l'enveloppe du propriétaire (NBL-D15, deux camps) ; le relevé du blocage change et la résolution lève. La
+        # garde compare l'issue des enveloppes avec et sans le lot (NBL-D76).
         state = setup(war("FM", "M", "M0", 0), war("FE", "E", "M0", 5, peaceful=True),
                       M0={"industries": 3, "vi": 1})
         to_war = order("e", "E", Action.SET_WAR, "FE")
-        # Depuis NBL-D55, la base relève ce blocage et la résolution passe. Avant le lot P3, la garde
-        # refusait encore la mise en guerre, au titre de l'enveloppe qui change de camp ; depuis NBL-D105,
-        # la base tranche toute enveloppe selon D15 et la garde n'en tient plus compte.
+        # La mise en guerre est admise : le blocage est relevé (NBL-D55), et une enveloppe qui change de camp se tranche
+        # à la capture (NBL-D15, NBL-D105).
         self.assertIsNone(refusal(state, to_war))
         self.assertEqual(deposit(state, "E", to_war), set())
-        self.assertEqual({r2.chain(state, (to_war,), seed, 3) for seed in range(10)}, {None})
+        self.assertEqual({robotron_combat.chain(state, (to_war,), seed, 3) for seed in range(10)}, {None})
         self.assertIsNone(refusal(state))
 
     def test_replay_and_input_order(self):

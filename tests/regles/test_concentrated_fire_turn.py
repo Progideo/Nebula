@@ -1,4 +1,4 @@
-"""Raccord D11 sans attribuer les pertes communes à un tireur."""
+"""Plusieurs flottes tirent sur la même cible (NBL-D11)."""
 
 from dataclasses import replace
 import unittest
@@ -27,8 +27,8 @@ class ConcentratedFireTurnTests(unittest.TestCase):
 
     def test_fleeing_or_destroying_entire_target_stays_outside(self):
         leave = Order("fuite", "B", Action.MOVE, "FB", "S")
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(A_TO_B, C_TO_B, leave)
         small = avec(STATE, fleets=tuple(replace(f, vc=1) if f.id == "FB" else f for f in STATE.fleets))
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(A_TO_B, C_TO_B, state=small)

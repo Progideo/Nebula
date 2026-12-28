@@ -1,4 +1,4 @@
-"""Recette du cycle interne de clôture, résolution et reprise durable."""
+"""La clôture, la résolution et la publication d'un tour reprennent sans doublon après un arrêt."""
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -15,7 +15,7 @@ from tests.aides.parties import rapport
 from tests.partie.test_durable import PLAN
 from tests.partie.test_publication import ACCOUNT_A, ACCOUNT_B, MEMBERS, STATE, VIEW_C
 from tests.partie.test_turns import A_ORDERS, ADMIN, B_ORDERS, H, REFEREE, TICK, TURN
-from tests.regles.test_coloniser_n import VIEW_A, VIEW_B
+from tests.regles.test_tour_de_colonisation import VIEW_A, VIEW_B
 
 
 class Cycle(TestCase):

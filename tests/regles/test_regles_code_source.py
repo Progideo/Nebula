@@ -1,4 +1,4 @@
-"""NBL-D436 à NBL-D489 : règles relevées dans le code source du programme d'origine (`complet/1`)."""
+"""Règles relevées dans le code source du programme d'origine (NBL-D436 à NBL-D489)."""
 
 import unittest
 from collections import Counter
@@ -22,17 +22,17 @@ from nebula.regles.shared_scores import StartingWorldPotential, settle_starting_
 from nebula.regles.state import BombLedger, Converts, Fleet, PopulationCargo, RobotCargo
 from nebula.regles.treasure_inventory import SpecialTreasurePiece, TreasureLocation
 from nebula.regles.treasure_scores import SpecialTreasure
-from tests.aides import partie_complete_mesure as M
+from tests.aides import partie_complete_mesure as mesure
 from tests.aides.parties import avec, resoudre
-from tests.regles import test_regles_moteur_original as L2
+from tests.regles import test_regles_moteur_original as moteur_original
 
 
 A = Action
 
 
-class SourceCase(L2.OriginalCase):
+class SourceCase(moteur_original.OriginalCase):
     def resolve(self, state, *orders):
-        return resoudre(state, M.frozen(state, orders), M.rm.seeded_draws(5))
+        return resoudre(state, mesure.frozen(state, orders), mesure.robots_mi_partie.seeded_draws(5))
 
     def refused(self, state, order):
         return next(o.reason for o in self.resolve(state, order).outcomes if o.id == order.id)
@@ -55,7 +55,7 @@ class FaithTests(SourceCase):
                     state = self.build({self.home: rich, own: rich, self.near: dict(self.neutral, vp=0, population=20)},
                                        converts=tuple(sorted((Converts(self.home, self.empire, 9), Converts(self.near, self.missionary, here)), key=lambda c: c.world)))
                 order = Order("a", self.empire, A.EMIGRATE_CONVERTS, self.home, self.near, 3)
-                result = resoudre(state, M.frozen(state, (order,)), M.rm.seeded_draws(seed))
+                result = resoudre(state, mesure.frozen(state, (order,)), mesure.robots_mi_partie.seeded_draws(seed))
                 fights = [e for e in result.events if e.kind == "conflit_de_foi"]
                 self.assertEqual([(e.phase, e.subject) for e in fights], [("5", self.near)])
                 loser, lost = ((self.missionary, here) if fights[0].player == self.empire else (self.empire, 3))
@@ -173,7 +173,7 @@ class ProductionTests(SourceCase):
         worlds, _, result = self.play(state, Order("a", self.empire, A.EMIGRATE, self.home, self.near, 25))
         self.assertEqual((worlds[self.near].owner, worlds[self.near].population), (self.empire, 25))
         after_turn = following_snapshot(state, result, "suite")
-        after = resoudre(after_turn, M.frozen(after_turn, ()), M.rm.seeded_draws(3))
+        after = resoudre(after_turn, mesure.frozen(after_turn, ()), mesure.robots_mi_partie.seeded_draws(3))
         self.assertTrue(any(e.kind == "mortalite_surpopulation" and e.subject == self.near for e in after.events))
 
     def test_un_habitant_en_trop_sur_deux_meurt(self):
@@ -183,7 +183,7 @@ class ProductionTests(SourceCase):
 
 
 class SameTurnTests(SourceCase):
-    """NBL-D478 à NBL-D489 : ordre des actes d'un même tour, relevé en rejouant Ombres, Odysse et RECONF."""
+    """Ordre des actes d'un même tour, relevé en rejouant Ombres, Odysse et RECONF (NBL-D478 à NBL-D489)."""
 
     # NBL-D478
     def test_le_blocus_du_tour_est_celui_de_l_ouverture(self):
@@ -426,7 +426,7 @@ class StartTests(unittest.TestCase):
 
 
 class ThingTests(SourceCase):
-    """NBL-D467 : chaque action de la Chose, tirages imposés."""
+    """Chaque action de la Chose, tirages imposés (NBL-D467)."""
 
     def act(self, action, *more, holder=None, owner=None, **world):
         owner = owner or self.empire
@@ -465,15 +465,15 @@ class ThingTests(SourceCase):
     def forced(self, action, **steps):
         """Tour puis tour suivant, avec une action imposée à la Chose."""
         steps = {"agir": 1, "action": action - 1, **steps}
-        draws = M.rm.seeded_draws(5)
+        draws = mesure.robots_mi_partie.seeded_draws(5)
 
         def draw(key, bound):
             return steps.get(key[4], 0) if key[3] == thing.DRAW else draws(key, bound)
 
         def run(state):
-            result = resoudre(state, M.frozen(state, ()), draw)
+            result = resoudre(state, mesure.frozen(state, ()), draw)
             after = following_snapshot(state, result, "suite")
-            resoudre(after, M.frozen(after, ()), M.rm.seeded_draws(6))
+            resoudre(after, mesure.frozen(after, ()), mesure.robots_mi_partie.seeded_draws(6))
             return after
         return run
 
@@ -504,7 +504,7 @@ class ThingTests(SourceCase):
         pieces = (SpecialTreasurePiece("200", TreasureLocation.WORLD, self.home, SpecialTreasure.THING),)
         state, scored = self.build({}, treasures=pieces), 0
         for seed in range(60):
-            result = resoudre(state, M.frozen(state, ()), M.rm.seeded_draws(seed))
+            result = resoudre(state, mesure.frozen(state, ()), mesure.robots_mi_partie.seeded_draws(seed))
             scored += self.points(result, self.empire, "la_chose") != 0
             self.assertEqual(len(result.treasures), 1)
         self.assertGreater(scored, 0)
@@ -512,7 +512,7 @@ class ThingTests(SourceCase):
     def test_chez_un_neutre_elle_part_toujours(self):
         state = self.build({self.near: self.open}, treasures=(
             SpecialTreasurePiece("200", TreasureLocation.WORLD, self.near, SpecialTreasure.THING),))
-        places = {resoudre(state, M.frozen(state, ()), M.rm.seeded_draws(seed)).treasures[0].holder for seed in range(8)}
+        places = {resoudre(state, mesure.frozen(state, ()), mesure.robots_mi_partie.seeded_draws(seed)).treasures[0].holder for seed in range(8)}
         self.assertGreater(len(places), 4)
 
 

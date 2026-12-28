@@ -1,3 +1,5 @@
+"""Tirer sur les VI et les VP d'un monde."""
+
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -63,7 +65,7 @@ class ProtectionFireTurnTests(unittest.TestCase):
         self.assertEqual(target(r), replace(before, vi=0, vp=0))
         self.assertEqual(target(r, "capture").owner, "B")  # Tir en paix, pas une mise en guerre implicite.
         partial = change(case, "B0", vi=5, vp=2)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE, state=partial)
 
         # 10 VT en guerre frappent 3 fois à CAtt 30, sans déclencher IV.7.
@@ -83,7 +85,7 @@ class ProtectionFireTurnTests(unittest.TestCase):
         self.assertEqual(target(after), replace(before, vi=0))
         mixed_built = replace(built, action=Action.BUILD_VP)
         mixed = change(STATE, "B0", vi=14)
-        # Lot P8 (NBL-D163 à NBL-D168) : la règle complète s'applique là où ce profil refusait.
+        # Règles du combat au complet (NBL-D163 à NBL-D168).
         run(FIRE, mixed_built, state=mixed)
 
 

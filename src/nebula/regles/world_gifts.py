@@ -27,8 +27,8 @@ def apply_world_gifts(batch, worlds, players, events, outcome):
         planned.append((order, world, reason))
 
     gifted = set()
-    # Un unique propriétaire par monde et un ordre par auteur ont été vérifiés.
-    # D21 : le nouveau propriétaire n'entre pas dans le plan de ce poids.
+    # Un unique propriétaire par monde et un ordre par auteur ont été vérifiés. NBL-D21 : le nouveau propriétaire
+    # n'entre pas dans le plan de ce poids.
     for order, world, reason in planned:
         if reason is None:
             fields = {"possession_turns": 0} if isinstance(world, MiningWorld) else {}

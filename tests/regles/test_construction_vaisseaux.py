@@ -1,4 +1,4 @@
-"""Oracles du poids 3 et des stocks contractuels au poids 11."""
+"""La construction de vaisseaux et ce qu'elle consomme (R02 § IV, poids 3 ; stocks au poids 11)."""
 
 from dataclasses import replace
 import unittest

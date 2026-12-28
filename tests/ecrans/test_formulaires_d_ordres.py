@@ -19,7 +19,7 @@ from nebula.partie.player_report import OwnTreasure
 from nebula.regles.orders import COMPLETE_PROFILE, Action, Order
 from nebula.regles.treasure_inventory import TreasureLocation
 from tests.aides.parties import avec
-from tests.ecrans.test_lot_q_interface import VIEW
+from tests.ecrans.test_inventaire_des_ordres import VIEW
 
 ROLES = ("empereur", "marchand", "pirate", "antiquaire", "explorateur", "missionnaire", "robotron")
 RECIPIENTS = ("B", "C")

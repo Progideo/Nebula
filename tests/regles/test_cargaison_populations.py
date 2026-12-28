@@ -1,13 +1,11 @@
-"""Lots C1 et C2 de la cargaison de populations : profil `cargaison-populations/1`, « F_f C (x) N », « F_f D (x) N »,
-combat, sondage et cession d'une flotte chargée.
+"""Charger, transporter et décharger des non-convertis, et le combat d'une flotte chargée (NBL-D108 à NBL-D118).
 
 R02 § V.3 pp. 23–24 (cargaison mixte `[2,7N,3C,2R]`, ordres « F_f C (x) N » et « F_f D (x) N », propriétaire du
-monde), § IV.3.5 p. 18 (place : 1 par VC, CAR par VT), § IV.6 p. 21 (au plus 10 au-delà de la limite),
-§ VIII.1 pp. 46–47 (déchargement au poids 5 compté comme émigration ; chargement au poids 13, MP d'abord).
-NBL-D108 à NBL-D113. Base `robotron-bombe/1` (R7), dont le profil reprend tous les prédicats.
-Lot C2 : § VII.1.2 pp. 36–38 (la cargaison, « nombre de MP et de pop transportes », entre dans la défense ;
-exemple de Miria et GASKOR), § VI.1, § VI.3, § VI.5 (points des populations détruites), § VII.4 p. 44 (seules
-les flottes vides sont capturées). NBL-D114 à NBL-D118.
+monde), § IV.3.5 p. 18 (place : 1 par VC, CAR par VT), § IV.6 p. 21 (au plus 10 au-delà de la limite), § VIII.1 pp.
+46–47 (déchargement au poids 5 compté comme émigration ; chargement au poids 13, MP d'abord). NBL-D108 à NBL-D113. §
+VII.1.2 pp. 36–38 (la cargaison, « nombre de MP et de pop transportes », entre dans la défense ; exemple de Miria et
+GASKOR), § VI.1, § VI.3, § VI.5 (points des populations détruites), § VII.4 p. 44 (seules les flottes vides sont
+capturées). NBL-D114 à NBL-D118.
 """
 
 from collections import Counter
@@ -24,21 +22,21 @@ from nebula.regles.orders import COMBAT_ACTIONS, COMPLETE_PROFILE, Action, Order
 from nebula.regles.state import BombLedger, Fleet, PopulationCargo
 from tests.aides.parties import avec, resoudre
 from tests.partie.test_turns import H, TICK
-from tests.regles import test_robotron_bombe as r7, test_robotron_combat as r2, test_robotron_robots as r3
+from tests.regles import test_robotron_bombe as robotron_bombe, test_robotron_combat as robotron_combat, test_robotron_robots as robotron_robots
 from tests.regles.test_missionnaire_conversion import seeded_draws, war
 
 
 PROFILE = COMPLETE_PROFILE
 BASE = COMPLETE_PROFILE
 LOAD, UNLOAD = Action.LOAD_POPULATION, Action.UNLOAD_POPULATION
-# Carte de R7 : M0 (Robotron M) et P0 (Empereur P) robotisés ; E0 (Empereur E), J0 et K0 (Robotrons J et K)
-# humains, 10 habitants, plafond 20 ; N neutre (8 humains). CAR 1 pour tous.
-# Liaisons : M0–E0, M0–J0, M0–N, E0–N, E0–P0, N–K0.
-STATE = replace(r7.STATE, game="cargaison-populations", profile=PROFILE, population_cargo=())
+# Carte de `test_robotron_bombe` : M0 (Robotron M) et P0 (Empereur P) robotisés ; E0 (Empereur E), J0 et K0 (Robotrons J
+# et K) humains, 10 habitants, plafond 20 ; N neutre (8 humains). CAR 1 pour tous. Liaisons : M0–E0, M0–J0, M0–N, E0–N,
+# E0–P0, N–K0.
+STATE = replace(robotron_bombe.STATE, game="cargaison-populations", profile=PROFILE, population_cargo=())
 
 
 def setup(*fleets, cargo=(), bombs=(), state=STATE, **worlds):
-    state = r3.setup(*fleets, state=state, **worlds)
+    state = robotron_robots.setup(*fleets, state=state, **worlds)
     return replace(state, bombs=BombLedger(tuple(sorted(bombs)), ()),
                    population_cargo=tuple(PopulationCargo(f, n) for f, n in sorted(cargo)))
 
@@ -48,15 +46,15 @@ def with_car(state, ident, car):
 
 
 def finish(*orders, state=STATE, draws=None):
-    return r2.finish(*orders, state=state, draws=draws)
+    return robotron_combat.finish(*orders, state=state, draws=draws)
 
 
 def refusal(state, *orders):
-    return r2.refusal(state, *orders)
+    return robotron_combat.refusal(state, *orders)
 
 
 def deposit(state, player, *orders):
-    return r2.deposit(state, player, *orders)
+    return robotron_combat.deposit(state, player, *orders)
 
 
 def load(ident, player, fleet, amount=None):
@@ -83,15 +81,15 @@ def reason(result, ident):
     return next(o.reason for o in result.outcomes if o.id == ident)
 
 
-# --- Tirage : cargaison ajoutée aux générateurs de R2 à R7 -------------------------------------------------
+# --- Tirage : cargaison ajoutée aux générateurs de `test_robotron_combat` à `test_robotron_bombe`
 
 
 def cargo_state(rng, seed):
-    """Départ de `bomb_state` (R7) avec des non-convertis à bord d'une flotte possédée sur trois.
+    """Départ de `bomb_state` (`test_robotron_bombe`) avec des non-convertis à bord d'une flotte possédée sur trois.
 
     Les porteuses de bombe restent vides (NBL-D113) ; la quantité tient dans la place restante après les MP.
     """
-    state = r7.bomb_state(rng, seed)
+    state = robotron_bombe.bomb_state(rng, seed)
     car = {p.id: p.car for p in state.players}
     carriers = set(state.bombs.fleets)
     entries = []
@@ -103,12 +101,12 @@ def cargo_state(rng, seed):
 
 
 def cargo_orders(rng, state, ident):
-    """Lot de R7 puis chargements et déchargements tirés de l'instantané, sans filtre de tranche.
+    """Lot de `test_robotron_bombe` puis chargements et déchargements tirés de l'instantané, sans filtre de tranche.
 
     Une flotte charge deux fois sur cinq (n'importe où : refus compris) et une flotte chargée décharge une
     fois sur deux ; quantité absente une fois sur deux, parfois au-delà de la cargaison.
     """
-    orders = list(r7.bomb_orders(rng, state, ident))
+    orders = list(robotron_bombe.bomb_orders(rng, state, ident))
     if rng.random() < 0.5:
         orders = rng.sample(orders, min(len(orders), rng.randint(0, 3)))
     carried = {e.fleet: e.count for e in state.population_cargo or ()}
@@ -128,7 +126,7 @@ def cargo_orders(rng, state, ident):
 
 
 def combat_orders(rng, state, ident):
-    """Lot C2 : le lot de `cargo_orders`, plus des tirs sur les flottes chargées d'autrui (directs ou
+    """Le lot de `cargo_orders`, plus des tirs sur les flottes chargées d'autrui (directs ou
     conditionnels, tirés de l'instantané : le dépôt juge sur le rapport publié) et des sondages et cessions
     de vaisseaux de ses flottes chargées, parfois au-delà de la place."""
     orders = list(cargo_orders(rng, state, ident))
@@ -173,10 +171,12 @@ r5_MOTIVE = "populations_detruites"
 
 
 def without_cargo_kills(result):
-    """Le résultat sans les points des populations transportées détruites (NBL-D116), pour les contrôles de R7.
+    """Le résultat sans les points des populations transportées détruites (NBL-D116), pour les contrôles de
+    `test_robotron_bombe`.
 
-    R7 recompte `populations_detruites` d'après les seules bombes (autres classes) ou attaques et émigrations
-    de robots (Robotron) ; le lot C2 y ajoute les populations transportées détruites, contrôlées à part.
+    `test_robotron_bombe` recompte `populations_detruites` d'après les seules bombes (autres classes) ou attaques et
+    émigrations de robots (Robotron) ; `test_cargaison_populations` y ajoute les populations transportées détruites,
+    contrôlées à part.
     """
     roles = {p.id: p.role for p in result.players}
     kills = Counter()
@@ -201,7 +201,8 @@ def without_cargo_kills(result):
 
 
 class _ScoreView:
-    """Les rapports publiés, avec le score du résultat sans les points de NBL-D116 (contrôles de R5 à R7)."""
+    """Les rapports publiés, avec le score du résultat sans les points de NBL-D116 (contrôles de
+    `test_robotron_attaque` à `test_robotron_bombe`)."""
 
     def __init__(self, app, adjusted):
         self._app, self._scores = app, {s.player: s for s in adjusted.scores}
@@ -213,7 +214,8 @@ class _ScoreView:
 
 
 def check_turn(stats, state, result, app):
-    """Contrôles des lots C1 et C2 sur un tour publié, puis ceux de R7 (et, sans bombe, de R6).
+    """Contrôles de `test_cargaison_populations` sur un tour publié, puis ceux de `test_robotron_bombe` (et, sans
+    bombe, de `test_robotron_emigration`).
 
     Cargaison finale = ouverture − déchargements + chargements − pertes du combat ; place respectée (MP +
     non-convertis) ; un habitant reste sur chaque monde chargé ; populations perdues seulement quand les MP
@@ -221,7 +223,7 @@ def check_turn(stats, state, result, app):
     propre cargaison (NBL-D112, NBL-D118).
     """
     adjusted = without_cargo_kills(result)
-    r7.check_turn(stats, state, adjusted, _ScoreView(app, adjusted) if adjusted is not result else app)
+    robotron_bombe.check_turn(stats, state, adjusted, _ScoreView(app, adjusted) if adjusted is not result else app)
     expected = Counter({e.fleet: e.count for e in state.population_cargo or ()})
     lost, killed = Counter(), Counter()
     for e in result.events:
@@ -255,7 +257,7 @@ def check_turn(stats, state, result, app):
     after_14 = {f.id: f for f in result.phase("14").fleets}
     cars = {p.id: p.car for p in result.players}
     for ident in lost:
-        # NBL-D115 : les MP sont perdues d'abord ; la flotte garde autant de populations que sa place.
+        # Les MP sont perdues d'abord ; la flotte garde autant de populations que sa place (NBL-D115).
         f = after_14[ident]
         stats["partage_incoherent"] += f.cargo_mp != 0 or loaded_13[ident] - lost[ident] != f.vc + f.vt * cars[f.owner]
     final = cargo(result) if result.population_cargo is not None else None
@@ -272,7 +274,7 @@ def check_turn(stats, state, result, app):
         if e.kind == "populations_tuees_par_bombe":
             bomb_humans[e.player] += e.amount
         elif e.kind == "populations_tuees" and e.phase == "5" and result.robot_cargo is None:
-            # Lot Q (NBL-D219) : −1 par humain tué par des robots émigrés (Empereur, Antiquaire). Dès R8,
+            # −1 par humain tué par des robots émigrés (Empereur, Antiquaire) (NBL-D219). Dès `test_robotron_cargaison`,
             # `test_robotron_cargaison.without_landing_kills` retire ces points avant ce contrôle.
             bomb_humans[e.player] += e.amount
     for p in state.players:
@@ -284,7 +286,7 @@ def check_turn(stats, state, result, app):
             "chargement_populations", "dechargement_populations", "perte_n_combat", CARGO_KILL))
         stats["fuite_cargaison"] += any(type(f) is OwnPopulationFleet for f in report.foreign_fleets)
         if roles[p.id] != "robotron":
-            # NBL-D116 : −1 par population transportée détruite, avec les humains tués par sa bombe (NBL-D99).
+            # −1 par population transportée détruite, avec les humains tués par sa bombe (NBL-D99, NBL-D116).
             got = dict(result.score(p.id).motives).get(r5_MOTIVE)
             stats["points_cargaison_incoherents"] += got != (-(killed[p.id] + bomb_humans[p.id]) or None)
         stats["points_cargaison"] += killed[p.id]
@@ -333,7 +335,7 @@ def motive(result, ident, name="populations_detruites"):
 
 
 class CombatTests(unittest.TestCase):
-    """Lot C2 : combat d'une flotte chargée de populations (NBL-D115, NBL-D116)."""
+    """Combat d'une flotte chargée de populations (NBL-D115, NBL-D116)."""
 
 
     def test_fleeing_loaded_fleet(self):
@@ -349,15 +351,15 @@ class CombatTests(unittest.TestCase):
 
 class VisibilityTests(unittest.TestCase):
     def test_only_the_owner_sees_the_cargo(self):
-        # NBL-D112 : `F_8 [4N]=3T` pour soi ; `[?]=3` pour les autres, ici sans cargaison publiée.
+        # `F_8 [4N]=3T` pour soi ; `[?]=3` pour les autres, ici sans cargaison publiée (NBL-D112).
         state = setup(war("FE", "E", "E0", 3, 2, True), war("FK", "K", "E0", 1, 0, True))
         result = finish(load("c", "E", "FE"), state=state)
-        own = r3.report_of(state, result, "E")
+        own = robotron_robots.report_of(state, result, "E")
         fe = next(f for f in own.knowledge.own_fleets if f.id == "FE")
         self.assertIsInstance(fe, OwnPopulationFleet)
         self.assertEqual(carried_population(fe), 5)
         self.assertTrue(population_cargo_report_matches(own.knowledge, result.population_cargo))
-        foreign = r3.report_of(state, result, "K")
+        foreign = robotron_robots.report_of(state, result, "K")
         published = repr(asdict(foreign))
         self.assertNotIn("population=5", published)
         self.assertNotIn("chargement_populations", published)
@@ -371,7 +373,7 @@ class FlowTests(unittest.TestCase):
     def test_checkpoint_and_next_turn(self):
         state = setup(war("FE", "E", "E0", 3, 2, True))
         now = [H - TICK]
-        app = r2.open_game(state, clock=lambda: now[0])
+        app = robotron_combat.open_game(state, clock=lambda: now[0])
         self.assertIsNotNone(app.submit("compte-e", 4, (load("c", "E", "FE"),)).receipt)
         now[0] = H
         batch = app.close(4)
@@ -389,7 +391,7 @@ class FlowTests(unittest.TestCase):
         text = payload if isinstance(payload, str) else payload.decode()
         original = '"population_cargo":[{"count":5,"fleet":"FE"}]'
         self.assertIn(original, text)
-        nxt = r2.following(state, result, "v5")
+        nxt = robotron_combat.following(state, result, "v5")
         with self.assertRaisesRegex(TurnFlowError, "cargaison_populations_differente_du_resultat"):
             restored.open(replace(nxt, population_cargo=()), H + timedelta(days=7))
         restored.open(nxt, H + timedelta(days=7))
