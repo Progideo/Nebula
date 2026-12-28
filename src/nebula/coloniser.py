@@ -3490,7 +3490,7 @@ def resolve_turn(state: Snapshot, batch: FrozenOrders, source: DrawSource) -> Re
                 outcome(order)
                 events.append(Event("1", "annulation_embuscade", world.id, order.player))
                 continue
-            raise InvalidTurn("annulation_embuscade_monde_inconnu")
+            raise InvalidTurn("annulation_embuscade_monde_non_possede")
         if order.action is Action.SUPPRESS_AMBUSHES:
             # NBL-D362 (§ VII.1.5 p. 40, « Z ») : tous ses mondes, et ses flottes où qu'elles soient.
             truces.add(order.player)

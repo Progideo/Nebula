@@ -136,6 +136,14 @@ def emigrate(ident, player, source, target, amount):
 
 
 class RulesTests(unittest.TestCase):
+    def test_guard_keeps_the_published_robots_beyond_the_limit(self):
+        # Robots au-delà du plafond : pas de perte d'ouverture, le budget publié est garanti (NBL-D76).
+        state = setup(war("FM", "M", "M0", 1), robots=("M0",),
+                      M0={"population": 30, "cap": 10, "industries": 30, "mp": 30})
+        build = order("m", "M", Action.BUILD_VI, "M0", None, 20)
+        self.assertEqual(deposit(state, "M", build), set())
+        self.assertEqual(world(finish(build, state=state), "M0").vi, 20)
+
     def test_robots_do_not_grow(self):
         # NBL-D72 : 10 robots restent 10 ; 10 humains deviennent 11 (§ III.1.5 p. 7).
         result = finish()

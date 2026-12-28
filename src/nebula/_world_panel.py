@@ -317,7 +317,7 @@ def world_panel(desk, world, *, fleet: Optional[str] = None, edit: Optional[Orde
         if edit.action in TREASURE_ORDERS:
             form = _treasures(desk, world.id, edit)
         else:
-            form = "".join(_form(f"{desk.base}/carte", view, desk.profile, desk.draft, c, edit)
+            form = "".join(_form(f"{desk.base}/carte", view, desk.draft, c, edit)
                            for c in desk.offers(world.id) if c.action is edit.action and c.subject == edit.subject)
         parts.append(f'<section class="bloc saisie{" vers-monde" if edit.action in _AIMS_WORLD else ""}"><h3>Modifier l’ordre</h3>{form}'
                      f'<p><a href="{desk.link(monde=world.id)}">Annuler</a></p></section>')

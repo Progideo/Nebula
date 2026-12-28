@@ -651,6 +651,24 @@ class BoardTests(unittest.TestCase):
             desk.exposures = ()
             self.assertIn("Tout est à jour", unsent_notice(desk))
 
+    def test_chaque_ordre_prepare_se_modifie_par_son_lien(self):
+        """Le lien « Modifier » ouvre le formulaire de l'ordre, et ce formulaire remplace l'ordre au lieu d'en ajouter un."""
+        for name in NAMES:
+            offered = {f["action"]: f for r, f in self.forms(self.call("/carte", name=name)["body"])
+                       if r == "/carte" and "sujet" in f and f.get("operation") == "ajouter"}
+            self.assertGreater(len(offered), 3)
+            for action in offered:
+                with self.subTest(joueur=name, action=action):
+                    sheet = self.form(self.call("/carte", name=name)["body"], action=action, operation="ajouter")
+                    written = self.call("/carte", sheet | ({"quantite": "1"} if "quantite" in sheet else {"nom": "Tardif"} if "nom" in sheet else {}), name=name)["body"]
+                    link = unescape(re.search(r'href="([^"]*modifier=[^"]*)"', written)[1])
+                    opened = self.call(link, name=name)
+                    self.assertEqual(opened["status"], 200)
+                    self.assertIn("Modifier l’ordre", opened["body"])
+                    changed = self.call("/carte", self.form(opened["body"], operation="modifier"), name=name)["body"]
+                    self.assertEqual(changed.count('data-ordre="'), written.count('data-ordre="'))
+                    self.call("/carte", self.form(changed, operation="enlever"), name=name)
+
     def test_compte_rendu_complet_d_un_tour(self):
         start = self.call("/bilan")["body"]
         self.assertIn("Position de départ", start)
