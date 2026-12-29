@@ -33,6 +33,11 @@
   #carte { flex: 1 1 0; border: 0; border-radius: 0; position: relative; } #dessin { min-height: 0; }
   #panneau { flex: 0 0 auto; height: 50%; border-width: 1px 0 0; border-radius: 0; padding: 0 1rem; }
   #panneau > .onglets > .volet, .pied-panneau { margin-inline: -1rem; padding-inline: 1rem; } #panneau > .onglets > .volet { flex-basis: calc(100% + 2rem); }
+  /* Le bas de la fiche ne garde que le monde suivant et les avis : l'état de l'envoi se lit dans le bouton en haut de l'écran. */
+  .pied-panneau { gap: .3rem; padding-block: .3rem; }
+  .pied-panneau > .non-envoye, .pied-panneau > p.suite, .pied-panneau > .suite > :not(a) { display: none; }
+  .pied-panneau > .suite { justify-content: flex-end; } .pied-panneau > .suite > a { min-height: 2.5rem; padding: .2rem .8rem; font-size: .88rem; }
+  .pied-panneau:not(:has(> .avis, > .suite > a)) { display: none; }
   #reglages { flex-wrap: nowrap; padding: .55rem .7rem; padding-right: 7rem; gap: .5rem; } #reglages > .menu-carte, #reglages > .tout-voir { display: none; }
   .recherche kbd { display: none; }
   .petits-outils { display: flex; gap: .4rem; position: absolute; z-index: 2; right: 0; top: 0; padding: .55rem .7rem .3rem 0; }
