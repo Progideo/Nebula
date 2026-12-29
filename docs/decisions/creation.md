@@ -153,7 +153,7 @@ est une convention du projet.
 
 - **Origine** : le propriétaire : « Comme le mode normal, il y aura toujours une partie proposée aux joueurs (à côté de la partie standard). »
 - **Règle** : une partie CRUEL est toujours ouverte. L'inscription ne demande qu'un pseudonyme. Elle commence dès le huitième inscrit, sans délai ni minimum, et la suivante ouvre aussitôt.
-  Elle suit les réglages généraux pour la durée d'un tour seulement. Lancée de force, des absents tiennent les places vides.
+  Elle suit les réglages généraux pour la durée d'un tour seulement. Lancée de force, des IA tiennent les places vides (NBL-D515).
 - **Historique** : le classement est lisible de tous ; les statistiques par classe et par joueur ne la comptent pas, car une seule classe y joue.
 - **Stockage** : valeur 2 dans la colonne `private`, qu'une version antérieure du site lit comme une partie privée. Une base existante reçoit sa première partie CRUEL à l'ouverture du site.
 - **Retour à une version antérieure** : elle ne sait pas lire une partie CRUEL commencée, qui s'arrête sans rien perdre et reprend avec la version nouvelle. Les autres parties continuent.

@@ -21,6 +21,7 @@ from nebula.ecrans.page_frame import banner, heading, hidden, plural, sign_out, 
 from nebula.ecrans.page_shell import POLICY, page
 from nebula.ecrans.replay_web import replay_screen
 from nebula.ecrans.web import _base, _response
+from nebula.ia.seats import is_virtual
 from nebula.partie.annexes import MAX_TEXT, AnnexError, Annexes
 from nebula.partie.durable import DurabilityError
 from nebula.partie.publication import PlayerAccessDenied
@@ -88,8 +89,8 @@ class ArbiterPages:
     # ------------------------------------------------------------------------------------------------ messages
 
     def _players(self, latest: int) -> list[str]:
-        """Joueurs à qui écrire : une place sans joueur n'a personne pour lire."""
-        return sorted((name for name, _ in self._source.observe(latest).roles if not self._source.member(name).startswith("absent-")), key=str.casefold)
+        """Joueurs à qui écrire : une IA ne lit pas."""
+        return sorted((name for name, _ in self._source.observe(latest).roles if not is_virtual(self._source.member(name))), key=str.casefold)
 
     def _token(self, account: str, game: str) -> str:
         return digest(self._secret, dumps((account, game, "arbitre")).encode("ascii"), "sha256").hex()

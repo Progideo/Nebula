@@ -21,6 +21,7 @@ from urllib.parse import urlsplit
 
 from nebula.comptes.access import CONFIRM, PER_SITE, RECOVER, AccessStore, canonical_address
 from nebula.comptes.access_web import with_access
+from nebula.ia.seats import is_virtual
 from nebula.partie.durable import DurableGame
 from nebula.partie.notices import LAST_REMINDER, early_reminder
 from nebula.partie.turn_records import Receipt, utc
@@ -191,7 +192,7 @@ class Site:
                 standings = app._publication.standings()
                 if standings is not None:
                     self.lobby.record_results(number, standings, {
-                        player: account for account, player in app._members.items() if not account.startswith("absent-")})
+                        player: account for account, player in app._members.items() if not is_virtual(account)})
             except Exception:
                 self._results_retry[number] = self._clock() + timedelta(hours=1)
                 _LOG.exception("partie %s : classement final non gardé, nouvel essai dans une heure", number)
@@ -253,7 +254,7 @@ class Site:
 
     def status(self) -> str:
         return "\n".join(f"partie={g.id} {'cruel' if g.cruel else 'privee' if g.private else 'publique'} {g.state.value} joueurs={g.count}"
-                         + (f" absents={g.absent}" if g.absent else "")
+                         + (f" ia={g.virtual}" if g.virtual else "")
                          + (f" tour={g.turn} cloture={g.deadline.isoformat(timespec='minutes')}" if g.turn else "")
                          for g in self.lobby.games())
 

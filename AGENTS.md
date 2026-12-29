@@ -9,6 +9,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 - Tests : `PYTHONPATH=src python3 -m unittest discover -s tests -t .`
 - Un seul fichier : `PYTHONPATH=src python3 -m unittest tests.ecrans.test_board_web`
 - Lisibilité (demande `pip install ruff==0.17.8`) : `python3 outils/controle_lisibilite.py`
+- Joueur virtuel (demande `pip install numpy`) : `PYTHONPATH=src python3 outils/entrainement_ia.py entrainer --minutes 60`
 - Partie fictive : `PYTHONPATH=src:. python3 -u tests/browser/ecran_de_jeu_fixture.py`
 
 ## Écrire pour une personne

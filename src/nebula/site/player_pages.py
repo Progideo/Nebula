@@ -63,10 +63,10 @@ class PlayerPages(LobbyFrame):
     def _own_game(self, game: Game, entry: Entry, *, first: bool) -> str:
         """`first` : l'échéance la plus proche, dont le bouton ressort."""
         over, starting = game.state is State.ENDED, game.state is State.LAUNCHING
-        absent = f' et {plural(game.absent, "absent")}' if game.absent else ""
+        virtual = f" et {game.virtual} IA" if game.virtual else ""
         name = (f'<div class="ligne-partie">{planet("ambre" if over else "autre" if game.cruel else "moi")}'
                 f'<p class="nom"><strong>{escape(game.label)}</strong>'
-                f'<small>Partie {kind(game)} · {plural(game.count, "joueur")}{absent}</small></p>'
+                f'<small>Partie {kind(game)} · {plural(game.count, "joueur")}{virtual}</small></p>'
                 f'<p>{escape(entry.pseudonym)} <span class="muted">/</span> {entry.role.capitalize()}</p>')
         if starting:
             return f"{name}<p>L’univers est en cours de création.</p></div>"

@@ -35,7 +35,7 @@ class Result:
     history: tuple[int, ...]
     account: Optional[str]
     ended: datetime
-    played: bool = True  # Faux pour une place sans joueur (« Absent »).
+    played: bool = True  # Faux pour une place tenue par une IA.
 
 
 @dataclass(frozen=True)
@@ -109,8 +109,8 @@ class Game:
     start: Optional[datetime] = None  # Départ prévu d'une partie créée.
 
     @property
-    def absent(self) -> int:
-        """Places tenues par personne dans une partie lancée de force (NBL-D408)."""
+    def virtual(self) -> int:
+        """Places tenues par une IA dans une partie lancée de force (NBL-D515)."""
         return 0 if self.state in (State.OPEN, State.CANCELLED) else max(0, self.places - self.count)
 
     @property

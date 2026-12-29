@@ -102,6 +102,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 ## NBL-D408 — Départ forcé et tours clos par un administrateur (acceptée le 25 décembre 2026)
 
 > **Remplacée en partie par NBL-D513**, le 28 décembre 2026 : l’arbitre clôt les tours de toute partie ; sans arbitre, rien ne change pour une partie lancée de force.
+> **Et par NBL-D515**, le même jour : une IA joue les places vides.
 
 - **Origine** : demande du propriétaire, « pour pouvoir tester » : « forcer le démarrage d'une partie, même avec un seul inscrit », avec
   « un univers pour 7 personnes ». Puis, sur proposition, un bouton « clore le tour maintenant ».
@@ -159,7 +160,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Écran** : `/classement` dans la partie ; l'accueil d'une partie terminée y mène. Vainqueur nommé ; à égalité de points, même
   place, sans départage (NBL-D302). L'administrateur voit le même classement sur la page de la partie, avec les classes.
 - **Courriel** : le courriel de fin part à chaque joueur qui a un compte ; il donne sa place, le vainqueur et le classement entier.
-  Une place sans joueur (« Absent ») figure au classement et ne reçoit rien.
+  Une place tenue par une IA (NBL-D515) figure au classement et ne reçoit rien.
 - **Résultats gardés** : à la fin d'une partie, le site garde son classement dans la base des comptes (table `result`) : il sert à
   l'historique et aux statistiques. Un compte supprimé y laisse son pseudonyme, détaché du compte (NBL-D418).
 - **Limites** : la carte entière de l'univers et la relecture tour par tour ne sont pas dans ce lot. Les adresses de courriel ne
@@ -285,3 +286,13 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Renommer** : tout administrateur, sur la page de la partie, quel que soit son état. Le nom paraît aussitôt partout, sans courriel aux joueurs (choix du projet).
 - **Technique** : le fichier de la partie garde le nom du départ, dont le moteur tire son hasard et auquel se rattachent les carnets. Les écrans demandent le nom actuel au site.
 - **Tests** : `tests/site/test_nom_d_une_partie.py`.
+
+## NBL-D515 — Une IA tient les places vides (acceptée le 28 décembre 2026)
+
+- **Origine** : le propriétaire : « Intégrer une IA spécifique pour pouvoir prendre la place d'un joueur », sans « dépendre d'une IA externe ». Il a choisi sur proposition une IA entraînée. Le remplacement d'un joueur qui abandonne reste à décider.
+- **Places** : celles d'un départ forcé, en standard et en CRUEL. Elle s'appelle « IA 1 », « IA 2 »… Elle figure au classement, ne compte pas dans les statistiques et ne répond à aucun message. Elle remplace les « Absents », qui ne jouaient pas ; ceux d'une partie commencée jouent dès le tour ouvert à la mise en service. Une partie déjà finie garde leur nom d'« Absents » au classement.
+- **Équité** : elle ne connaît que son rapport et sa fiche, et ses ordres passent le contrôle de tous. Elle ne devine pas le dernier tour d'une partie standard. Elle ne tire rien au sort.
+- **Méthode** : un petit réseau de neurones note chaque ordre possible ; ses réglages tiennent dans `ia/reglages.json`. Les premiers imitent un programme d'essai qui comparait ses ordres dans le moteur ; des parties contre elle-même les ont améliorés (`outils/entrainement_ia.py`). Les cartes d'entraînement couvrent toutes les tailles permises : à 7 joueurs seulement, le progrès se perdait presque entier à 24.
+- **Panne** : une erreur est journalisée et le tour passe quand même. La place est reprise au passage suivant du site ; la page d'administration compte les IA sans ordres.
+- **Limites** : ni diplomatie, ni transport de trésors. Son niveau face à des humains n'est pas mesuré.
+- **Tests** : `tests/ia/test_joueur_virtuel.py`, `tests/site/test_lobby.py`.
