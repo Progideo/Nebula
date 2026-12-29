@@ -25,6 +25,7 @@ from nebula.ia.seats import is_virtual
 from nebula.partie.durable import DurableGame
 from nebula.partie.notices import LAST_REMINDER, early_reminder
 from nebula.partie.turn_records import Receipt, utc
+from nebula.tutoriel.web import Tutorial
 from .backups import COPY_EVERY, back_up, copy_base, daily_copy
 from .game_folder import (
     _ACCESS, _GAME, RETRY_EVERY, Settings, _now, advance, arbiter_app, game_app, letters_to_referee, run_clock,
@@ -223,12 +224,15 @@ class Site:
 
     def app(self, *, mail: bool = True):
         home = urlsplit(self.base_url).path
+        tutorial = Tutorial(self.folder / "tutoriels", GameSource, self._clock, home)
         pages = LobbyPages(self.lobby, home, submissions=self.submissions, forget=self._forget,
                            letters=lambda number: letters_to_referee(self.game_folder(number), self._clock))
 
         def answer(environ, start_response):
             # /partie/N/… pour ses joueurs, /arbitre/N/… pour son seul arbitre ; le droit se vérifie à chaque demande.
             _, kind, number, *path = (*environ.get("PATH_INFO", "").split("/", 3), "", "")[:4]
+            if kind == "tutoriel":
+                return tutorial(environ, start_response)
             allowed, screens = {"partie": (self.lobby.plays, self._game_app), "arbitre": (self.lobby.arbitrates, self._arbiter_app)}.get(kind, (None, None))
             if (allowed is not None and environ["PATH_INFO"].count("/") >= 3 and number.isascii() and number.isdecimal()
                     and len(number) < 10 and str(int(number)) == number and allowed(environ["REMOTE_USER"], int(number))):
