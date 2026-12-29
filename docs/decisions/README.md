@@ -535,3 +535,4 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D513](site.md#nbl-d513--créer-une-partie-privée-ou-publique-acceptée-le-28-décembre-2026) | Créer une partie, privée ou publique |
 | [NBL-D514](site.md#nbl-d514--nom-de-chaque-partie-acceptée-le-28-décembre-2026) | Nom de chaque partie |
 | [NBL-D515](site.md#nbl-d515--une-ia-tient-les-places-vides-acceptée-le-28-décembre-2026) | Une IA tient les places vides |
+| [NBL-D516](site.md#nbl-d516--tutoriel-jouable-hors-du-hall-acceptée-le-29-décembre-2026) | Tutoriel jouable hors du hall |

@@ -95,7 +95,7 @@ class LobbyFrame:
     def _screen(self, account: str, title: str, body: str, code: Optional[str] = None, active: str = "", **head) -> str:
         """`head` : le reste du haut d'écran, voir `heading`."""
         links = [("/", "Mes parties", "outils"), ("/historique", "Historique", "historique"), ("/aide", "Aide", "aide"),
-                 ("/compte", "Mon compte", "compte")]
+                 ("/tutoriel", "Tutoriel", "vaisseau"), ("/compte", "Mon compte", "compte")]
         if self._lobby.is_administrator(account):
             links += [("/admin", "Administration", "bouclier"), ("/admin/utilisateurs", "Utilisateurs", "population")]
         bar = top_bar(f"{self._home}/", [(self._home + path, text, picture, path == active) for path, text,
