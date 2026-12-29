@@ -12,7 +12,7 @@ from nebula.comptes.access import AccessStore
 from nebula.creation.launch import CRUEL_PLAYERS, CRUEL_ROLE, Seat
 from nebula.ia import player, traits
 from nebula.ia.fleet_choices import fleet_choices
-from nebula.ia.judgement import Judgement, learned_judgement
+from nebula.ia.judgement import SETTINGS, Judgement, learned_judgement
 from nebula.ia.seats import VIRTUAL, is_virtual, play_virtual_seats
 from nebula.ia.situation import UNKNOWN_END, read_situation, remaining_turns
 from nebula.partie.durable import DurabilityError, DurableGame
@@ -201,6 +201,20 @@ class JudgementTests(unittest.TestCase):
         judge = Judgement({"a": (1.0, 0.0), "b": (0.0, 2.0)}, (1.0, -1.0))
         marks = judge.marks({"a": 100}, [{}, {"b": 100}, {"inconnu": 5}])
         self.assertEqual([round(mark, 6) for mark in marks], [1, 0, 1])
+
+    def test_les_gouts_d_une_classe_ne_valent_que_pour_elle(self):
+        judge = Judgement({}, (), {"classe_pirate": {"pille": 2.0}})
+        for role, marks in (("classe_pirate", [0, 2]), ("classe_marchand", [0, 0])):
+            self.assertEqual(judge.marks({role: 1}, [{}, {"pille": 1}]), marks)
+
+    def test_l_outil_d_entrainement_note_comme_le_site(self):
+        try:
+            from outils.entrainement_ia import Network
+        except ImportError:  # numpy ne sert qu'à l'entraînement.
+            self.skipTest("numpy absent")
+        shared, choices = {"toujours": 1, "classe_pirate": 1}, [{"rien": 1}, {"pille": 1, "deja_pille": .5}]
+        for ours, theirs in zip(learned_judgement().marks(shared, choices), Network.read(SETTINGS).marks(shared, choices)):
+            self.assertAlmostEqual(ours, theirs, places=2)
 
 
 if __name__ == "__main__":

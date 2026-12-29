@@ -85,6 +85,7 @@ class Describer:
             elif order.action is Action.PLUNDER_WORLD:
                 _add(traits, "pille", 1)
                 _add(traits, "deja_pille", min(getattr(world, "plunder_count", 0), 4) / 4)
+                _add(traits, "pille_tard", min(self.situation.state.turn, 40) / 20)
             elif order.action in (Action.EMIGRATE, Action.EMIGRATE_ROBOTS):
                 goal = self.situation.worlds[order.target]
                 _add(traits, "emigre", .5)
