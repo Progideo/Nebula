@@ -1,5 +1,6 @@
 """Un joueur virtuel donne des ordres recevables, sur ses seules connaissances, et toujours les mêmes (NBL-D515)."""
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from random import Random
@@ -10,9 +11,10 @@ from unittest.mock import patch
 from nebula.comptes.access import AccessStore
 from nebula.creation.launch import CRUEL_PLAYERS, CRUEL_ROLE, Seat
 from nebula.ia import player, traits
+from nebula.ia.fleet_choices import fleet_choices
 from nebula.ia.judgement import Judgement, learned_judgement
 from nebula.ia.seats import VIRTUAL, is_virtual, play_virtual_seats
-from nebula.ia.situation import UNKNOWN_END, remaining_turns
+from nebula.ia.situation import UNKNOWN_END, read_situation, remaining_turns
 from nebula.partie.durable import DurabilityError, DurableGame
 from nebula.regles.orders import COMPLETE_PROFILE, CRUEL_PROFILE, Action, Order
 from nebula.regles.research import CLASSES
@@ -136,6 +138,42 @@ class ChoiceTests(PlayedGame):
         with self.opened(folder) as game:
             worlds = game._state()[0].report(f"{VIRTUAL}pirate").knowledge.worlds
         self.assertGreater(sum(w.details is not None and w.details.owner == "IA pirate" for w in worlds), 1)
+
+    def orbit(self, folder, role, **ships):
+        """La situation de cette classe, avec une première flotte garnie à la main."""
+        situation = read_situation(*self.known(folder, f"{VIRTUAL}{role}"))
+        first = replace(situation.fleets[0], **ships)
+        situation.fleets = (first, *situation.fleets[1:])
+        return situation, first, situation.worlds[first.world]
+
+    def test_l_explorateur_met_en_valeur_puis_repart(self):
+        situation, fleet, _ = self.orbit(self.create(), "explorateur", vc=3)
+        kinds = {tuple(o.action for o in choice) for choice in fleet_choices(situation, fleet)}
+        self.assertIn((Action.MEVA, Action.MOVE), kinds)
+
+    def test_le_marchand_ne_livre_que_ce_qui_rapporte(self):
+        situation, fleet, world = self.orbit(self.create(), "marchand", vt=10, cargo_mp=10)
+        situation.worlds[world.id] = replace(world, owner=None, industries=2)
+        amounts = {o.amount for choice in fleet_choices(situation, fleet) for o in choice
+                   if o.action is Action.UNLOAD_MP}
+        self.assertEqual(amounts, {None, 4})
+
+    def test_le_marchand_repartit_ses_vaisseaux(self):
+        situation, fleet, _ = self.orbit(self.create(), "marchand", vt=10)
+        shared = next(choice for choice in fleet_choices(situation, fleet)
+                      if choice and choice[0].action is Action.TRANSFER_VT)
+        situation.launch(shared)
+        self.assertEqual(sum(f.vt for f in situation.fleets), 10)
+        self.assertGreater(sum(f.vt > 0 for f in situation.fleets), 1)
+
+    def test_le_missionnaire_declare_un_seul_jihad(self):
+        folder, account, found = self.create(), f"{VIRTUAL}missionnaire", []
+        for _ in range(10):
+            sent = self.orders(folder, self.turn(folder)).get(account, ())
+            found += [order.target for order in sent if order.action is Action.DECLARE_JIHAD]
+        met = self.known(folder, account)[0].knowledge.encounters
+        self.assertEqual(len(found), 1)
+        self.assertIn(found[0], met)
 
     def test_le_dernier_tour_secret_n_est_pas_devine(self):
         self.assertEqual([remaining_turns(CRUEL_PROFILE, turn) for turn in (1, 20)], [20, 1])

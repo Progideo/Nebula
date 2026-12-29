@@ -7,7 +7,7 @@ Un trait absent vaut zéro. Changer un trait, ou son échelle, demande de refair
 from collections import Counter
 from math import log2
 
-from nebula.regles.orders import Action, Order
+from nebula.regles.orders import Action, Order, is_cruel
 from nebula.regles.state import Fleet, World
 from .situation import Situation, fleet_cargo, production_units
 from .world_choices import Choice
@@ -21,7 +21,7 @@ _WORLD_SPENDING = {
 }
 _SIMPLE = {
     Action.FIRE_PROTECTIONS: "tire_protections", Action.TRANSFER_VC_TO_VI: "vc_en_vi", Action.FIRE_VI: "vi_tirent",
-    Action.FIRE_VP: "vp_tirent", Action.PLUNDER_WORLD: "pille", Action.CONVERT_VI_TO_INDUSTRY: "vi_en_industries",
+    Action.FIRE_VP: "vp_tirent", Action.CONVERT_VI_TO_INDUSTRY: "vi_en_industries",
     Action.TRANSFER_VI_TO_FLEET: "vi_en_vc", Action.ROBOTS_TO_VC: "robots_en_vc", Action.CONVERT_VC_TO_VT: "vc_en_vt",
     Action.UNLOAD_POPULATION: "debarque", Action.BUILD_BOMB: "construit_bombe",
 }
@@ -29,12 +29,13 @@ _SIMPLE = {
 
 def shared_traits(situation: Situation) -> Traits:
     """Ce que tous les choix du tour ont en commun : l'avancement du joueur et sa classe."""
-    me, armed = situation.me, [f for f in situation.fleets if f.vc + f.vt]
+    me, cruel, armed = situation.me, is_cruel(situation.state.profile), [f for f in situation.fleets if f.vc + f.vt]
     return {
         "toujours": 1, "tour": min(situation.state.turn, 40) / 20, "reste": situation.remaining / 20,
         "dernier_tour": float(situation.last), "mondes": len(situation.mine) / 20, "flottes": len(armed) / 10,
         "vaisseaux": min(sum(f.vc for f in armed), 300) / 100, "dep": me.dep / 5, "att": me.att / 6,
-        "def": me.defence / 6, "car": me.car / 4, f"classe_{me.role}": 1,
+        "def": me.defence / 6, "car": me.car / 4,
+        f"classe_{me.role}": float(not cruel), "cruel": float(cruel),
     }
 
 
@@ -81,6 +82,9 @@ class Describer:
                 _add(traits, _WORLD_SPENDING[order.action], (order.amount or 0) / units)
                 if order.action is Action.BUILD_VC:
                     _add(traits, "vc_repartis", .25)
+            elif order.action is Action.PLUNDER_WORLD:
+                _add(traits, "pille", 1)
+                _add(traits, "deja_pille", min(getattr(world, "plunder_count", 0), 4) / 4)
             elif order.action in (Action.EMIGRATE, Action.EMIGRATE_ROBOTS):
                 goal = self.situation.worlds[order.target]
                 _add(traits, "emigre", .5)
@@ -123,6 +127,10 @@ class Describer:
             "prise_libre": float(capture and free),
             "prise_neutre": goal.population / 100 * (capture and free and goal.owner is None),
         }
+        if now.me.role == "explorateur":
+            traits["but_a_observer"] = max(0, 4 - now.improved.get(goal_id, 0)) / 4 * (goal_id not in now.observed)
+        if now.foe is not None:
+            traits["but_jihad"] = float(goal.owner == now.foe)
         cargo = fleet_cargo(now, fleet) if loading else fleet.cargo_mp
         if cargo:
             traits["porte_aux_ateliers"] = cargo / 20 * (goal_id in now.workshops)
@@ -134,15 +142,18 @@ class Describer:
         now, world = self.situation, self.situation.worlds[fleet.world]
         if order.action is Action.UNLOAD_MP:
             own = world.owner == now.me.id
-            traits["livre" if not own else "decharge"] = min(fleet.cargo_mp, 40 if own else 2 * world.industries) / 20
+            shed = min(fleet.cargo_mp, order.amount or fleet.cargo_mp)
+            traits["garde_des_mp"] = (fleet.cargo_mp - shed) / 20
+            traits["livre" if not own else "decharge"] = min(shed, 40 if own else 2 * world.industries) / 20
             traits["decharge_a_l_atelier"] = float(own and world.id in now.workshops)
         elif order.action is Action.LOAD_MP:
             traits["charge"] = order.amount / max(1, fleet_cargo(now, fleet))
         elif order.action is Action.FIRE:
             other = next(f for f in now.armed_fleets(world.id) if f.id == order.target)
             traits |= {"tire": 1, "tire_avantage": max(-2, min(2, (fleet.vc - other.vc - other.vt) / 20)),
-                       "tire_neutre": float(other.owner is None)}
-        elif order.action is Action.TRANSFER_VC:
+                       "tire_neutre": float(other.owner is None),
+                       "tire_jihad": float(now.foe is not None and other.owner == now.foe)}
+        elif order.action in (Action.TRANSFER_VC, Action.TRANSFER_VT):
             _add(traits, "garnit", .5)
         elif order.action is Action.MEVA:
             traits["met_en_valeur" if order.target == "P" else "ouvre_une_mine"] = order.amount / 4
