@@ -6,15 +6,17 @@ jamais ici.
 
 from collections import deque
 from dataclasses import dataclass, field, replace
-from typing import Optional
+from typing import Iterable, Optional
 
 from nebula.partie.forecast import suppose
 from nebula.partie.known_worlds import BlackHoleIntel
 from nebula.partie.own_fiche import OwnFiche
 from nebula.partie.publication import PublishedReport
-from nebula.regles.orders import CRUEL_TURNS, Profile, is_cruel
+from nebula.regles.orders import CRUEL_TURNS, Action, Order, Profile, is_cruel
 from nebula.regles.state import Fleet, Player, Snapshot, World
 
+# Ordres d'un monde qui garnissent une flotte, et ce que coûte un vaisseau.
+BUILT = {Action.BUILD_VC: 1, Action.BUILD_VT: 1, Action.ROBOTS_TO_VC: 2, Action.TRANSFER_VI_TO_FLEET: 1}
 UNKNOWN_END = 12  # Tours supposés restants quand le dernier tour est secret.
 
 
@@ -48,6 +50,19 @@ class Situation:
                           or frozenset(w.id for w in self.mine if w.industries))
         enemies = [f for fleets in self.others.values() for f in fleets if f.owner is not None and f.vc]
         self.threatened = frozenset(place for f in enemies for place in (f.world, *self.links.get(f.world, ())))
+
+    def launch(self, choice: Iterable[Order]) -> None:
+        """Garnit mes flottes comme le font ces ordres : des vaisseaux construits ou reçus partent dans le même tour."""
+        for order in choice:
+            if order.action in BUILT:
+                ships = order.amount // BUILT[order.action]
+                self._fill(order.target, **{"vt" if order.action is Action.BUILD_VT else "vc": ships})
+            elif order.action is Action.TRANSFER_VC:
+                self._fill(order.subject, vc=-order.amount)
+                self._fill(order.target, vc=order.amount)
+
+    def _fill(self, fleet: str, vc: int = 0, vt: int = 0) -> None:
+        self.fleets = tuple(replace(f, vc=f.vc + vc, vt=f.vt + vt) if f.id == fleet else f for f in self.fleets)
 
     def distance(self, start: str, goals: frozenset[str]) -> int:
         """Sauts jusqu'au plus proche des mondes `goals`, sans passer par un trou noir. 9 : au moins neuf, ou jamais."""

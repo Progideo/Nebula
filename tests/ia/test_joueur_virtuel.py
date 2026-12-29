@@ -129,6 +129,14 @@ class ChoiceTests(PlayedGame):
         known = self.known(self.create(), f"{VIRTUAL}pirate")
         self.assertEqual(player.virtual_orders(*known), player.virtual_orders(*known))
 
+    def test_des_vaisseaux_construits_partent_le_meme_tour(self):
+        """Au tour 1, toutes les flottes sont vides : sans cela, l'IA ne prendrait aucun monde avant le tour 2."""
+        folder = self.create()
+        self.turn(folder)
+        with self.opened(folder) as game:
+            worlds = game._state()[0].report(f"{VIRTUAL}pirate").knowledge.worlds
+        self.assertGreater(sum(w.details is not None and w.details.owner == "IA pirate" for w in worlds), 1)
+
     def test_le_dernier_tour_secret_n_est_pas_devine(self):
         self.assertEqual([remaining_turns(CRUEL_PROFILE, turn) for turn in (1, 20)], [20, 1])
         self.assertEqual({remaining_turns(COMPLETE_PROFILE, turn) for turn in (1, 20, 40)}, {UNKNOWN_END})
