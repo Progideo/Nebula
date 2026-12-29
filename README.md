@@ -40,6 +40,7 @@ GitHub Actions lance la même suite en trois parts (`tests/part_de_suite.py`) et
 | --- | --- |
 | comprendre comment le code s’organise | [L’architecture](docs/architecture.md) |
 | traduire VC, MEVA ou ONR | [Le lexique](docs/lexique.md) |
+| jouer seul ou écrire un scénario | [Le tutoriel](docs/guides/tutoriel.md) |
 | changer une règle ou un écran | [Changer une règle](docs/guides/changer-une-regle.md) |
 | installer ou administrer le site | [Héberger une partie](docs/guides/hebergement.md) |
 | revenir à une sauvegarde | [Revenir à une sauvegarde](docs/guides/hebergement.md#revenir-à-une-sauvegarde) |

@@ -12,5 +12,7 @@
 !src/nebula/ecrans/charte/*.css
 !src/nebula/ecrans/charte/*.js
 !src/nebula/comptes/*.py
+!src/nebula/tutoriel/*.py
+!src/nebula/tutoriel/scenarios/*.py
 !src/nebula/site/*.py
 !src/nebula/comptes/mots-de-passe-courants.txt

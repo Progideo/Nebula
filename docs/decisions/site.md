@@ -298,3 +298,12 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Face aux humains** : comparée aux 344 joueurs de treize parties d'origine, mêmes départs et mêmes classes, sur les quatre premiers tours. Au quatrième, elle a 95 % de leurs points et 14 mondes au lieu de 17.
 - **Limites** : ni diplomatie, ni transport de trésors. Après le quatrième tour, son niveau face à des humains n'est pas mesuré.
 - **Tests** : `tests/ia/test_joueur_virtuel.py`, `tests/site/test_lobby.py`.
+
+## NBL-D516 — Tutoriel jouable hors du hall (acceptée le 29 décembre 2026)
+
+Un débutant doit pouvoir essayer les vrais ordres et lire leurs effets seul, à son rythme.
+Le site confie `/tutoriel` au [guide](../guides/tutoriel.md) après connexion. Chaque scénario garde une partie par compte sous `tutoriels/`.
+Les écrans et le moteur reçoivent des comptes fictifs. Le guide suit les lectures, le brouillon et l’envoi sans imposer d’ordre.
+Le joueur clôt lui-même. Le hall ignore cette partie, y compris pour les classements du site, les échéances et le courrier.
+On peut refaire le dernier tour. Un scénario modifié ou trente jours sans visite font repartir du début.
+Les essais de `tests/tutoriel/` et `tests/browser/recette_tutoriel.test.cjs` couvrent le parcours, l’isolement et la reprise.

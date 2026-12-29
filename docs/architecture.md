@@ -35,6 +35,7 @@ Leurs aides, parties tirées au sort et situations de départ, sont dans `tests/
 | `creation/` | Tirer l’univers, les départs et les trésors | `launch.py`, `archive_galaxy.py`, `start_setup.py`, `first_turn.py` |
 | `ecrans/` | Montrer les pages et lire les formulaires | `board_web.py`, `desk.py`, `board_html.py`, `page_shell.py` |
 | `comptes/` | Connexion, mots de passe, courriels | `access.py`, `access_web.py`, `courier.py` |
+| `tutoriel/` | Guider une partie privée hors du hall | `web.py`, `games.py`, `progress.py`, `scenarios/general.py` |
 | `site/` | Réunir plusieurs parties et leurs inscriptions | `game_folder.py`, `site.py`, `lobby.py`, `lobby_web.py` |
 
 `service.py`, hors des dossiers, est la commande qui lance le tout : `python3 -m nebula.service`. Le serveur l’emploie, son adresse ne change pas.
@@ -105,5 +106,7 @@ nombres, `ia/judgement.py` les note avec les réglages appris de `ia/reglages.js
 | `parties/N/carnets.sqlite3` | Les notes privées et les fichiers chargés |
 | `parties/N/avis.sqlite3` | Les avis de tour préparés |
 | `parties/N/reglages.json` | Les réglages de la partie : échéances, durée d’un tour |
+| `tutoriels/scénario/empreinte/reprise.json` | Version du scénario, tour demandé et dossiers à ouvrir ou à restaurer |
+| `tutoriels/scénario/empreinte/dossier/` | Partie en cours ou copie du tour précédent avec `partie.sqlite3`, `brouillons.sqlite3`, `conversations.sqlite3` et `carnets.sqlite3` |
 
 Une partie seule, sans site, garde aussi ses comptes dans son propre dossier. Les copies quotidiennes vont dans `sauvegardes/`, à côté du dossier servi.
