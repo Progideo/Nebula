@@ -8,6 +8,8 @@ Les réglages sont dans src/nebula/ia/reglages.json. Méthode : une stratégie d
 variantes tirées au hasard autour des réglages actuels jouent des parties, chacune face à la variante opposée, à places
 échangées. Les réglages avancent vers celles qui marquent le plus. Une partie sur deux est en CRUEL, l'autre en
 standard, avec les sept classes. Les cartes, leur taille, le nombre de joueurs et la durée varient.
+
+Les goûts de chaque classe ne changent pas ici : ils ont été appris sur de vraies parties, hors du dépôt (NBL-D515).
 """
 
 import argparse
@@ -47,8 +49,9 @@ H = datetime(2030, 1, 1, tzinfo=timezone.utc)
 class Network:
     """Les réglages sous forme de tableau, pour noter vite et pour les faire varier d'un bloc."""
 
-    def __init__(self, names: tuple[str, ...], values: np.ndarray):
-        self.names, self.values = names, values.astype(np.float32)
+    def __init__(self, names: tuple[str, ...], values: np.ndarray, tastes: dict[str, np.ndarray]):
+        """`tastes` : par classe, un nombre par trait. Un duel ne les change pas."""
+        self.names, self.values, self.tastes = names, values.astype(np.float32), tastes
         self._rank = {name: rank for rank, name in enumerate(names)}
         self._votes = self.values[-NEURONS:]
         self._rows = self.values[:-NEURONS].reshape(len(names), NEURONS)
@@ -57,14 +60,19 @@ class Network:
     def read(cls, path: Path) -> "Network":
         stored = json.loads(path.read_text("utf-8"))
         names = tuple(sorted(stored["traits"]))
-        return cls(names, np.array([x for name in names for x in stored["traits"][name]] + stored["votes"]))
+        tastes = {role: np.array([own.get(name, 0) for name in names], dtype=np.float32)
+                  for role, own in stored["gouts"].items()}
+        return cls(names, np.array([x for name in names for x in stored["traits"][name]] + stored["votes"]), tastes)
 
     def write(self, path: Path) -> None:
         """Un trait par ligne, pour que Git montre ce qui change."""
         rows = [f'  {json.dumps(name)}: {json.dumps([round(float(x), 4) for x in row])}'
                 for name, row in zip(self.names, self._rows)]
         votes = json.dumps([round(float(x), 4) for x in self._votes])
-        path.write_text('{\n "traits": {\n' + ",\n".join(rows) + f'\n }},\n "votes": {votes}\n}}\n', "utf-8")
+        own = [f"  {json.dumps(role)}: " + json.dumps({name: round(float(x), 3) for name, x in zip(self.names, row)
+                                                       if abs(x) >= .001}) for role, row in sorted(self.tastes.items())]
+        path.write_text('{\n "traits": {\n' + ",\n".join(rows) + '\n },\n "gouts": {\n' + ",\n".join(own)
+                        + f'\n }},\n "votes": {votes}\n}}\n', "utf-8")
 
     def marks(self, shared, choices) -> list[float]:
         """Même calcul que `Judgement.marks`."""
@@ -77,7 +85,9 @@ class Network:
         for name, value in shared.items():
             if name in self._rank:
                 common[self._rank[name]] = value
-        return (np.tanh(table @ self._rows + common @ self._rows) @ self._votes).tolist()
+        notes = np.tanh(table @ self._rows + common @ self._rows) @ self._votes
+        role = next((role for role in self.tastes if shared.get(role)), None)
+        return (notes if role is None else notes + table @ self.tastes[role]).tolist()
 
 
 # ---------------------------------------------------------------------------------------------- jouer
@@ -152,9 +162,10 @@ def _noise(seed: int, size: int) -> np.ndarray:
 
 
 def _trial(task):
-    names, values, spread, seed, number, cruel = task
-    shift = spread * _noise(seed, len(values))
-    return duel(Network(names, values + shift), Network(names, values - shift), number, cruel, seed)
+    network, spread, seed, number, cruel = task
+    shift = spread * _noise(seed, len(network.values))
+    first, second = (Network(network.names, network.values + side * shift, network.tastes) for side in (1, -1))
+    return duel(first, second, number, cruel, seed)
 
 
 def train(network: Network, options) -> Network:
@@ -164,19 +175,20 @@ def train(network: Network, options) -> Network:
     with ProcessPoolExecutor(options.processus) as pool:
         while monotonic() < end:
             generation += 1
-            tasks = [(network.names, best, options.ecart, int(rng.integers(1 << 31)), int(rng.integers(1, MAPS + 1)),
+            network = Network(network.names, best, network.tastes)
+            tasks = [(network, options.ecart, int(rng.integers(1 << 31)), int(rng.integers(1, MAPS + 1)),
                       rank % 2 == 0) for rank in range(options.variantes)]
             trials = list(pool.map(_trial, tasks))
             gains = np.array([_gain(trial, task[-1], scale) for trial, task in zip(trials, tasks)])
             gains /= np.abs(gains).mean() + 1e-9
-            slope = sum(gain * _noise(task[3], len(best)) for gain, task in zip(gains, tasks)) / len(tasks)
+            slope = sum(gain * _noise(task[2], len(best)) for gain, task in zip(gains, tasks)) / len(tasks)
             speed, energy = .9 * speed + .1 * slope, .99 * energy + .01 * slope ** 2
             step = speed / (1 - .9 ** generation) / (np.sqrt(energy / (1 - .99 ** generation)) + 1e-8)
             best = (best + options.pas * step).astype(np.float32)
             if generation % 10 == 0:
-                Network(network.names, best).write(options.sortie)
+                Network(network.names, best, network.tastes).write(options.sortie)
                 print(generation, {key: round(value) for key, value in sorted(scale.items())}, flush=True)
-    return Network(network.names, best)
+    return Network(network.names, best, network.tastes)
 
 
 def _gain(trial, cruel: bool, scale: dict) -> float:
@@ -221,7 +233,8 @@ def main() -> None:
     if options.action == "comparer":
         return compare(network, Network.read(options.autre), options)
     if options.zero:
-        network = Network(network.names, np.random.default_rng(options.graine).normal(size=len(network.values)) * .1)
+        network.values = np.random.default_rng(options.graine).normal(size=len(network.values)).astype(np.float32) * .1
+        network = Network(network.names, network.values, {})
     train(network, options).write(options.sortie)
 
 

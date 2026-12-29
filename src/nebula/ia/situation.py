@@ -32,6 +32,8 @@ class Situation:
     fresh: frozenset[str]  # Mondes que montre le dernier rapport.
     fleets: tuple[Fleet, ...]  # Les miennes.
     others: dict[str, list[Fleet]]  # Flottes armées des autres, neutres comprises, par monde.
+    met: frozenset[str]  # Joueurs déjà rencontrés.
+    foe: Optional[str]  # Cible de mon Jihad.
     _distances: dict[frozenset[str], dict[str, int]] = field(default_factory=dict)
 
     @property
@@ -49,6 +51,9 @@ class Situation:
         self.workshops = (frozenset(w.id for w in self.mine if w.industries >= 3 and w.industries > w.mp * .6)
                           or frozenset(w.id for w in self.mine if w.industries))
         enemies = [f for fleets in self.others.values() for f in fleets if f.owner is not None and f.vc]
+        self.observed = next((frozenset(e.observed) for e in self.state.exploration.explorers if e.player == name),
+                             frozenset())
+        self.improved = dict(self.state.exploration.counts)  # Observations et mises en valeur déjà faites, par monde.
         self.threatened = frozenset(place for f in enemies for place in (f.world, *self.links.get(f.world, ())))
 
     def launch(self, choice: Iterable[Order]) -> None:
@@ -60,6 +65,9 @@ class Situation:
             elif order.action is Action.TRANSFER_VC:
                 self._fill(order.subject, vc=-order.amount)
                 self._fill(order.target, vc=order.amount)
+            elif order.action is Action.TRANSFER_VT:
+                self._fill(order.subject, vt=-order.amount)
+                self._fill(order.target, vt=order.amount)
 
     def _fill(self, fleet: str, vc: int = 0, vt: int = 0) -> None:
         self.fleets = tuple(replace(f, vc=f.vc + vc, vt=f.vt + vt) if f.id == fleet else f for f in self.fleets)
@@ -118,7 +126,8 @@ def read_situation(report: PublishedReport, profile: Profile, fiche: OwnFiche) -
         frozenset(w.id for w in state.worlds if w.kind == "trou_noir"),
         frozenset(w.id for w in report.knowledge.worlds if w.details is None and not isinstance(w, BlackHoleIntel)),
         frozenset(fresh),
-        tuple(f for f in state.fleets if f.owner == me.id), others)
+        tuple(f for f in state.fleets if f.owner == me.id), others,
+        frozenset(report.knowledge.encounters) - {me.id}, fiche.jihad.target if fiche.jihad else None)
 
 
 def remaining_turns(profile: Profile, turn: int) -> int:

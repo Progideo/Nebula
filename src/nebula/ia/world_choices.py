@@ -36,7 +36,7 @@ def world_choices(situation: Situation, world: World) -> list[Choice]:
     choices += _protections(situation, world, present)
     if (situation.me.role == "pirate" or situation.last) and getattr(world, "plunder_countdown", 0) <= 1:
         plunder = order(situation, Action.PLUNDER_WORLD, world.id)
-        choices += [(plunder,), *((*choice, plunder) for choice in choices[1:2])]
+        choices += [(*choice, plunder) for choice in choices]
     return choices
 
 

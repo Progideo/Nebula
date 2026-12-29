@@ -9,6 +9,7 @@ from .world_choices import Choice, order
 
 NEAREST = 9  # Destinations gardées parmi celles à portée.
 BOMB_COST = 25  # VC changés en une bombe.
+MOST_IMPROVED = 8  # Mises en valeur qu'un monde accepte.
 
 
 def fleet_choices(situation: Situation, fleet: Fleet) -> list[Choice]:
@@ -21,7 +22,7 @@ def fleet_choices(situation: Situation, fleet: Fleet) -> list[Choice]:
         choices += [first, *((*first, move) for move in moves)]
     choices += _attacks(situation, fleet, world)
     choices += _reinforcements(situation, fleet, world, moves)
-    choices += _class_orders(situation, fleet, world)
+    choices += _class_orders(situation, fleet, world, moves)
     return choices
 
 
@@ -73,7 +74,9 @@ def _cargo_orders(situation: Situation, fleet: Fleet, world: World) -> list[Choi
     """Ce qui peut précéder un départ : décharger, charger."""
     merchant, own = situation.me.role == "marchand", world.owner == situation.me.id
     if fleet.cargo_mp:
-        return [(order(situation, Action.UNLOAD_MP, fleet.id),)] if own or merchant and world.industries else []
+        paid = 2 * world.industries  # Au-delà, une livraison ne rapporte rien : le reste sert au monde suivant.
+        part = [(order(situation, Action.UNLOAD_MP, fleet.id, amount=paid),)] if 0 < paid < fleet.cargo_mp else []
+        return [(order(situation, Action.UNLOAD_MP, fleet.id),)] + part * (not own) if own or merchant and paid else []
     spare = world.mp - (0 if merchant else min(world.industries, world.population))
     amount = min(spare, fleet_cargo(situation, fleet))
     return [(order(situation, Action.LOAD_MP, fleet.id, amount=amount),)] if own and amount > 0 else []
@@ -94,6 +97,9 @@ def _reinforcements(situation: Situation, fleet: Fleet, world: World, moves: lis
         share = fleet.vc // (len(empty) + 1)
         gifts = tuple(order(situation, Action.TRANSFER_VC, fleet.id, other.id, share) for other in empty)
         choices += [gifts, *((*gifts, move) for move in moves[:3])]
+    if empty and situation.me.role == "marchand" and fleet.vt > len(empty) and not fleet.cargo_mp:
+        share = fleet.vt // (len(empty) + 1)  # Plusieurs petites flottes livrent plus de mondes.
+        choices.append(tuple(order(situation, Action.TRANSFER_VT, fleet.id, other.id, share) for other in empty))
     if world.owner == situation.me.id and fleet.vc >= 4:
         choices.append((order(situation, Action.TRANSFER_VC_TO_VI, fleet.id, amount=4),))
     if world.owner is None and not world.population and carried_people(situation, fleet.id):
@@ -106,11 +112,20 @@ def robots_needed(world: World) -> int:
     return (world.population // 4 + 3) // 2 * 2
 
 
-def _class_orders(situation: Situation, fleet: Fleet, world: World) -> list[Choice]:
+def _improvements(situation: Situation, fleet: Fleet, world: World, moves: list[Order]) -> list[Choice]:
+    """Mettre en valeur, puis repartir avec les vaisseaux qui restent."""
+    room, choices = min(fleet.vc, MOST_IMPROVED - situation.improved.get(world.id, 0)), []
+    for amount in sorted({size for size in (1, 2, 4, room) if 0 < size <= room}):
+        for kind in ("P", "CM"):
+            meva = order(situation, Action.MEVA, fleet.id, kind, amount)
+            choices += [(meva,), *((meva, move) for move in moves[:3] if fleet.vc + fleet.vt > amount)]
+    return choices
+
+
+def _class_orders(situation: Situation, fleet: Fleet, world: World, moves: list[Order]) -> list[Choice]:
     role = situation.me.role
-    if role == "explorateur" and fleet.vc > 2:
-        return [(order(situation, Action.MEVA, fleet.id, kind, amount),)
-                for kind in ("P", "CM") for amount in (1, 2, 4)]
+    if role == "explorateur":
+        return _improvements(situation, fleet, world, moves)
     if role == "marchand" and fleet.vc > 4:
         return [(order(situation, Action.CONVERT_VC_TO_VT, fleet.id, amount=fleet.vc // 2),)]
     if role != "robotron":
