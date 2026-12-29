@@ -156,7 +156,8 @@ def _topics(role, cruel: bool, diplomacy: bool) -> tuple[tuple[str, str, str], .
          '<p><strong>Ensuite</strong>, les matières premières manquent vite : votre mine en donne 2 par tour pour 30 industries. '
          'Prenez des mondes miniers et rapportez leurs MP à votre monde de départ.</p>')),
         ("reperes", "S’y retrouver", topic("S’y retrouver", '<ul><li>Sur la carte, <strong>Monde suivant à traiter</strong> mène d’un monde sans ordre à l’autre. '
-         '« Rien à faire ici » le retire de la liste pour ce tour ; sur téléphone, c’est « Écarter », sous « Ordres », « À vérifier ».</li>'
+         '« Rien à faire ici » le retire de la liste pour ce tour. '
+         'Sur téléphone, c’est « Écarter », sous « Ordres », « À vérifier ».</li>'
          '<li>Vous préférez écrire vos ordres comme dans Nebutil ? '
          'Sur la carte, onglet <strong>Ordres</strong>, choisissez '
          '<strong>Legacy</strong> : tous vos ordres tiennent dans un texte rangé par monde, '
