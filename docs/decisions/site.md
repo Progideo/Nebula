@@ -294,7 +294,9 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Équité** : elle ne connaît que son rapport et sa fiche, et ses ordres passent le contrôle de tous. Elle ne devine pas le dernier tour d'une partie standard. Elle ne tire rien au sort.
 - **Méthode** : un petit réseau de neurones note chaque ordre possible ; ses réglages tiennent dans `ia/reglages.json`. Les premiers imitent un programme d'essai qui comparait ses ordres dans le moteur ; des parties contre elle-même les ont améliorés (`outils/entrainement_ia.py`). Les cartes d'entraînement couvrent toutes les tailles permises : à 7 joueurs seulement, le progrès se perdait presque entier à 24.
 - **Panne** : une erreur est journalisée et le tour passe quand même. La place est reprise au passage suivant du site ; la page d'administration compte les IA sans ordres.
-- **Limites** : ni diplomatie, ni transport de trésors. Son niveau face à des humains n'est pas mesuré.
+- **Départs** (29 décembre 2026) : une flotte garnie pendant le tour part le même tour, comme chez les joueurs. L'IA l'ignorait et ne prenait aucun monde au tour 1.
+- **Face aux humains** : comparée aux 344 joueurs de treize parties d'origine, mêmes départs et mêmes classes, sur les quatre premiers tours. Au quatrième, elle a 95 % de leurs points et 14 mondes au lieu de 17.
+- **Limites** : ni diplomatie, ni transport de trésors. Après le quatrième tour, son niveau face à des humains n'est pas mesuré.
 - **Tests** : `tests/ia/test_joueur_virtuel.py`, `tests/site/test_lobby.py`.
 
 ## NBL-D516 — Tutoriel jouable hors du hall (acceptée le 29 décembre 2026)

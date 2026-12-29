@@ -30,6 +30,7 @@ def virtual_orders(report: PublishedReport, profile: Profile, fiche: OwnFiche,
         best = choices[max(range(len(choices)), key=notes.__getitem__)]
         describer.commit(best)
         chosen += best
+        situation.launch(best)
     return tuple(replace(order, id=f"o{rank:03d}") for rank, order in enumerate(chosen, 1))
 
 
@@ -42,7 +43,10 @@ def _decisions(situation: Situation, describer: Describer) -> Iterator[tuple[Tra
         choices = world_choices(situation, world)
         if len(choices) > 1:
             yield world_traits(situation, world), choices, lambda choice, world=world: describer.world(world, choice)
-    for fleet in sorted(situation.fleets, key=size):
+    waiting = {fleet.id for fleet in situation.fleets}
+    while waiting:  # Relues à chaque fois : les choix déjà faits ont pu les garnir.
+        fleet = min((f for f in situation.fleets if f.id in waiting), key=size)
+        waiting.remove(fleet.id)
         choices = fleet_choices(situation, fleet)
         if len(choices) > 1:
             yield fleet_traits(situation, fleet), choices, lambda choice, fleet=fleet: describer.fleet(fleet, choice)
