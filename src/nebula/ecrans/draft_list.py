@@ -132,19 +132,24 @@ def suggestion_list(desk) -> str:
     return f'<ul class="rappels">{"".join(rows)}</ul>' if rows else '<p class="muted">Aucune suggestion.</p>'
 
 
+def changed_notice(desk) -> str:
+    """En tête de l'onglet « Ordres », dans les deux modes : sur téléphone, le bas de la fiche ne le dit pas."""
+    if not desk.open or desk.sent != "modifie" or desk.context.receipt is None:
+        return ""
+    return banner("condition", "Brouillon modifié", f"La version {desk.context.receipt.revision} reste valable "
+                  "à la clôture tant que vous n’avez pas renvoyé vos ordres.")
+
+
 def orders_panel(desk, *, opened: bool = False) -> str:
     """`opened` : un rappel vient d'être écarté, la liste des rappels reste dépliée."""
     if desk.draft is None:
         return '<p class="muted">Aucun ordre à donner sur ce rapport.</p>'
-    changed = send = ""
-    if desk.open and desk.sent == "modifie" and desk.context.receipt is not None:
-        changed = banner("condition", "Brouillon modifié", f"La version {desk.context.receipt.revision} reste valable "
-                         "à la clôture tant que vous n’avez pas renvoyé vos ordres.")
+    send = ""
     if desk.open:
         simulate = action_link(f"{desk.base}/simulation", "Simuler le tour", "recherche", "bouton")
         review = action_link(f"{desk.base}/envoi", "Relire et envoyer mes ordres", "envoyer", "bouton principal")
         send = f'<div class="gros-boutons">{simulate}{review}</div>'
-    return (f'{changed}{order_list(desk, "ordres")}<details class="pli">'
+    return (f'{order_list(desk, "ordres")}<details class="pli">'
             f'<summary>Suggestions{icon("chevron", "chevron")}</summary>{suggestion_list(desk)}</details>'
             f'<details class="pli"{" open" if opened else ""}>'
             f'<summary>À vérifier{icon("chevron", "chevron")}</summary>{reminder_list(desk, "ordres")}</details>{send}')

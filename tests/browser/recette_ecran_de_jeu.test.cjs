@@ -274,6 +274,17 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   const page = await enter(browser, links[0], phone, problems);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   assert.ok(await fits());
+  // Le bas de la fiche tient en une ligne : « Monde suivant », assez haut pour le doigt (NBL-D517).
+  const board = new URL("/carte", page.url()).href, foot = page.locator(".pied-panneau");
+  const elsewhere = await page.locator("a.monde:not([aria-current])").first().getAttribute("href");
+  await page.goto(new URL(elsewhere, board).href);
+  assert.match(await foot.innerText(), /^\s*Monde suivant à traiter \(\d+\)\s*$/);
+  assert.ok((await foot.boundingBox()).height <= 56);
+  assert.ok((await foot.getByRole("link").boundingBox()).height >= 40);
+  await page.setViewportSize({ width: 664, height: 390 });  // Téléphone couché.
+  assert.ok((await foot.boundingBox()).height <= 56);
+  await page.setViewportSize(phone.viewport);
+  await page.goto(board);
   await page.locator('a.monde[aria-current="true"]').tap();
   await page.locator(".monde-tete h2").waitFor();
   await page.locator("label.tuile", { hasText: "Industries" }).first().tap();
@@ -293,6 +304,10 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   await rise();
   assert.deepEqual(await page.evaluate(seen), [true, true]);
   assert.ok(await fits());
+  // L'avis lu, plus aucun monde n'attend : le bas de la fiche disparaît. L'ordre non envoyé se lit en haut.
+  await page.goto(board);
+  assert.equal(await foot.isVisible(), false);
+  assert.match(await page.locator("#entete .envoyer").innerText(), /Mes ordres · 1\s+Rien d’envoyé/);
   if (process.env.NEBULA_CAPTURES) await page.screenshot({ path: path.join(process.env.NEBULA_CAPTURES, `telephone-${engine}.png`) });
   // Repliée, la feuille laisse la carte ; choisir un monde la rouvre. En grand, elle prend la place de la carte.
   const height = choice => page.locator(choice).evaluate(node => node.getBoundingClientRect().height);
