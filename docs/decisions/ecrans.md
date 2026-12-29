@@ -405,5 +405,5 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 
 - **Origine** : le propriétaire : « Sur téléphone portable, la zone "X ordres au brouillon, rien d'envoyer... Relire et Envoyer.. Monde suivant" prend énormément de place. Il faut la masquer complétement, ou bien laisser uniquement "Monde suivant". » Complète NBL-D497.
 - **Décision** : sous 960 pixels de large, le bas de la fiche ne garde que « Monde suivant à traiter », sur une ligne, et l'avis qui suit une action. Quand il n'y a ni l'un ni l'autre, il disparaît. Un écran plus large ne change pas.
-- **Envoi** : le bouton « Mes ordres », toujours visible en haut, porte le nombre d'ordres et l'état de l'envoi, et mène à la relecture. « Rien à faire ici » se fait par « Écarter », dans « Ordres », « À vérifier ».
+- **Envoi** : le bouton « Mes ordres », toujours visible en haut, porte le nombre d'ordres et l'état de l'envoi, et mène à la relecture. Si l'envoi ne correspond plus au brouillon, l'onglet « Ordres » le dit aussi, dans les deux modes de saisie. « Rien à faire ici » se fait en écartant les rappels du monde un à un, dans « Ordres », « À vérifier ».
 - **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`.

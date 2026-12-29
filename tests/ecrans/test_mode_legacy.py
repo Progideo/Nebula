@@ -74,6 +74,10 @@ class LegacyTests(LegacyCase):
         again = self.save(saved, kept)["body"]  # Enregistrer le même texte ne périme pas l'envoi.
         self.assertIn("orange", again)
         self.assertNotIn("Vous avez changé vos ordres depuis l’envoi", again)
+        self.assertNotIn("Brouillon modifié", again)
+        changed = self.save(again, "blabla")["body"]  # Le bouton dit la ligne à corriger ; l'onglet, l'envoi dépassé.
+        self.assertIn("1 ligne à corriger</small>", changed)
+        self.assertIn("La version 1 reste valable à la clôture", changed)
 
     def test_changer_de_mode_ne_perd_rien(self):
         page = self.call("/carte")["body"]

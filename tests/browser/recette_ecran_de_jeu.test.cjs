@@ -281,6 +281,9 @@ test("préparer et envoyer un ordre au doigt, sur un téléphone", async t => {
   assert.match(await foot.innerText(), /^\s*Monde suivant à traiter \(\d+\)\s*$/);
   assert.ok((await foot.boundingBox()).height <= 56);
   assert.ok((await foot.getByRole("link").boundingBox()).height >= 40);
+  await page.setViewportSize({ width: 664, height: 390 });  // Téléphone couché.
+  assert.ok((await foot.boundingBox()).height <= 56);
+  await page.setViewportSize(phone.viewport);
   await page.goto(board);
   await page.locator('a.monde[aria-current="true"]').tap();
   await page.locator(".monde-tete h2").waitFor();

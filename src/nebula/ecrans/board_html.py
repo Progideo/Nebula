@@ -8,7 +8,7 @@ from nebula.regles.orders import Order
 from .account_html import orders_section
 from .board_header import header
 from .board_map import Scene
-from .draft_list import orders_panel, reminder_list, unsent_notice
+from .draft_list import changed_notice, orders_panel, reminder_list, unsent_notice
 from .fleet_panels import fleet_list
 from .legacy_html import legacy_panel, mode_switch
 from .map_frame import SHEET, map_section, map_tools, search_box
@@ -60,7 +60,7 @@ def board_page(desk, scene: Scene, href, index, *, tab: str, code: Optional[str]
     else:
         written = orders_panel(desk, opened=code == "ecarte")
     tabs = (("monde", "Monde", world_html),
-            ("ordres", orders, mode_switch(desk) + written),
+            ("ordres", orders, mode_switch(desk) + changed_notice(desk) + written),
             ("flottes", "Flottes", fleet_list(desk.without_forms)),
             ("rapport", "Résumé", report_tab(desk)))
     marks = "".join(f'<input type="radio" name="onglet" id="ong-{key}"{" checked" if key == tab else ""}>'
