@@ -3,6 +3,7 @@
 from functools import cache
 from hmac import digest
 from importlib import import_module
+import logging
 from pkgutil import iter_modules
 from secrets import token_bytes
 
@@ -17,6 +18,7 @@ from .guide import Forms, Guide, confirmation, insert, styled, unavailable
 from .progress import lesson, progress
 from .scenario import ACCOUNT
 
+_LOG = logging.getLogger("nebula")
 _ACTIONS = {"demarrer", "jouer", "continuer", "recommencer", "refaire"}
 _READ_ONLY = {"", *introduction.PAGES}
 _ROUTES = _READ_ONLY | _ACTIONS | {path.removeprefix("/") for path in PATHS}
@@ -66,6 +68,7 @@ class Tutorial:
             self._route(environ, reply)
         except Exception:
             # Un support en panne ou un scénario illisible ne coupe ni la connexion ni les autres parties.
+            _LOG.exception("tutoriel : demande impossible")
             reply.reject("503 Service Unavailable")
         return reply.send(start_response)
 
@@ -101,6 +104,7 @@ class Tutorial:
             try:
                 return visit.answer(inside, rest, fields)
             except Exception:
+                _LOG.exception("tutoriel %s : partie illisible ou en panne", name or "general")
                 return reply.message("503 Service Unavailable", unavailable(forms(0), self._home))
 
 
@@ -163,6 +167,7 @@ class Visit:
         request = dict(environ, REQUEST_METHOD="GET") if reply.method == "HEAD" else environ
         reply.body = b"".join(game.app(request, reply.start))
         if reply.status.startswith("503"):
+            _LOG.error("tutoriel : écran %s indisponible", environ["PATH_INFO"])
             return reply.message(reply.status, unavailable(self.forms(0), self.home))
         if b'<header id="entete">' not in reply.body or "text/html" not in dict(reply.headers)["Content-Type"]:
             return reply

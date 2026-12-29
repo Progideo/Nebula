@@ -297,7 +297,7 @@ Le serveur n'autorise les échanges privés et collectifs qu'entre joueurs qui s
 - **Limites** : ni diplomatie, ni transport de trésors. Son niveau face à des humains n'est pas mesuré.
 - **Tests** : `tests/ia/test_joueur_virtuel.py`, `tests/site/test_lobby.py`.
 
-## NBL-D516 — Tutoriel jouable hors du hall (proposée le 28 décembre 2026)
+## NBL-D516 — Tutoriel jouable hors du hall (acceptée le 29 décembre 2026)
 
 Un débutant doit pouvoir essayer les vrais ordres et lire leurs effets seul, à son rythme.
 Le site confie `/tutoriel` au [guide](../guides/tutoriel.md) après connexion. Chaque scénario garde une partie par compte sous `tutoriels/`.

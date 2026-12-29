@@ -11,11 +11,13 @@ import re
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from nebula.ecrans.board_web import _SCREENS
 from nebula.partie.annexes import Annexes
 from nebula.partie.draft_route import encode_path
+from nebula.partie.durable import DurabilityError
 from nebula.regles.orders import RouteOrder
 from nebula.site.lobby_records import Rules
 from nebula.site.site import Site
@@ -368,11 +370,26 @@ class ScreenTests(unittest.TestCase):
         self.app = Site(self.root).app(mail=False)
         for file in self.files.rglob("partie.sqlite3"):
             file.write_bytes(b"illisible")
-        status, _, failed = self.call(BASE + "/carte")
+        with self.assertLogs("nebula", "ERROR") as journal:
+            status, _, failed = self.call(BASE + "/carte")
         self.assertEqual(status, 503)
+        self.assertIn("DurabilityError", journal.output[0])  # La cause, pour l'exploitant.
+        self.assertNotIn("pilote@", journal.output[0])
         self.assertEqual(self.call("/")[0], 200)
         self.post("recommencer", form(failed, "recommencer"))
         self.assertIn("Tour 1/6", guide(self.screen()))
+
+    def test_une_panne_du_support_ou_d_un_ecran_laisse_une_trace_au_journal(self):
+        self.start()
+        with patch("nebula.tutoriel.web.Games.session", side_effect=OSError("disque")):
+            with self.assertLogs("nebula", "ERROR") as journal:
+                self.assertEqual(self.call(BASE + "/carte")[0], 503)
+        self.assertIn("disque", journal.output[0])
+        with patch("nebula.ecrans.web.Board.handle", side_effect=DurabilityError("panne")):
+            with self.assertLogs("nebula", "ERROR") as journal:
+                self.assertEqual(self.call(BASE + "/carte")[0], 503)
+        self.assertIn("/carte indisponible", journal.output[0])
+        self.screen()
 
     def test_partie_sans_envoi_ne_touche_ni_aux_comptes_ni_aux_parties_du_hall(self):
         self.site.lobby.configure(Rules(minimum=7, maximum=7))
