@@ -1,8 +1,8 @@
 """Noter des choix avec les réglages appris pendant l’entraînement.
 
 C’est un petit réseau de neurones à une couche. Chaque neurone fait la somme pondérée des traits et la ramène entre −1
-et 1 ; la note d’un choix est la somme pondérée des neurones. S’y ajoutent les goûts de la classe : ce que vaut pour elle
-chaque trait du choix, en plus ou en moins. Aucun service extérieur n’est appelé.
+et 1 ; la note d’un choix est la somme pondérée des neurones. S’y ajoutent les goûts de la classe : ce que vaut pour
+elle chaque trait du choix, en plus ou en moins. Aucun service extérieur n’est appelé.
 """
 
 from dataclasses import dataclass, field

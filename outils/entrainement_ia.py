@@ -8,6 +8,8 @@ Les réglages sont dans src/nebula/ia/reglages.json. Méthode : une stratégie d
 variantes tirées au hasard autour des réglages actuels jouent des parties, chacune face à la variante opposée, à places
 échangées. Les réglages avancent vers celles qui marquent le plus. Une partie sur deux est en CRUEL, l'autre en
 standard, avec les sept classes. Les cartes, leur taille, le nombre de joueurs et la durée varient.
+
+Les goûts de chaque classe ne changent pas ici : ils ont été appris sur de vraies parties, hors du dépôt (NBL-D515).
 """
 
 import argparse
@@ -231,7 +233,8 @@ def main() -> None:
     if options.action == "comparer":
         return compare(network, Network.read(options.autre), options)
     if options.zero:
-        network = Network(network.names, np.random.default_rng(options.graine).normal(size=len(network.values)) * .1, {})
+        network.values = np.random.default_rng(options.graine).normal(size=len(network.values)).astype(np.float32) * .1
+        network = Network(network.names, network.values, {})
     train(network, options).write(options.sortie)
 
 
