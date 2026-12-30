@@ -7,11 +7,13 @@ import re
 import unittest
 
 from nebula.ecrans import rulebook
+from nebula.ecrans.help import public_help
 from nebula.ecrans.rulebook import READINGS
 from nebula.partie.order_text import State, read_line
 from nebula.regles.conversion import faith_probabilities, standing_faiths
 from nebula.regles.duel import NavalForce, resolve_exchange, shot_loss
 from nebula.regles.orders import CATALOGUE, CRUEL_TURNS, Action
+from nebula.site.lobby_texts import THING
 
 TEXTS = Path(rulebook.__file__).parent / "textes"
 RULES, HISTORY = READINGS["/regles"].body, READINGS["/histoire"].body
@@ -35,6 +37,14 @@ class LongPageTests(unittest.TestCase):
 
     def test_aucune_adresse_de_courriel(self):
         self.assertIsNone(re.search(r"[\w.]+@[\w.]+", RULES + HISTORY))
+
+    def test_les_effets_de_la_chose_restent_a_decouvrir(self):
+        for text in (THING, public_help(), RULES):
+            self.assertRegex(text, "capric")
+            self.assertNotRegex(text, "un tour sur deux")
+
+    def test_aucun_lien_vers_le_programme_d_origine(self):
+        self.assertNotIn("gitlab", RULES + HISTORY)
 
     def test_les_auteurs_et_les_sources_sont_cites(self):
         for name in ("Olivier Gangloff", "Damien Leveugle", "S. Charlier", "Christian Aveneau"):

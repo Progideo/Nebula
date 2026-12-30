@@ -59,8 +59,8 @@ _WORDS = (
     ("Monde corrompu", "monde que la cible d’un Jihad possède, a possédé la première, ou a possédé cinq tours en tout. "
                        "Seul le Missionnaire qui a déclaré ce Jihad le sait."),
     ("PC", "matières premières déchargées pour la population : elles peuvent la déconvertir."),
-    ("La Chose", "trésor capricieux. Chez un joueur, elle agit un tour sur deux environ : elle change son monde, ses technologies ou "
-                 "son score, ou s’en va ailleurs. L’administration peut la retirer avant le départ."),
+    ("La Chose", "trésor capricieux, parfois généreux, parfois non. À vous de découvrir ce qu’il fait. "
+                 "L’administration peut le retirer avant le départ."),
     ("Trou noir", "faux monde qui détruit une partie des vaisseaux et envoie le reste au hasard."),
 )
 
