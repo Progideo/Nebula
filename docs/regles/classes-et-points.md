@@ -29,6 +29,7 @@ Précisions :
 - Robotron excepté, détruire un habitant coûte 1 point. Larguer une bombe coûte 100 points, **plus** 1 par habitant tué.
 - Le Missionnaire perd aussi 1 point par vaisseau détruit. Une industrie détruite ne lui coûte rien.
 - Un robot détruit par le tir d’une flotte compte comme un vaisseau (NBL-D441). Détruit autrement, il ne compte pas.
+- Quand des robots émigrés ou déchargés l’emportent, la part des victimes qui revient aux robots tombés ne compte pas (NBL-D465).
 - Un habitant tué à bord d’une flotte ne coûte et ne rapporte rien, à aucune classe (NBL-D441).
 
 **Le Jihad** vise un joueur déjà rencontré et peut changer après cinq tours. Contre sa cible, le Missionnaire gagne 4 niveaux d’ATT, et 2 points par vaisseau ou

@@ -1,5 +1,5 @@
 <h2 id="classes">V. Les sept classes</h2>
-<p>Sauf le Robotron, toute classe perd 1 point par habitant qu’elle détruit, et 100 points par bombe larguée. Un habitant tué à bord d’une flotte ne coûte et ne rapporte rien. Les points des <a href="#tresors">trésors</a> s’ajoutent à ceux de la classe.</p>
+<p>Sauf le Robotron, et le Missionnaire pendant son <a href="#jihad">Jihad</a>, toute classe perd 1 point par habitant qu’elle détruit, et 100 points par bombe larguée. Un habitant tué à bord d’une flotte ne coûte et ne rapporte rien. Les points des <a href="#tresors">trésors</a> s’ajoutent à ceux de la classe.</p>
 
 <h3 id="antiquaire">V.1. L’Antiquaire</h3>
 <p>Ce collectionneur recherche les trésors d’une civilisation disparue. Il améliore sa défense à moitié prix, et les trésors maudits ne lui coûtent rien.</p>
@@ -30,7 +30,7 @@
 <p class="exemple">Au tour 6, personne n’a encore visité un monde de départ : sa réserve est de 600. Un Explorateur qui y reste gagne 300, puis 300 au tour suivant, puis 200, puis 100 par tour.</p>
 <h4 id="meva">La mise en valeur, ou MEVA</h4>
 <p>Il sacrifie des VC au-dessus d’un monde. Chaque VC donne, au choix, <strong>5 places et 2,5 % de croissance</strong> de plus pour toujours, ou <strong>trois tours d’avance</strong> vers le prochain point de capacité minière. C’est le seul ordre qui réveille une mine de capacité nulle.</p>
-<p>Un monde accepte huit améliorations. La première observation du monde par chaque Explorateur en retire une. Si trop de VC sont sacrifiés, tous sont perdus : les places se tirent au sort entre eux et les points se partagent selon les VC de chacun.</p>
+<p>Un monde accepte huit améliorations. La première observation du monde par chaque Explorateur en retire une. Un ordre trop grand ne prend que les VC utiles. Mais si plusieurs flottes dépassent ensemble les places qui restent, tous leurs VC sont perdus : les places se tirent au sort entre eux et les points se partagent selon les VC de chacun.</p>
 <!--ordres MEVA-->
 <p>Dans le texte, terminez par <code>P</code> pour la population ou par <code>CM</code> pour la mine : <code class="ordre">F_50 E 4 VC CM</code>.</p>
 
@@ -62,9 +62,9 @@
 <!--ordres DECLARE_JIHAD-->
 <ul>
 <li>Contre sa cible, le Missionnaire tire avec 4 niveaux d’ATT de plus.</li>
-<li>Il gagne 2 points par vaisseau, habitant ou industrie détruit chez elle, au lieu d’en perdre.</li>
+<li>Il gagne 2 points par vaisseau ou habitant détruit chez elle, au lieu d’en perdre 1. Une industrie détruite ne rapporte rien.</li>
 <li>Il en va de même des VI, des VP et des habitants d’un monde <strong>corrompu</strong>, à qui qu’il soit, mais sans les 4 niveaux d’ATT. Un monde est corrompu si la cible le possède, si elle fut la première à le posséder, ou si elle l’a possédé cinq tours en tout. Le compte rendu du Missionnaire le signale.</li>
-<li>Une bombe sur un tel monde ne lui coûte rien.</li>
+<li>Une bombe sur un tel monde ne lui coûte pas les 100 points, et les 2 points par habitant, VI ou VP détruit s’appliquent.</li>
 </ul>
 
 <h3 id="pirate">V.6. Le Pirate</h3>
@@ -80,14 +80,15 @@
 <h3 id="robotron">V.7. Le Robotron</h3>
 <p>Cette intelligence artificielle a survécu à son créateur. Elle en a conclu que la vie est inutile. Il est le seul à gagner des points en détruisant sans condition :</p>
 <ul>
-<li>2 points par habitant, vaisseau ou industrie détruit ;</li>
+<li>2 points par habitant, vaisseau ou industrie détruit, et par robot abattu par le tir d’une flotte ;</li>
 <li>200 points par bombe larguée ;</li>
 <li>20 points par tour et par monde robotisé.</li>
 </ul>
 <h4 id="robots">Les robots</h4>
-<p>Un robot tue quatre habitants, et quatre habitants détruisent un robot ; s’il en reste moins de quatre, ils en détruisent un aussi. S’il reste des robots, le monde est à eux, malgré ses protections et les flottes présentes. Entre robots de joueurs différents, le plus nombreux garde la différence, moins la somme de tous les autres.</p>
+<p>Un robot tue quatre habitants, et quatre habitants détruisent un robot ; s’il en reste moins de quatre, ils en détruisent un aussi. S’il reste des robots, le monde est à eux, malgré ses protections et les flottes présentes. Entre robots de joueurs différents, le plus nombreux garde sa force moins la somme de toutes les autres. S’il ne reste rien, le monde devient neutre et vide.</p>
+<p>Points : quand des robots émigrés ou déchargés l’emportent, la part des victimes qui revient aux robots tombés ne compte pas. Les robots lancés d’une flotte comptent toutes leurs victimes.</p>
 <p class="exemple">60 robots lancés sur un monde de 100 habitants en perdent 25 : le Robotron prend le monde avec 35 robots. 60 robots contre les 40 d’un autre Robotron : il en reste 20.</p>
 <p>Trois moyens d’en amener : les <a href="#emigration">émigrer</a>, les <a href="#cargaisons">décharger</a>, ou les lancer d’une flotte, qui change alors chaque VC en deux robots. Dans cette attaque, <code>x</code> est le nombre de robots, donc un nombre pair. Les VC qui tombent sous le feu pendant l’attaque sont d’abord ceux qui devaient se transformer.</p>
 <!--ordres ROBOT_ATTACK-->
-<p>Un monde robotisé fabrique aussi des robots, à 1 UP pièce, et les transforme : 2 robots font un VC, un VI ou un VP, et 12 robots font une industrie. Un robot fabriqué ce tour ne se transforme en vaisseau et n’émigre qu’au tour suivant. Dans le texte, <code>x</code> est toujours le nombre de robots.</p>
+<p>Tout monde du Robotron fabrique aussi des robots, à 1 UP pièce. Sur un monde encore humain, ils attaquent aussitôt ses habitants. Un monde robotisé peut les transformer : 2 robots font un VC, un VI ou un VP, et 12 robots font une industrie. Un robot fabriqué ce tour ne se transforme en vaisseau et n’émigre qu’au tour suivant. Dans le texte, <code>x</code> est toujours le nombre de robots.</p>
 <!--ordres BUILD_ROBOTS ROBOTS_TO_VC ROBOTS_TO_VI ROBOTS_TO_VP ROBOTS_TO_INDUSTRY-->

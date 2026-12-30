@@ -29,7 +29,7 @@
 <ul>
 <li>Les tirs entre flottes sont simultanés : une flotte détruite a tiré quand même. Si plusieurs tirs visent la même flotte, chacun est arrondi, puis les pertes s’ajoutent.</li>
 <li>Plusieurs tirs sur un monde se suivent, par numéro de flotte. Chacun vise ce que le précédent a laissé.</li>
-<li>Un habitant, un robot ou une industrie compte comme un VC pour la défense. Des VP qui tirent sur leur propre monde tuent un habitant par touche.</li>
+<li>Un habitant, un robot ou une industrie compte comme un VC pour la défense. Quand on tire sur les habitants ou les industries de son propre monde, chaque touche détruit une unité, sans calcul de défense.</li>
 <li>Un monde vidé de ses habitants devient neutre. Le neutre a le niveau 1 partout.</li>
 </ul>
 
@@ -38,7 +38,7 @@
 <p class="exemple">Si B, dans l’exemple, s’en va au lieu de tirer, elle perd 7,01, donc 8 vaisseaux au lieu de 15 : ses 4 VC et 4 VT. Ses 9 VT gardent les 12 MP.</p>
 
 <h3 id="conditionnels">VI.4. Les tirs conditionnels</h3>
-<p>Un tir conditionnel ne part que si on vous attaque. Il se déclenche quand le propriétaire de la cible vous agresse, vous ou un joueur que vous avez déclaré allié, <strong>sur ce même monde</strong> : par un tir, une attaque de robots ou une bombe. Un tir conditionnel n’en déclenche pas un autre. L’ordre est exclusif, même s’il ne part pas. Dans le texte, <code>?</code> remplace <code>*</code>.</p>
+<p>Un tir conditionnel ne part que si on vous attaque. Il se déclenche quand le propriétaire de la cible vous agresse, vous ou un joueur que vous avez déclaré allié, <strong>sur ce même monde</strong> : par un tir, une attaque de robots ou une bombe. Pour un tir de vos VP sur vos convertis, c’est l’agression du Missionnaire de cette Foi qui compte. Un tir conditionnel n’en déclenche pas un autre. L’ordre est exclusif, même s’il ne part pas. Dans le texte, <code>?</code> remplace <code>*</code>.</p>
 <!--ordres CONDITIONAL_FIRE CONDITIONAL_PROTECTIONS CONDITIONAL_POPULATIONS CONDITIONAL_INDUSTRIES CONDITIONAL_VI CONDITIONAL_VP CONDITIONAL_VP_CONVERTS-->
 
 <h3 id="embuscades">VI.5. Les embuscades</h3>
@@ -56,7 +56,7 @@
 <h3 id="bombe">VI.6. La bombe</h3>
 <p>Toute classe peut changer 25 VC d’une flotte en une bombe, puis la larguer un tour suivant. Une flotte n’en porte qu’une, et ne s’en défait qu’en la larguant. Elle la garde même vide, et la largue même vide. Qui prend la flotte prend la bombe.</p>
 <p>Le monde perd ses habitants, leur plafond, ses industries, ses protections, ses MP et sa mine, et devient neutre. Son nom et ses trésors restent. Les flottes en orbite ne souffrent pas.</p>
-<p>Le Robotron y gagne 200 points, plus 2 par habitant, industrie ou protection détruit. Les autres classes perdent 100 points, <strong>plus</strong> 1 par habitant tué. Le Missionnaire en Jihad ne perd rien sur un monde corrompu par sa cible.</p>
+<p>Le Robotron y gagne 200 points, plus 2 par habitant, industrie ou protection détruit. Les autres classes perdent 100 points, <strong>plus</strong> 1 par habitant tué. Le Missionnaire perd aussi 1 point par VI ou VP détruit. Pendant son Jihad, sur un monde corrompu par sa cible, il ne perd rien et gagne 2 points par habitant, VI ou VP détruit.</p>
 <!--ordres BUILD_BOMB DROP_BOMB-->
 
 <h3 id="neutre">VI.7. Le neutre</h3>
@@ -77,7 +77,7 @@
 <!--ordres SET_PEACE SET_WAR-->
 
 <h3 id="cadeaux">VI.10. Les cadeaux</h3>
-<p>Un monde ou une flotte s’offre à un joueur déjà rencontré, avec tout ce qui s’y trouve, trésors compris. Le cadeau se fait à la toute fin du tour. Offrir une flotte est exclusif, et elle arrive en paix. Offrir un monde ne l’est pas : ses protections peuvent tirer. Un cadeau ne se transmet pas deux fois dans un tour.</p>
+<p>Un monde ou une flotte s’offre à un joueur déjà rencontré, avec tout ce qui s’y trouve, trésors compris. Les flottes en orbite d’un monde offert ne suivent pas. Une flotte offerte perd la cargaison qui dépasse le niveau CAR de son nouveau propriétaire. Le cadeau se fait à la toute fin du tour. Offrir une flotte est exclusif, et elle arrive en paix. Offrir un monde ne l’est pas : ses protections peuvent tirer. Un cadeau ne se transmet pas deux fois dans un tour.</p>
 <!--ordres GIFT_FLEET GIFT_WORLD-->
 
 <h3 id="prises">VI.11. Prendre un monde ou une flotte</h3>
@@ -85,7 +85,7 @@
 <ul>
 <li>Si plusieurs joueurs y sont en guerre, propriétaire et neutre compris, le monde devient neutre. Deux agresseurs alliés entre eux restent deux joueurs.</li>
 <li>Si tous ceux qui y sont en guerre ont déclaré le propriétaire allié, il garde son monde.</li>
-<li>Un monde robotisé ne se prend qu’en détruisant ses robots. Un monde entièrement converti ne se prend pas : il faut d’abord en déconvertir une partie, ou le robotiser.</li>
+<li>Des vaisseaux ne prennent pas un monde robotisé tant qu’il y reste des robots. Un monde entièrement converti ne se prend pas : il faut d’abord en déconvertir une partie, ou le robotiser.</li>
 <li>Un monde vide ne se prend qu’en y amenant des habitants ou des robots.</li>
 </ul>
 <p>Les autres moyens : <a href="#emigration">l’émigration</a> et le déchargement sur un monde neutre, <a href="#robots">les robots</a>, et <a href="#conversion">la conversion</a>. Tous prennent le monde avec ses protections.</p>
