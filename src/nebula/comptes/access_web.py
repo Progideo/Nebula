@@ -15,7 +15,7 @@ from nebula.ecrans.web import _response
 from nebula.partie.publication import PlayerAccessDenied
 from .access import CONFIRM, RECOVER, SESSION_LIFETIME, AccessStorageError, AccessStore
 from .access_guards import REQUESTS_PER_VISITOR, TRIES_PER_ADDRESS, TRIES_PER_VISITOR, Gate, Limiter, visitor
-from .access_pages import CHANGE, ENTER, HELP, LEAVE, LOGIN, SIGN_UP, STOP, AccessPages, alert
+from .access_pages import CHANGE, ENTER, LEAVE, LOGIN, SIGN_UP, STOP, AccessPages, alert
 from .passwords import weakness
 
 _LOG = logging.getLogger("nebula")
@@ -95,8 +95,9 @@ class Door:
             visit.session = self.session_of(visit.environ)
             visit.account = self.store.account(visit.session) if visit.session is not None else None
             if visit.account is None:
-                if visit.path == HELP and self.pages.signup and visit.method in ("GET", "HEAD"):
-                    return visit.reply(self.pages.help(), policy=POLICY)
+                page = self.pages.open_page(visit.path) if visit.method in ("GET", "HEAD") else None
+                if page is not None:
+                    return visit.reply(page, policy=POLICY)
                 return visit.reply("", "303 See Other", location=f"{self.prefix}{LOGIN}")
             if visit.path != CHANGE:
                 visit.environ["REMOTE_USER"] = visit.account

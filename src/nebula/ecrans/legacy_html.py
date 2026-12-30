@@ -14,7 +14,7 @@ from .page_frame import banner, hidden, plural
 _FORM = "texte-des-ordres"
 _IMPORT = "fichier-d-ordres"
 _SHOWN = 100  # Lignes écartées montrées, au plus.
-_NAMES = {**ACTIONS, Action.ROUTE: "Suivre un trajet"}
+ORDER_NAMES = {**ACTIONS, Action.ROUTE: "Suivre un trajet"}
 
 
 def mode_switch(desk) -> str:
@@ -133,7 +133,7 @@ def _remarks(desk, read) -> str:
 
 
 def cheat_sheet(desk) -> str:
-    rows = "".join(f"<dt><code>{escape(code)}</code></dt><dd>{escape(_NAMES[action])}</dd>"
+    rows = "".join(f"<dt><code>{escape(code)}</code></dt><dd>{escape(ORDER_NAMES[action])}</dd>"
                    for action, code in codes() if action in DRAFT_ACTIONS and action_supported(desk.profile, action))
     return ('<p class="muted">Un ordre par ligne. Majuscules, espaces et soulignés ne comptent pas ; <code>;</code> et '
             '<code>#</code> ouvrent un commentaire. <code>(x)</code> : nombre facultatif. <code>j</code> : le '

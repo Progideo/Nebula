@@ -1,0 +1,49 @@
+<h2 id="jeu">I. Présentation et principe du jeu</h2>
+<p>Nebula est un jeu d’exploration, de gestion et de diplomatie, qui se joue par tours. Une galaxie est faite de mondes reliés entre eux. Chaque joueur part d’un monde riche, envoie ses flottes de monde en monde, prend des mondes, puis rencontre les autres joueurs. À chacun de choisir s’il coopère, s’il se tient à l’écart ou s’il fait la guerre.</p>
+<p>Il existe sept classes de personnage. Chacune gagne ses points à sa façon, ce qui rend les alliances possibles, et les trahisons aussi. Le but reste de s’amuser : beaucoup de joueurs donnent à leur personnage un caractère, comme dans un jeu de rôle.</p>
+<ul>
+<li>L’<strong>Antiquaire</strong> réunit les trésors d’une civilisation disparue et fonde des musées.</li>
+<li>L’<strong>Empereur</strong> veut un empire de mondes, d’habitants et d’industries.</li>
+<li>L’<strong>Explorateur</strong> veut connaître tous les recoins de la galaxie, et la mettre en valeur.</li>
+<li>Le <strong>Marchand</strong> livre des matières premières aux autres.</li>
+<li>Le <strong>Missionnaire</strong> étend sa Foi, et peut déclarer le Jihad.</li>
+<li>Le <strong>Pirate</strong> pille les mondes et s’empare des flottes.</li>
+<li>Le <strong>Robotron</strong> remplace toute vie par des robots.</li>
+</ul>
+
+<h3 id="partie">I.1. Une partie</h3>
+<p>Une partie réunit de 7 à 24 joueurs, avec au moins un joueur de chaque classe. Si l’administrateur la lance avant qu’elle soit complète, une IA tient chaque classe restée libre.</p>
+<p>À l’inscription, chacun dit à quel tour il souhaite finir, entre 10 et 40. Le dernier tour est la moyenne de ces vœux, arrondie au plus proche (une moyenne pile entre deux tours va au nombre pair). Il reste secret jusqu’à la fin : personne ne sait quand préparer son dernier coup. Le joueur qui a le plus de points au dernier tour gagne. À égalité, les joueurs sont ex æquo.</p>
+
+<h3 id="tour">I.2. Un tour</h3>
+<ol>
+<li>Vous recevez votre compte rendu. Il ne montre que ce que vos mondes et vos vaisseaux ont vu.</li>
+<li>Vous préparez vos ordres, en secret, puis vous les envoyez avant l’échéance.</li>
+<li>À l’échéance, tous les ordres sont joués ensemble, dans l’ordre des <a href="#poids">phases du tour</a>.</li>
+</ol>
+<p>Vous pouvez envoyer vos ordres autant de fois que vous voulez : le dernier envoi remplace les autres. Un joueur qui n’a rien envoyé ne fait rien ce tour-là, mais ses mondes vivent quand même. Si la partie a un arbitre, il peut clore un tour avant l’échéance, et vous pouvez lui écrire en cas d’empêchement.</p>
+
+<h3 id="saisie">I.3. Deux façons de donner ses ordres</h3>
+<p>Un même ordre se donne par un <strong>formulaire</strong> ou par une <strong>ligne de texte</strong>. L’effet est le même. Vous passez d’une façon à l’autre quand vous voulez, sans rien perdre, dans l’onglet « Ordres » de la carte : « Saisie », puis « Formulaires » ou « Legacy (texte) ». Tout au long de ces règles, un tableau donne les deux.</p>
+<h4>Par formulaire</h4>
+<p>Sur la carte, choisissez un monde. Sa fiche montre ses habitants, ses industries, ses défenses et les flottes en orbite. Ouvrez une de ces cases : les ordres possibles s’y trouvent. Un déplacement se trace sur la carte. Les ordres qui visent un joueur se donnent dans l’écran « Joueurs ».</p>
+<h4>Par texte</h4>
+<p>C’est la façon d’origine, celle de Nebutil. Tous vos ordres tiennent dans un texte rangé par monde, un ordre par ligne. Vous pouvez aussi l’exporter, ou importer un fichier préparé ailleurs.</p>
+<ul>
+<li><code>M_12</code> est le monde 12, <code>F_34</code> la flotte 34, <code>T_5</code> le trésor 5. Dans les tableaux, <code>m</code>, <code>n</code>, <code>f</code>, <code>g</code> et <code>t</code> tiennent la place de ces numéros.</li>
+<li><code>x</code> est un nombre. Écrit <code>(x)</code>, il est facultatif : sans lui, l’ordre porte sur le plus possible. Les parenthèses ne s’écrivent pas.</li>
+<li><code>j</code> est un joueur : son numéro dans la partie, ou son pseudonyme.</li>
+<li>Majuscules, espaces et soulignés ne comptent pas : <code class="ordre">M_12 C 5 VC F_34</code> et <code class="ordre">m12c5vcf34</code> disent la même chose.</li>
+<li>Ce qui suit un <code>;</code> ou un <code>#</code> est un commentaire. Une ligne qui commence par <code>?</code> est une proposition à compléter : elle n’est pas jouée.</li>
+<li>Si deux lignes se contredisent, la première qui est possible compte. Pour la paix, la guerre et les déclarations, c’est la dernière. Deux chargements d’une même flotte s’additionnent.</li>
+</ul>
+<p>Trois raccourcis : <code class="ordre">F_34 -&gt; 56</code> cherche un trajet jusqu’au monde 56, <code class="ordre">F_34 -&gt; Md</code> jusqu’à votre monde de départ, et <code class="ordre">@C : Alma</code> déclare Alma chargeur de MP, chargeur et déchargeur de populations.</p>
+<h4>Dans les deux cas : envoyer</h4>
+<p>Un ordre préparé n’est pas joué tant qu’il n’est pas envoyé. Le bouton « Mes ordres » mène à la relecture, puis à l’envoi. L’envoi refuse ce que votre compte rendu montre impossible, comme un budget dépassé.</p>
+<p>Un exemple de premier tour, depuis le monde de départ 127 et ses flottes 57 et 128 :</p>
+<pre class="ordres">M_127 E 1 N M_287
+M_127 C 10 VC F_57
+M_127 C 10 VC F_128
+F_57 MM 48
+F_128 MM 123 256</pre>
+<p>Un habitant part prendre le monde 287. Dix vaisseaux sont construits sur chaque flotte, qui part le même tour. La seconde passe par le monde 123 et s’arrête au monde 256.</p>

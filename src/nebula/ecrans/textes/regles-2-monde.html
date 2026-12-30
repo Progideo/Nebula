@@ -1,0 +1,58 @@
+<h2 id="galaxie">II. La galaxie</h2>
+
+<h3 id="mondes">II.1. Les mondes</h3>
+<p>Une partie compte en principe 21 mondes par joueur. Ses bords se rejoignent : le haut touche le bas, la gauche touche la droite. Chaque monde a un numéro et de 1 à 8 liaisons vers ses voisins. Le propriétaire d’un monde peut lui donner un nom, sur une seule ligne, sans guillemet double ni <code>@</code>.</p>
+<!--ordres NAME_WORLD-->
+<p>Un monde est fait de ceci :</p>
+<ul>
+<li>un <strong>propriétaire</strong>, ou aucun : il est alors neutre ;</li>
+<li>des <strong>industries</strong> (I), qui produisent, et des vaisseaux posés pour les protéger (VI) ;</li>
+<li>une <strong>population</strong> (P), un plafond qu’elle ne dépasse pas en grandissant, et des vaisseaux posés pour la protéger (VP) ;</li>
+<li>un stock de <strong>matières premières</strong> (MP) et une <strong>capacité minière</strong> : ce que la mine peut extraire chaque tour ;</li>
+<li>des trésors, et des flottes en orbite.</li>
+</ul>
+
+<h3 id="population">II.2. La population</h3>
+<p>Il existe trois sortes d’habitants : les <strong>non-convertis</strong>, les <strong>convertis</strong>, qui ont trouvé la Foi d’un Missionnaire, et les <strong>robots</strong>. Robots et humains ne vivent jamais ensemble sur un monde. Dans ces règles, « habitant » désigne un humain, converti ou non.</p>
+<p>Un monde possédé gagne 10 % d’habitants par tour, jusqu’à son plafond, et 2,5 % de plus par mise en valeur de sa population. La fraction qui reste est une chance d’en gagner un de plus.</p>
+<p class="exemple">Avec 50 habitants, un monde en gagne 5. Avec 63, il en gagne 6, et un septième avec 30 % de chances.</p>
+<p>Les nouveaux venus sont des non-convertis, sauf si tout le monde est converti sur place : ils naissent alors convertis. La population ne grandit pas sur un monde neutre ou robotisé, ni sur un monde pris ou pillé ce tour. Un monde sans habitant ni robot est toujours neutre.</p>
+
+<h3 id="mines">II.3. Les mines</h3>
+<p>En fin de tour, un monde possédé extrait autant de MP que sa capacité minière, à condition d’avoir assez d’habitants libres : un par MP. Un habitant qui a travaillé pour une industrie ce tour, ou qui vient de naître, n’est pas libre.</p>
+<p class="exemple">Un monde de 11 habitants, avec 8 industries qui ont produit et une capacité de 5, n’extrait que 3 MP.</p>
+<ul>
+<li>La capacité augmente de 1 tous les sept tours de possession continue, jusqu’à 10.</li>
+<li>Une capacité nulle ne grandit pas seule. Il y faut une mise en valeur de l’Explorateur, ou un caprice de la Chose.</li>
+<li>Un monde pris ce tour n’extrait rien. Un monde offert extrait. Dans les deux cas, le compte des sept tours repart de zéro.</li>
+<li>Un monde pillé n’extrait rien pendant quatre tours, celui du pillage compris.</li>
+</ul>
+
+<h3 id="departs">II.4. Les mondes de départ</h3>
+<p>Chaque joueur commence sur un monde sans équivalent dans la galaxie : 30 industries, 50 habitants pour 100 places, 30 MP, une capacité minière de 2, 1 VI et 1 VP. Le Robotron y a 40 robots au lieu des habitants. Les habitants du Missionnaire sont tous convertis. Cinq flottes vides, en guerre, sont en orbite.</p>
+<p>La carte est construite pour que les départs se valent à trois sauts à la ronde : autant de mondes à chaque distance, des mondes de valeur proche, et aucun trou noir.</p>
+
+<h3 id="trous-noirs">II.5. Les trous noirs</h3>
+<p>Un trou noir n’a ni habitants, ni industries, ni mine. Il détruit au hasard de 0 à 100 % des vaisseaux de la flotte qui y entre, puis rejette le reste sur un monde pris au hasard. Le trajet s’arrête là. Rien ne le signale avant qu’on l’ait traversé ou sondé, sauf à l’Explorateur, qui reconnaît les trous noirs voisins des mondes qu’il voit.</p>
+
+<h3 id="flottes">II.6. Les flottes et les vaisseaux</h3>
+<p>Une flotte groupe des vaisseaux et les fait voyager. On ne peut ni la créer ni la détruire : seuls ses vaisseaux disparaissent. Une flotte vide ne bouge pas et ne tire pas, mais on peut y mettre des vaisseaux. Beaucoup de flottes vides attendent dans la galaxie.</p>
+<div class="tableau"><table><thead><tr><th scope="col">Vaisseau</th><th scope="col">Où</th><th scope="col">Rôle</th></tr></thead><tbody>
+<tr><th scope="row">VC</th><td>flotte</td><td>vaisseau de combat ; porte une unité de cargaison</td></tr>
+<tr><th scope="row">VT</th><td>flotte</td><td>vaisseau de transport ; porte autant d’unités que votre niveau CAR</td></tr>
+<tr><th scope="row">VI</th><td>monde</td><td>protège les industries</td></tr>
+<tr><th scope="row">VP</th><td>monde</td><td>protège la population</td></tr>
+</tbody></table></div>
+<p>VC, VI et VP sont le même vaisseau, posé à trois endroits : un <a href="#transferts">transfert</a> change son rôle. Un VT ne se pose pas sur un monde.</p>
+<p>Un VT tire toujours avec une force de 30, contre 50 pour un VC au départ, et la recherche n’y change rien. Il résiste mieux qu’un VC des premiers tours, puis moins bien quand la défense progresse.</p>
+<p class="exemple">Faut-il des VT ? Un monde de départ consomme 30 MP par tour et n’en extrait que 2. En rapporter 28 par tour, avec une flotte qui va pendant que l’autre revient, demande 56 VC, ou 28 VT au niveau CAR 2.</p>
+
+<h3 id="tresors">II.7. Les trésors</h3>
+<p>Un trésor porte un nom et un adjectif : 14 noms et 13 adjectifs donnent 182 trésors ordinaires. S’y ajoutent 18 trésors spéciaux. Une partie de moins de 20 joueurs en a moins, pour garder la même densité. Un trésor rapporte des points chaque tour à qui possède son monde ou sa flotte. Chaque classe recherche un nom et un adjectif, et surtout le trésor qui porte les deux.</p>
+<!--tableau favoris-->
+<p>Points par tour :</p>
+<!--tableau tresors-->
+<p>Un trésor maudit perd 10 points à ce barème, sauf chez l’Antiquaire. <span class="exemple">Une couronne maudite coûte 5 points par tour à l’Empereur : 5 de gagnés, 10 de perdus.</span></p>
+<p>Au dernier tour, toute classe gagne aussi 500 points par tome magique au-delà du deuxième. Elle en gagne 500 si elle possède tous les trésors de la partie qui portent son nom recherché, et autant pour son adjectif ; l’Antiquaire, 1 500 dans chaque cas.</p>
+<h4>La Chose</h4>
+<p>Ce trésor n’en fait qu’à sa tête. Chez un joueur, il agit environ un tour sur deux : il change les industries, la population, la mine ou les protections de son monde, un niveau de technologie, le score, montre des mondes lointains, ou s’en va. Chez un neutre, il change de monde à chaque tour. L’administrateur peut le retirer avant le départ.</p>

@@ -67,6 +67,12 @@ seule fois par `desks.py`.
 Le style et le petit script de toutes les pages sont dans `ecrans/charte/`. `page_shell.py` les place dans chaque page, avec leur empreinte :
 le navigateur refuse tout autre style ou script. Sans script, chaque page reste complète.
 
+### Les règles à lire
+
+La page « Aide » (`help.py`) porte les règles simplifiées. Les règles complètes (`/regles`) et l’histoire du jeu (`/histoire`) sont des textes HTML
+dans `ecrans/textes/`, un fichier par chapitre : on les modifie sans toucher au code. `rulebook.py` les assemble, fait le sommaire à partir des titres et
+remplace les repères : `<!--tableau NOM-->` par un barème lu dans le moteur, `<!--ordres ACTION …-->` par les deux saisies de chaque ordre.
+
 ### L’accueil et l’administration
 
 `site/lobby.py` réunit tout ce que l’on peut faire avant une partie et autour d’elle : `enrolments.py` (s’inscrire), `game_settings.py` (régler, inviter, renommer), `referees.py`,

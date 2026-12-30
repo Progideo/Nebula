@@ -58,7 +58,7 @@ _NAMING = frozenset((*_DECLARATIONS.values(), *_GIFTS.values()))
 _MOVE = pattern(r"Fn(?:MMn+|(?:Mn)+)")
 _ARROW = pattern(r"Fn->M?n")
 _UNFINISHED = pattern(r"MnCn?|Fn->|Fn?T[nX]VCFn")
-_SPY_LETTERS = {"CM": "1", "P": "2", "CAR": "3", "M": "4", "F": "5", "I": "6", "V": "7", "T": "8", "IA": "9"}
+SPY_LETTERS = {"CM": "1", "P": "2", "CAR": "3", "M": "4", "F": "5", "I": "6", "V": "7", "T": "8", "IA": "9"}
 
 
 def _template(action: Action) -> str:
@@ -90,7 +90,7 @@ def _shapes() -> dict[str, tuple[Fields, tuple[str, ...]]]:
         for text in (template, *([template.replace("{quantite}", "")] if optional else [])):
             found[_shape(named.sub("1", text))] = {"action": action.value}, tuple(named.findall(text))
     found["ZMn"] = found["Zn"]
-    for letters, category in _SPY_LETTERS.items():
+    for letters, category in SPY_LETTERS.items():
         found[f"MnCnE{letters}"] = {"action": Action.SPY.value, "cible": category}, ("sujet", "quantite")
     for effect in ("P", "CM"):
         found[f"FnEnVC{effect}"] = {"action": Action.MEVA.value, "cible": effect}, ("sujet", "quantite")

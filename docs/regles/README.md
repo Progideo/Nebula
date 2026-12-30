@@ -13,6 +13,8 @@ Ces pages décrivent le jeu tel que le site le joue aujourd’hui, dans une part
 | Que sait faire chaque classe ? Comment marque-t-elle des points ? | [Les classes et les points](classes-et-points.md) |
 | Que voit un joueur ? Qui peut-il aider ? | [La vue et les relations](vue-et-relations.md) |
 
+Le joueur lit ces règles sur le site : l’aide en donne la version simplifiée, la page « Règles complètes » le détail (`ecrans/textes/`, NBL-D518).
+
 ## En cas de doute
 
 1. **Le code dit ce qui se joue.** Chaque page cite les fichiers qui portent ses règles.

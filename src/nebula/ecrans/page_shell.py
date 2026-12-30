@@ -24,7 +24,8 @@ def _digest(text: str) -> str:
 BASE_STYLE = _read("1-base.css")
 # L'ordre compte : une règle plus loin l'emporte sur une règle de même poids.
 BOARD_STYLE = "\n".join((BASE_STYLE, *map(_read, (
-    "2-cadre.css", "3-carte.css", "4-panneau.css", "5-pages.css", "6-petits-ecrans.css", "7-site.css"))))
+    "2-cadre.css", "3-carte.css", "4-panneau.css", "5-pages.css", "6-petits-ecrans.css", "7-site.css",
+    "8-textes.css"))))
 SCRIPT = _read("confort.js")
 
 BASE_POLICY = (f"default-src 'none'; style-src 'sha256-{_digest(BASE_STYLE)}'; "

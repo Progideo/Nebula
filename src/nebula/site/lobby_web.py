@@ -1,11 +1,13 @@
 """Adresses du hall et de son administration (NBL-D404 à NBL-D408, NBL-D490). Le compte vient de la connexion, jamais
 du formulaire."""
 
+from functools import partial
 from hmac import compare_digest
 
 from nebula.comptes.access import AccessStorageError
 from nebula.ecrans.draft_web import _body, _number, _params
 from nebula.ecrans.help import public_help
+from nebula.ecrans.rulebook import READINGS, reading_links
 from nebula.ecrans.page_frame import action_link
 from nebula.ecrans.page_shell import POLICY, page
 from nebula.ecrans.web import _response
@@ -54,7 +56,9 @@ class LobbyPages(PlayerPages, UserPages, GamePages, LobbyActions):
         screen = {  # Par adresse et réglage attendu : aucun autre n'est admis.
             ("/",): lambda: self._lobby_page(account, code),
             ("/aide",): lambda: self._screen(account, "Comment jouer", public_help(), None, "/aide",
-                                             lead="Jeu de stratégie au tour par tour, par correspondance."),
+                                             lead="Les règles simplifiées.", actions=reading_links()),
+            **{(path,): partial(self._screen, account, page.title, page.body, None, "/aide", **page.head)
+               for path, page in READINGS.items()},
             ("/inscription", "partie"): lambda: self._entry_page(account, _number(query["partie"]), code),
             ("/compte",): lambda: self._account_page(account, code),
             ("/historique",): lambda: self._history_page(account),

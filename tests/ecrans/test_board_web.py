@@ -532,6 +532,12 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<details class="classe" open>', page["body"])), 1)
         self.assertIn('href="/aide"', self.call("/carte")["body"])
 
+    def test_l_aide_mene_aux_regles_completes_et_a_l_histoire(self):
+        page = self.call("/aide")["body"]
+        for path in ("/regles", "/histoire"):
+            self.assertIn(f'href="{path[1:]}"', page)
+            self.assertEqual(self.call(path)["status"], 200)
+
     def test_une_flotte_en_paix_est_signalee_avant_de_partir(self):
         fleet, notice = self.home().knowledge.own_fleets[0], "En paix, cette flotte ne prendra aucun monde"
         self.assertIs(fleet.peaceful, False)  # Au départ, les flottes sont en guerre (NBL-D429).

@@ -278,7 +278,7 @@ class ScreenTests(unittest.TestCase):
         self.assertIn('href="/tutoriel"', self.call("/")[2])
         self.start()
         self.assertEqual(self.call("/tutoriel")[1]["Location"], BASE + "/carte")
-        paths = {"/carte", "/bilan", "/envoi", "/joueurs", "/messages", "/aide",
+        paths = {"/carte", "/bilan", "/envoi", "/joueurs", "/messages", "/aide", "/regles", "/histoire",
                  "/simulation", "/equipe", "/simulateur", "/fichiers"}
         self.assertEqual(_SCREENS, paths | {"/classement", "/revoir", "/fichiers/voir"})
         for path in paths:

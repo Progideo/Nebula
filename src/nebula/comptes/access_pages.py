@@ -7,6 +7,7 @@ from nebula.ecrans.board_icons import icon
 from nebula.ecrans.help import public_help
 from nebula.ecrans.page_frame import LOGO, heading
 from nebula.ecrans.page_shell import page as board_page, shell
+from nebula.ecrans.rulebook import READINGS, reading_links
 from .entry_sky import PLANET, STARS
 from .passwords import MAX_LENGTH, MIN_LENGTH
 
@@ -183,12 +184,24 @@ class AccessPages:
             "<p>Ce lien a déjà servi, est trop ancien, ou l’adresse a maintenant un compte. Dans ce dernier cas, "
             "connectez-vous : « Mon compte » permet de le supprimer.</p>"))
 
-    def help(self):
-        """L'aide, lisible avant de créer un compte. Elle a le décor des écrans du jeu, donc sa propre politique."""
+    def open_page(self, path):
+        """L'aide, les règles et l'histoire du jeu, lisibles avant de créer un compte, ou `None`. Elles ont le décor des
+        écrans du jeu, donc leur propre politique."""
+        if not self.signup:
+            return None
+        if path in READINGS:
+            reading = READINGS[path]
+            return self._open(reading.title, reading.body, **reading.head)
+        if path == HELP:
+            return self._open("Comment jouer à Nebula", public_help(), actions=reading_links(),
+                              lead="Jeu de stratégie au tour par tour, par correspondance. Les règles simplifiées.")
+        return None
+
+    def _open(self, title, body, **head):
         login = f"{self.prefix}{LOGIN}"
-        title = heading("Comment jouer à Nebula", lead="Jeu de stratégie au tour par tour, par correspondance.")
-        return board_page("Comment jouer à Nebula", (
+        return board_page(title, (
             '<body class="page"><header id="entete" class="public"><div class="barre">'
             f'<a class="marque" href="{login}" aria-label="Nebula">{LOGO}<span>Nebula</span></a>'
-            f'<a class="bouton" href="{login}">Se connecter</a></div></header><main>{title}{public_help()}</main>'
+            f'<a class="bouton" href="{login}">Se connecter</a></div></header>'
+            f'<main>{heading(title, **head)}{body}</main>'
             '</body>'))

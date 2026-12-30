@@ -1,0 +1,48 @@
+<h2 id="autres-ordres">IV. Les autres ordres</h2>
+<p>Ces ordres ne coûtent aucune UP. Certains sont <strong>exclusifs</strong> : dans un tour, une flotte tire, <em>ou</em> se déplace, <em>ou</em> attaque avec des robots, <em>ou</em> largue une bombe, <em>ou</em> est offerte. Les ordres qui ne sont pas exclusifs se cumulent.</p>
+
+<h3 id="sondages">IV.1. Sonder</h3>
+<p>Un VI, un VP ou un VC peut aller voir un monde voisin. Il est perdu, mais vous voyez ce monde tel qu’il est à la fin du tour. Sa victime n’en sait rien. Le vaisseau doit être là au début du tour. Un VT ne sonde pas. Un trou noir sondé est reconnu, sans rejeter le vaisseau ailleurs.</p>
+<!--ordres PROBE_VI PROBE_VP PROBE_VC-->
+
+<h3 id="deplacements">IV.2. Se déplacer</h3>
+<p>Une flotte qui a au moins un vaisseau suit les liaisons, de monde en monde, jusqu’à la limite de votre niveau DEP. Elle ne décharge à l’arrivée qu’au tour suivant. En chemin, elle risque une <a href="#embuscades">embuscade</a>.</p>
+<!--ordres MOVE ROUTE-->
+<p>Dans le texte, la liste donne tous les mondes du trajet, sans celui du départ. <code class="ordre">F_73 M_54 M_463 M_123</code> s’écrit aussi, et vaut <code class="ordre">F_73 MM 54 463 123</code>.</p>
+
+<h3 id="cargaisons">IV.3. Charger et décharger</h3>
+<p>Une MP, un habitant ou un robot prend une place. Une flotte a une place par VC, et votre niveau CAR par VT. Elle peut tout mêler. Une flotte qui perd des vaisseaux perd ce qui ne tient plus à bord.</p>
+<h4>Charger</h4>
+<ul>
+<li>Sur vos mondes, ou sur ceux d’un joueur qui vous a déclaré <a href="#declarations">chargeur</a> de MP ou de populations.</li>
+<li>Seul un Missionnaire charge des convertis, et seulement les siens.</li>
+<li>Si les MP manquent, les flottes du propriétaire se servent d’abord, par ordre de numéro. Le reste se tire au sort.</li>
+<li>« Populations » prend convertis et non-convertis, selon la part de chacun.</li>
+</ul>
+<!--ordres LOAD_MP LOAD_POPULATION LOAD_CONVERTS LOAD_POPULATIONS LOAD_ROBOTS-->
+<h4>Décharger</h4>
+<ul>
+<li>Les MP se déchargent partout.</li>
+<li>Les PC, ou produits de consommation, sont des MP données aux habitants. Chacun a une chance sur deux de déconvertir un converti, puis disparaît.</li>
+<li>Habitants et robots se déchargent sur vos mondes, sur ceux d’un joueur qui vous a déclaré déchargeur, ou sur un monde neutre et vide, que vous prenez alors. Ce n’est donc pas une arme d’invasion.</li>
+</ul>
+<!--ordres UNLOAD_MP UNLOAD_PC UNLOAD_POPULATION UNLOAD_CONVERTS UNLOAD_POPULATIONS UNLOAD_ROBOTS-->
+<h4>Les trésors</h4>
+<p>Un trésor ne prend pas de place : même une flotte vide en porte. Il passe d’un de vos mondes à une de vos flottes, ou se dépose sur le monde d’orbite, à qui qu’il soit. Donner un trésor directement est réservé à l’Antiquaire : il en confie à toute flotte en orbite, et chacun peut en mettre un sur une flotte d’Antiquaire. C’est toujours le possesseur du trésor qui donne l’ordre.</p>
+<!--ordres LOAD_TREASURE UNLOAD_TREASURE-->
+
+<h3 id="transferts">IV.4. Transférer des vaisseaux</h3>
+<p>Vous transférez vos vaisseaux entre flottes en orbite du même monde, entre un monde et une flotte, ou entre les VI et les VP d’un monde. La flotte ou le monde qui reçoit peut être à un autre joueur, ou neutre. Tous les départs se font avant les arrivées : un vaisseau reçu ne repart pas dans le même tour.</p>
+<!--ordres VI_TO_VP VP_TO_VI TRANSFER_VI_TO_FLEET TRANSFER_VP_TO_FLEET TRANSFER_VC_TO_VI TRANSFER_VC_TO_VP TRANSFER_VC TRANSFER_VT-->
+<p class="exemple">Attention : un vaisseau donné à une flotte neutre la rend active. Elle est en guerre avec tous, tend des embuscades et peut empêcher la prise du monde.</p>
+
+<h3 id="pillage">IV.5. Piller</h3>
+<p>Un joueur pille un monde qui est à lui au moment du pillage. L’ancien propriétaire, qui vient de le perdre ce tour, le peut aussi si le nouveau l’a <a href="#declarations">déclaré pilleur</a>. Si les deux le demandent, un seul pille, tiré au sort.</p>
+<ul>
+<li>Un tiers des habitants disparaît, arrondi au plus proche. Il en reste toujours un. Les robots sont épargnés.</li>
+<li>La population ne grandit pas ce tour-là, et la mine s’arrête quatre tours. Les industries travaillent toujours.</li>
+<li>Le monde peut être pillé de nouveau au quatrième tour qui suit.</li>
+</ul>
+<p>Points selon le nombre de pillages déjà subis par ce monde :</p>
+<!--tableau pillages-->
+<!--ordres PLUNDER_WORLD-->

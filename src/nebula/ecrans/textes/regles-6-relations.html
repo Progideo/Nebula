@@ -1,0 +1,92 @@
+<h2 id="relations">VI. Les relations entre joueurs</h2>
+
+<h3 id="rencontres">VI.1. Voir et rencontrer</h3>
+<p>Vous <strong>voyez</strong> un monde ce tour s’il est à vous, si une de vos flottes y finit, l’a traversé ou l’a sondé, si vous y avez envoyé des habitants ou des robots, ou s’il abrite des convertis de votre Foi. Des mondes voisins, vous ne connaissez que le numéro. Vous ne voyez jamais la classe, le score, les ordres, les trésors ni la cargaison d’un autre, sauf une bombe.</p>
+<p>Deux joueurs se <strong>rencontrent</strong> quand chacun a une flotte garnie sur le même monde en fin de tour. C’est acquis pour la partie. Il faut avoir rencontré un joueur pour lui écrire, lui montrer sa carte, lui offrir quelque chose ou lui déclarer quoi que ce soit. Lire son nom ou sonder son monde ne suffit pas.</p>
+
+<h3 id="tirs">VI.2. Les tirs</h3>
+<p>Une flotte tire sur une autre flotte du même monde, ou sur le monde. Les VI et les VP d’un monde tirent sur une flotte en orbite ; les VP, aussi sur les habitants de leur propre monde. Une flotte en paix peut tirer si vous le lui ordonnez.</p>
+<div class="tableau"><table><thead><tr><th scope="col">Cible</th><th scope="col">Ce qui tombe, dans l’ordre</th></tr></thead><tbody>
+<tr><th scope="row">Une flotte</th><td>les VC, puis les VT</td></tr>
+<tr><th scope="row">Les protections du monde</th><td>moitié VI, moitié VP ; l’unité impaire va aux VP</td></tr>
+<tr><th scope="row">La population</th><td>les VP, puis les habitants ou les robots</td></tr>
+<tr><th scope="row">Les industries</th><td>les VI, puis les industries</td></tr>
+</tbody></table></div>
+<!--ordres FIRE FIRE_PROTECTIONS FIRE_POPULATIONS FIRE_INDUSTRIES FIRE_VI FIRE_VP FIRE_VP_NONCONVERTS FIRE_VP_CONVERTS-->
+<h4>Combien de vaisseaux tombent</h4>
+<ol>
+<li><strong>Touches</strong> : (VC × coefficient d’ATT + VT × 30) ÷ 100, arrondi au-dessus.</li>
+<li><strong>Fragilité</strong> de la cible : la moyenne de ses vaisseaux (coefficient de DEF pour un VC, 70 pour un VT) ÷ 100, multipliée par 1 + cargaison ÷ places. Une flotte pleine est donc deux fois plus fragile qu’une flotte vide.</li>
+<li><strong>Pertes</strong> : touches × fragilité, arrondi au-dessus.</li>
+</ol>
+<!--tableau combat-->
+<div class="exemple"><p>La flotte A a 18 VC, ATT 4 et DEF 2. La flotte B a 4 VC et 13 VT, ATT 2, DEF 1, CAR 2, et porte 12 MP. Elles se tirent dessus.</p>
+<ul>
+<li>A touche 18 × 67 ÷ 100 = 12,06, donc 13 fois. B a 30 places : sa fragilité est (4 × 100 + 13 × 70) ÷ 17 ÷ 100 × (1 + 12 ÷ 30), soit environ 1,08. Elle perd 14,02, donc 15 vaisseaux, et garde 2 VT et 4 MP.</li>
+<li>B touche (4 × 55 + 13 × 30) ÷ 100 = 6,1, donc 7 fois. A, sans cargaison, a une fragilité de 0,9. Elle perd 6,3, donc 7 VC.</li>
+</ul></div>
+<p>Au début de la partie, retenez ceci : un tir détruit la moitié du nombre de VC qui tirent. L’écran « Simulateur » fait ces calculs.</p>
+<ul>
+<li>Les tirs entre flottes sont simultanés : une flotte détruite a tiré quand même. Si plusieurs tirs visent la même flotte, chacun est arrondi, puis les pertes s’ajoutent.</li>
+<li>Plusieurs tirs sur un monde se suivent, par numéro de flotte. Chacun vise ce que le précédent a laissé.</li>
+<li>Un habitant, un robot ou une industrie compte comme un VC pour la défense. Des VP qui tirent sur leur propre monde tuent un habitant par touche.</li>
+<li>Un monde vidé de ses habitants devient neutre. Le neutre a le niveau 1 partout.</li>
+</ul>
+
+<h3 id="fuite">VI.3. La fuite</h3>
+<p>Une flotte qui quitte un monde pendant qu’on y tire sur elle a une fragilité divisée par deux. Elle ne peut pas tirer elle-même, puisqu’un déplacement est exclusif. Si elle perd tous ses vaisseaux, elle reste sur place.</p>
+<p class="exemple">Si B, dans l’exemple, s’en va au lieu de tirer, elle perd 7,01, donc 8 vaisseaux au lieu de 15 : ses 4 VC et 4 VT. Ses 9 VT gardent les 12 MP.</p>
+
+<h3 id="conditionnels">VI.4. Les tirs conditionnels</h3>
+<p>Un tir conditionnel ne part que si on vous attaque. Il se déclenche quand le propriétaire de la cible vous agresse, vous ou un joueur que vous avez déclaré allié, <strong>sur ce même monde</strong> : par un tir, une attaque de robots ou une bombe. Un tir conditionnel n’en déclenche pas un autre. L’ordre est exclusif, même s’il ne part pas. Dans le texte, <code>?</code> remplace <code>*</code>.</p>
+<!--ordres CONDITIONAL_FIRE CONDITIONAL_PROTECTIONS CONDITIONAL_POPULATIONS CONDITIONAL_INDUSTRIES CONDITIONAL_VI CONDITIONAL_VP CONDITIONAL_VP_CONVERTS-->
+
+<h3 id="embuscades">VI.5. Les embuscades</h3>
+<p>Une flotte qui <strong>traverse</strong> un monde y subit le tir des vaisseaux en guerre des autres joueurs, avec une force doublée : flottes, VI et VP. C’est automatique, et le neutre le fait aussi. Le monde de départ et celui d’arrivée ne comptent pas : avancer d’un seul monde par tour évite toute embuscade.</p>
+<p class="exemple">Une flotte va du monde 125 au monde 123 par 54, 463 et 247. Elle risque une embuscade sur ces trois mondes seulement.</p>
+<p>N’embusquent pas :</p>
+<ul>
+<li>une flotte en paix, une flotte qui part, et les vaisseaux qui ont reçu un autre ordre exclusif ;</li>
+<li>les vaisseaux d’un joueur qui a déclaré le voyageur allié ;</li>
+<li>les vaisseaux d’un joueur qui a annulé ses embuscades, sur ce monde ou partout. Cela ne vaut que pour le tour.</li>
+</ul>
+<p>Les tirs se suivent : VP, VI, puis flottes par numéro. La flotte qui voyage n’y a pas la résistance d’une fuite. Vidée, elle s’arrête sur place.</p>
+<!--ordres SUPPRESS_AMBUSH SUPPRESS_AMBUSHES-->
+
+<h3 id="bombe">VI.6. La bombe</h3>
+<p>Toute classe peut changer 25 VC d’une flotte en une bombe, puis la larguer un tour suivant. Une flotte n’en porte qu’une, et ne s’en défait qu’en la larguant. Elle la garde même vide, et la largue même vide. Qui prend la flotte prend la bombe.</p>
+<p>Le monde perd ses habitants, leur plafond, ses industries, ses protections, ses MP et sa mine, et devient neutre. Son nom et ses trésors restent. Les flottes en orbite ne souffrent pas.</p>
+<p>Le Robotron y gagne 200 points, plus 2 par habitant, industrie ou protection détruit. Les autres classes perdent 100 points, <strong>plus</strong> 1 par habitant tué. Le Missionnaire en Jihad ne perd rien sur un monde corrompu par sa cible.</p>
+<!--ordres BUILD_BOMB DROP_BOMB-->
+
+<h3 id="neutre">VI.7. Le neutre</h3>
+<p>Mondes et flottes sans propriétaire appartiennent au « joueur neutre ». Il ne donne aucun ordre et ne tire pas pour se défendre. Mais il est en guerre avec tous : il embusque, bloque les industries et compte parmi les joueurs présents quand on prend un monde. On ne peut ni lui offrir quelque chose, ni le déclarer allié.</p>
+
+<h3 id="declarations">VI.8. Les déclarations</h3>
+<p>Au départ, tous les joueurs sont ennemis. Une déclaration vaut dès le tour où elle est jouée, jusqu’à son retrait. Elle ne vaut que <strong>dans un sens</strong> : déclarer un joueur allié ne l’oblige à rien envers vous.</p>
+<ul>
+<li><strong>Allié</strong> : vos vaisseaux ne l’embusquent plus, ne bloquent plus ses industries, ne prennent pas ses mondes et ne piratent pas ses flottes. Une agression contre lui déclenche vos tirs conditionnels. Attention : il ne vous protège pas de tout. Si un troisième joueur est aussi en guerre sur son monde, le monde peut devenir neutre.</li>
+<li><strong>Chargeur de MP</strong> : il charge des MP sur vos mondes, sans limite de quantité.</li>
+<li><strong>Chargeur</strong> et <strong>déchargeur de populations</strong> : il charge, ou décharge, des habitants et des robots sur vos mondes.</li>
+<li><strong>Pilleur</strong> : il peut piller un monde que vous venez de lui prendre.</li>
+</ul>
+<!--ordres DECLARE_ALLY DECLARE_ENEMY GRANT_LOAD_MP REVOKE_LOAD_MP GRANT_LOAD_POPULATION REVOKE_LOAD_POPULATION GRANT_UNLOAD_POPULATION REVOKE_UNLOAD_POPULATION DECLARE_PLUNDERER REVOKE_PLUNDERER-->
+
+<h3 id="paix">VI.9. Flottes en paix, flottes en guerre</h3>
+<p>Vos flottes sont en guerre au départ. Une flotte en paix ne prend pas de monde, n’embusque pas, ne convertit pas, ne pirate pas et ne bloque pas les industries. Elle peut tirer sur ordre. C’est utile près d’un ami : un Missionnaire en paix ne convertit pas ses mondes.</p>
+<!--ordres SET_PEACE SET_WAR-->
+
+<h3 id="cadeaux">VI.10. Les cadeaux</h3>
+<p>Un monde ou une flotte s’offre à un joueur déjà rencontré, avec tout ce qui s’y trouve, trésors compris. Le cadeau se fait à la toute fin du tour. Offrir une flotte est exclusif, et elle arrive en paix. Offrir un monde ne l’est pas : ses protections peuvent tirer. Un cadeau ne se transmet pas deux fois dans un tour.</p>
+<!--ordres GIFT_FLEET GIFT_WORLD-->
+
+<h3 id="prises">VI.11. Prendre un monde ou une flotte</h3>
+<p>Les vaisseaux en guerre prennent un monde en fin de tour, à trois conditions : il a des habitants, il n’a <strong>ni VI ni VP</strong>, et <strong>un seul joueur</strong> y est en guerre. Les VT comptent comme les VC.</p>
+<ul>
+<li>Si plusieurs joueurs y sont en guerre, propriétaire et neutre compris, le monde devient neutre. Deux agresseurs alliés entre eux restent deux joueurs.</li>
+<li>Si tous ceux qui y sont en guerre ont déclaré le propriétaire allié, il garde son monde.</li>
+<li>Un monde robotisé ne se prend qu’en détruisant ses robots. Un monde entièrement converti ne se prend pas : il faut d’abord en déconvertir une partie, ou le robotiser.</li>
+<li>Un monde vide ne se prend qu’en y amenant des habitants ou des robots.</li>
+</ul>
+<p>Les autres moyens : <a href="#emigration">l’émigration</a> et le déchargement sur un monde neutre, <a href="#robots">les robots</a>, et <a href="#conversion">la conversion</a>. Tous prennent le monde avec ses protections.</p>
+<p>Une <strong>flotte vide</strong> va au seul joueur qui est en guerre sur son monde, ou qui y a des protections. Sinon, elle devient neutre, même si elle était à vous. Pour les flottes garnies, voir <a href="#piratage">le piratage</a>.</p>
