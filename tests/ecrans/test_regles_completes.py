@@ -36,6 +36,9 @@ class LongPageTests(unittest.TestCase):
     def test_aucune_adresse_de_courriel(self):
         self.assertIsNone(re.search(r"[\w.]+@[\w.]+", RULES + HISTORY))
 
+    def test_aucun_lien_vers_le_programme_d_origine(self):
+        self.assertNotIn("gitlab", RULES + HISTORY)
+
     def test_les_auteurs_et_les_sources_sont_cites(self):
         for name in ("Olivier Gangloff", "Damien Leveugle", "S. Charlier", "Christian Aveneau"):
             self.assertIn(name, RULES)

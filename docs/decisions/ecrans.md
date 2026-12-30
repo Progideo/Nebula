@@ -413,6 +413,6 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Origine** : le propriétaire garde l’aide comme règles simplifiées et demande une version complète qui reprend l’ancien règlement : auteurs cités, erreurs corrigées, deux façons de saisir les ordres, compléments pour CRUEL. Il demande aussi une page d’histoire qui cite les contributeurs.
 - **Décision** : `/regles` et `/histoire`, ouvertes depuis l’aide, avant la connexion, dans le hall et en partie. Un seul texte pour tous : il ne lit rien de la partie.
 - **Texte réécrit** : le plan du règlement de 2002 est gardé, pas ses phrases, car aucun accord de ses auteurs n’est connu. Les règles décrites sont celles du moteur ; l’annexe C liste les écarts.
-- **Personnes** : seuls figurent des noms déjà publiés par les sources citées, sans courriel. La page invite à demander un retrait.
+- **Personnes** : seuls figurent des noms déjà publiés par les sources citées, sans courriel. La page invite à demander un retrait. À la demande du propriétaire, aucun lien ne mène au programme d’origine.
 - **Conséquence** : barèmes et tableaux d’ordres viennent du moteur ; les phrases se relisent à chaque changement de règle.
 - **Tests** : `tests/ecrans/test_regles_completes.py`, `tests/site/test_lobby.py`, `tests/ecrans/test_board_web.py`.
