@@ -33,6 +33,7 @@ from .page_shell import page
 from .player_map import world_status
 from .report_html import foreign_fleet_text, own_fleet_text, world_facts
 from .rival_html import first_meetings, grant_fields, rival_body
+from .rulebook import reading_links
 from .sheets import received_list
 from .suggestions import owned_worlds
 from .team import share_form
@@ -128,7 +129,12 @@ def account_page(desk) -> str:
 def help_page(desk) -> str:
     return _screen(desk, "aide", "Comment jouer",
                    help_body(desk.role, cruel=desk.cruel, diplomacy=desk.diplomacy), above=_tools(desk, "aide"),
-                   lead="Aide pour votre partie" + (f" / {escape(desk.role.capitalize())}" if desk.role else ""))
+                   lead="Les règles simplifiées, pour votre partie"
+                   + (f" / {escape(desk.role.capitalize())}" if desk.role else ""), actions=reading_links())
+
+
+def reading_page(desk, reading) -> str:
+    return _screen(desk, "aide", reading.title, reading.body, **reading.head)
 
 
 def forecast_page(desk, found) -> str:

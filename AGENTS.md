@@ -32,7 +32,7 @@ Commencer par [README.md](README.md), puis [l'architecture](docs/architecture.md
 
 ## Règles du jeu
 
-- Les règles en vigueur sont dans [docs/regles/](docs/regles/README.md). Une règle qui change met à jour sa page et l'aide du joueur (`ecrans/help.py`, `ecrans/order_help.py`) dans le même lot.
+- Les règles en vigueur sont dans [docs/regles/](docs/regles/README.md). Une règle qui change met à jour sa page, l'aide du joueur (`ecrans/help.py`, `ecrans/order_help.py`) et les règles complètes (`ecrans/textes/`) dans le même lot.
 - Une question que ces pages et le code laissent ouverte se tranche dans cet ordre : la décision la plus récente, le programme d'origine (NBL-D436), le règlement de 2002.
 - Relier chaque règle à sa source, à son interprétation et à un test. Distinguer règle attestée, variante et choix du projet.
 - Le moteur ne connaît ni les écrans, ni le stockage, ni l'horloge. Même entrée et même graine : même résultat.

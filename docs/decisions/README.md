@@ -537,3 +537,4 @@ Prendre le numéro qui suit le plus grand, écrire dans la page du thème, puis 
 | [NBL-D515](site.md#nbl-d515--une-ia-tient-les-places-vides-acceptée-le-28-décembre-2026) | Une IA tient les places vides |
 | [NBL-D516](site.md#nbl-d516--tutoriel-jouable-hors-du-hall-acceptée-le-29-décembre-2026) | Tutoriel jouable hors du hall |
 | [NBL-D517](ecrans.md#nbl-d517--bas-de-la-fiche-sur-un-petit-écran-acceptée-le-29-décembre-2026) | Bas de la fiche sur un petit écran |
+| [NBL-D518](ecrans.md#nbl-d518--règles-complètes-et-histoire-du-jeu-acceptée-le-30-décembre-2026) | Règles complètes et histoire du jeu |

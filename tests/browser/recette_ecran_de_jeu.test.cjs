@@ -253,7 +253,8 @@ test("jouer un tour depuis la carte, avec puis sans script", async t => {
   await plain.getByRole("button", { name: "Modifier le déplacement" }).click();
   await plain.getByText("Ordre modifié.").waitFor();
   assert.match(await plain.locator("#entete .envoyer").innerText(), /Modifiés depuis l’envoi/);
-  for (const screen of ["carte", "bilan", "envoi", "simulation", "joueurs", "equipe", "messages", "simulateur", "fichiers"]) {
+  for (const screen of ["carte", "bilan", "envoi", "simulation", "joueurs", "equipe", "messages", "simulateur", "fichiers",
+    "aide", "regles", "histoire"]) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(new URL(`/${screen}`, page.url()).href);
     // Lettres élargies : l'écran doit tenir dans un téléphone, quelle que soit la police installée.

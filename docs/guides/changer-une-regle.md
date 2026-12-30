@@ -18,6 +18,7 @@
 | Formulaire d’un ordre | `partie/order_choices.py`, `ecrans/world_panel.py`, `ecrans/draft_html.py` ; son libellé : `ecrans/order_labels.py` ; son aide : `ecrans/order_help.py` |
 | Message d’un refus ou d’une condition | `ecrans/diagnostic_texts.py` |
 | Couleurs, tailles, disposition des pages | `ecrans/charte/`, un fichier par sujet |
+| Règles complètes et histoire du jeu | `ecrans/textes/`, un fichier par chapitre ; leurs tableaux : `ecrans/rulebook.py` |
 | Relire et envoyer ses ordres | `ecrans/board_pages.py` (`send_page`) ; le bouton de l’en-tête : `ecrans/board_header.py`. Le style `.principal` est commun à tous les boutons principaux |
 | Création des parties | `creation/launch.py`, puis `archive_galaxy.py` (univers), `map_balance.py` (égalité des liaisons), `start_setup.py` et `start_cruel.py` (départs), `start_balance.py`, `treasure_setup.py` |
 
@@ -54,6 +55,6 @@ Exemple : le coût d’un pillage est calculé dans `regles/world_phase.py`, app
 ## Terminer
 
 1. Mettre à jour la page de [docs/regles/](../regles/README.md) qui décrit la règle, et l’aide du joueur : la page « Aide » (`ecrans/help.py`) et le texte
-   sous chaque ordre (`ecrans/order_help.py`). `tests/regles/test_pages_de_regles.py` ne compare au moteur que certains tableaux : relire les phrases.
+   sous chaque ordre (`ecrans/order_help.py`). Mettre aussi à jour les règles complètes (`ecrans/textes/`). `tests/regles/test_pages_de_regles.py` ne compare au moteur que certains tableaux : relire les phrases.
 2. Consigner le choix dans la page de décisions du thème s’il interprète une règle.
 3. Retirer l’ancien comportement : code, essais, textes.

@@ -93,6 +93,11 @@ _IF_TAKEN = '<p class="condition">Ces ordres ne valent que si le monde devient l
 _DIRECT_FIRES = (Action.FIRE, Action.FIRE_VI, Action.FIRE_VP)
 
 
+def tile_of(action: Action) -> str:
+    """Le nom de la case de la fiche où cet ordre du monde se donne."""
+    return next((name for _, name, _, actions, _ in _PIECES if action in actions), "Autres ordres du monde")
+
+
 def _switch(key: str, opened: bool) -> str:
     return f'<input type="radio" name="piece" class="bascule" id="p-{escape(key)}"{" checked" if opened else ""}>'
 

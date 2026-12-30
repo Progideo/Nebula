@@ -1,0 +1,94 @@
+<h2 id="classes">V. Les sept classes</h2>
+<p>Sauf le Robotron, et le Missionnaire pendant son <a href="#jihad">Jihad</a>, toute classe perd 1 point par habitant qu’elle détruit, et 100 points par bombe larguée. Un habitant tué à bord d’une flotte ne coûte et ne rapporte rien. Les points des <a href="#tresors">trésors</a> s’ajoutent à ceux de la classe.</p>
+
+<h3 id="antiquaire">V.1. L’Antiquaire</h3>
+<p>Ce collectionneur recherche les trésors d’une civilisation disparue. Il améliore sa défense à moitié prix, et les trésors maudits ne lui coûtent rien.</p>
+<ul>
+<li><strong>Don particulier</strong> : il confie des trésors à toute flotte en orbite, et ses flottes en reçoivent des autres joueurs.</li>
+<li><strong>Trésors</strong> : 15 points par tour pour n’importe lequel, 30 pour un trésor recherché, 90 pour la statue ancienne.</li>
+<li><strong>Musée</strong> : 12 trésors ou plus sur un même monde à lui rapportent 100 points par tour, et 1 000 à la fin.</li>
+<li><strong>Famille</strong> : au moins 5 trésors de même nom, ou de même adjectif, sur un même monde à lui. À bord d’une flotte, rien ne compte. Un trésor peut servir à une famille par son nom et à une autre par son adjectif.</li>
+</ul>
+<!--tableau familles-->
+<p>Une famille de même nom a 13 trésors au plus : la taille 14 n’existe que pour un adjectif.</p>
+
+<h3 id="empereur">V.2. L’Empereur</h3>
+<p>Il mesure sa puissance à la taille de son empire. Ses industries et sa recherche en attaque coûtent moins cher.</p>
+<ul>
+<li>Par tour : 1 point pour 10 habitants (les robots ne comptent pas), 1 par industrie, 1 de plus si elle est active, et 1 par point de capacité minière.</li>
+</ul>
+<p class="exemple">Un monde de 50 habitants, 30 industries toutes actives et 2 de capacité minière rapporte 5 + 30 + 30 + 2, soit 67 points.</p>
+
+<h3 id="explorateur">V.3. L’Explorateur</h3>
+<p>Ce curieux voyage loin et voit clair : le déplacement, le radar et ALI lui coûtent moins cher, l’attaque et la défense davantage. Il reconnaît les trous noirs voisins des mondes qu’il voit.</p>
+<ul>
+<li><strong>Localiser</strong> : 20 points pour chaque monde que son compte rendu décrit la première fois, ou pour un trou noir sondé ou traversé.</li>
+<li><strong>Observer</strong> : 40 points la première fois qu’il finit un tour sur un monde avec un vaisseau, un VI ou un VP. C’est 10 de moins par observation ou mise en valeur que ce monde a déjà reçue.</li>
+<li><strong>Mettre en valeur</strong> : 20 points par mise en valeur.</li>
+<li><strong>Mondes de départ</strong> : chacun gagne une réserve de 100 points par tour. Les Explorateurs présents, sauf celui qui en est parti, se la partagent, 300 au plus chacun par tour. Ce qu’ils prennent quitte la réserve.</li>
+</ul>
+<p class="exemple">Au tour 6, personne n’a encore visité un monde de départ : sa réserve est de 600. Un Explorateur qui y reste gagne 300, puis 300 au tour suivant, puis 200, puis 100 par tour.</p>
+<h4 id="meva">La mise en valeur, ou MEVA</h4>
+<p>Il sacrifie des VC au-dessus d’un monde. Chaque VC donne, au choix, <strong>5 places et 2,5 % de croissance</strong> de plus pour toujours, ou <strong>trois tours d’avance</strong> vers le prochain point de capacité minière. C’est le seul ordre qui réveille une mine de capacité nulle.</p>
+<p>Un monde accepte huit améliorations. La première observation du monde par chaque Explorateur en retire une. Un ordre trop grand ne prend que les VC utiles. Mais si plusieurs flottes dépassent ensemble les places qui restent, tous leurs VC sont perdus : les places se tirent au sort entre eux et les points se partagent selon les VC de chacun.</p>
+<!--ordres MEVA-->
+<p>Dans le texte, terminez par <code>P</code> pour la population ou par <code>CM</code> pour la mine : <code class="ordre">F_50 E 4 VC CM</code>.</p>
+
+<h3 id="marchand">V.4. Le Marchand</h3>
+<p>Il rend service à tous, et la cargaison lui coûte moitié prix. Il paie plus cher l’attaque et la défense.</p>
+<ul>
+<li>7 points par MP livrée sur un monde industrialisé qui n’est pas à lui, même neutre. Sur un monde, tous les Marchands réunis sont payés pour deux MP par industrie au plus. Une MP rechargée le même tour ne compte pas.</li>
+<li>1 point par PC déchargé, 15 s’il déconvertit un habitant.</li>
+</ul>
+<p class="exemple">10 MP livrées sur un monde de 4 industries : 8 sont payées, soit 56 points. Deux Marchands livrent 60 et 30 MP sur un monde de 30 industries : 60 sont payées, soit 280 points pour l’un et 140 pour l’autre.</p>
+<p><strong>Don particulier</strong> : lui seul change des VC, des VI ou des VP en VT. L’inverse est impossible.</p>
+<!--ordres CONVERT_VC_TO_VT CONVERT_VC_TO_VT_ON_FLEET CONVERT_VI_TO_VT_ON_FLEET CONVERT_VP_TO_VT_ON_FLEET-->
+
+<h3 id="missionnaire">V.5. Le Missionnaire</h3>
+<p>Il étend sa Foi. C’est un pacifique : il perd 1 point par vaisseau ou habitant qu’il détruit. Une industrie détruite ne lui coûte rien.</p>
+<ul>
+<li>Par tour : 5 points par monde, 20 de plus s’il est entièrement converti, et 1 pour 10 convertis, même à bord de ses flottes.</li>
+<li>2 points par <strong>martyr</strong> : un de ses convertis tué par un autre joueur, sauf si ce joueur est la cible de son Jihad.</li>
+</ul>
+<h4 id="conversion">La conversion</h4>
+<p>Elle est automatique. À chaque tour, chacun de ses convertis, chaque VC de ses flottes en guerre et chaque VP d’un monde à lui convertit un quart d’habitant. Le reste de la division est une chance d’en convertir un de plus. Elle frappe aussi les mondes de ceux qu’il a déclarés alliés. Ni les VT, ni les VI, ni une flotte en paix ne convertissent. Les robots ne se convertissent pas.</p>
+<p>Quand tous les habitants d’un monde sont convertis, le monde passe à leur Missionnaire, avec ses protections, quels que soient les vaisseaux présents.</p>
+<p class="exemple">15 unités convertissent 3 habitants, et un quatrième avec 75 % de chances.</p>
+<h4>Deux Foi sur un monde</h4>
+<p>Une seule survit. Chaque Missionnaire compte ce que seraient ses convertis s’il était seul. Est écarté celui qui n’a pas plus du tiers du premier, ou pas plus de la moitié de la moyenne. Entre ceux qui restent, on tire au sort. Avec <var>c</var> ses convertis, <var>m</var> la moyenne et <var>S</var> la somme, les chances de chacun sont (2 × <var>c</var> − <var>m</var>) ÷ <var>S</var>. Les convertis des perdants redeviennent des non-convertis.</p>
+<p class="exemple">60 contre 40 : 70 % et 30 %. À 10, 5 et 3, le troisième est écarté et les deux autres ont environ 83 % et 17 %.</p>
+<h4 id="jihad">Le Jihad</h4>
+<p>Il se déclare à un joueur déjà rencontré, un seul à la fois. On peut en changer cinq tours après.</p>
+<!--ordres DECLARE_JIHAD-->
+<ul>
+<li>Contre sa cible, le Missionnaire tire avec 4 niveaux d’ATT de plus.</li>
+<li>Il gagne 2 points par vaisseau ou habitant détruit chez elle, au lieu d’en perdre 1. Une industrie détruite ne rapporte rien.</li>
+<li>Il en va de même des VI, des VP et des habitants d’un monde <strong>corrompu</strong>, à qui qu’il soit, mais sans les 4 niveaux d’ATT. Un monde est corrompu si la cible le possède, si elle fut la première à le posséder, ou si elle l’a possédé cinq tours en tout. Le compte rendu du Missionnaire le signale.</li>
+<li>Une bombe sur un tel monde ne lui coûte pas les 100 points, et les 2 points par habitant, VI ou VP détruit s’appliquent.</li>
+</ul>
+
+<h3 id="pirate">V.6. Le Pirate</h3>
+<p>Il vit des mondes qu’il pille et des flottes qu’il prend. Le déplacement lui coûte un peu moins cher, la défense un peu plus.</p>
+<ul>
+<li>5 points par tour et par flotte.</li>
+<li>De 80 à 20 points par <a href="#pillage">pillage</a>, là où les autres classes en perdent.</li>
+</ul>
+<h4 id="piratage">Le piratage</h4>
+<p>Il est automatique, à la fin du tour. Sur un monde, le Pirate compte ses VC en guerre. En face, il compte tous les vaisseaux en guerre des autres, VC et VT, ceux de ses alliés compris, et les VI et VP du monde s’il n’est pas à lui. S’il a au moins <strong>trois fois plus</strong>, il prend toutes les autres flottes en orbite, avec leur cargaison, sauf celles des joueurs qu’il a déclarés alliés. Il prend même les flottes neutres, vides ou en paix.</p>
+<p>Une flotte en paix ne compte pas dans la défense : un seul VC en guerre suffit à prendre une flotte de 15 VC en paix, restée seule. Pour ne pas pirater, le Pirate met ses flottes en paix.</p>
+
+<h3 id="robotron">V.7. Le Robotron</h3>
+<p>Cette intelligence artificielle a survécu à son créateur. Elle en a conclu que la vie est inutile. Il est le seul à gagner des points en détruisant sans condition :</p>
+<ul>
+<li>2 points par habitant, vaisseau ou industrie détruit, et par robot abattu par le tir d’une flotte ;</li>
+<li>200 points par bombe larguée ;</li>
+<li>20 points par tour et par monde robotisé.</li>
+</ul>
+<h4 id="robots">Les robots</h4>
+<p>Un robot tue quatre habitants, et quatre habitants détruisent un robot ; s’il en reste moins de quatre, ils en détruisent un aussi. S’il reste des robots, le monde est à eux, malgré ses protections et les flottes présentes. Entre robots de joueurs différents, le plus nombreux garde sa force moins la somme de toutes les autres. S’il ne reste rien, le monde devient neutre et vide.</p>
+<p>Points : quand des robots émigrés ou déchargés l’emportent, la part des victimes qui revient aux robots tombés ne compte pas. Les robots lancés d’une flotte comptent toutes leurs victimes.</p>
+<p class="exemple">60 robots lancés sur un monde de 100 habitants en perdent 25 : le Robotron prend le monde avec 35 robots. 60 robots contre les 40 d’un autre Robotron : il en reste 20.</p>
+<p>Trois moyens d’en amener : les <a href="#emigration">émigrer</a>, les <a href="#cargaisons">décharger</a>, ou les lancer d’une flotte, qui change alors chaque VC en deux robots. Dans cette attaque, <code>x</code> est le nombre de robots, donc un nombre pair. Les VC qui tombent sous le feu pendant l’attaque sont d’abord ceux qui devaient se transformer.</p>
+<!--ordres ROBOT_ATTACK-->
+<p>Tout monde du Robotron fabrique aussi des robots, à 1 UP pièce. Sur un monde encore humain, ils attaquent aussitôt ses habitants. Un monde robotisé peut les transformer : 2 robots font un VC, un VI ou un VP, et 12 robots font une industrie. Un robot fabriqué ce tour ne se transforme en vaisseau et n’émigre qu’au tour suivant. Dans le texte, <code>x</code> est toujours le nombre de robots.</p>
+<!--ordres BUILD_ROBOTS ROBOTS_TO_VC ROBOTS_TO_VI ROBOTS_TO_VP ROBOTS_TO_INDUSTRY-->

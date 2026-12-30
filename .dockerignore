@@ -11,6 +11,7 @@
 !src/nebula/ecrans/*.py
 !src/nebula/ecrans/charte/*.css
 !src/nebula/ecrans/charte/*.js
+!src/nebula/ecrans/textes/*.html
 !src/nebula/comptes/*.py
 !src/nebula/tutoriel/*.py
 !src/nebula/tutoriel/scenarios/*.py

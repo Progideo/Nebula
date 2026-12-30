@@ -5,6 +5,7 @@ dépôt. Une commande refusée ramène à l'écran avec un message : elle ne cou
 """
 
 import logging
+from functools import partial
 from typing import Optional
 from urllib.parse import parse_qs, urlencode
 
@@ -26,12 +27,13 @@ from .legacy_web import POSTS as LEGACY_POSTS, legacy_post
 from .map_page import map_page
 from .order_actions import change_draft, send_orders
 from .replay_web import replay_screen
+from .rulebook import READINGS
 from .team import team_page
 from .uploads import multipart
 
 
-_SCREENS = frozenset(("/bilan", "/carte", "/envoi", "/joueurs", "/messages", "/aide", "/simulation", "/equipe",
-                      "/simulateur", "/fichiers", "/fichiers/voir", "/classement", "/revoir"))
+_SCREENS = frozenset(("/bilan", "/carte", "/envoi", "/joueurs", "/messages", "/aide", *READINGS, "/simulation",
+                      "/equipe", "/simulateur", "/fichiers", "/fichiers/voir", "/classement", "/revoir"))
 _POSTS = frozenset(("/carte", "/carte/note", "/carte/ecarter", "/carte/placer", "/carte/envoyer", "/carte/mode",
                     "/envoi", "/joueurs/note", "/joueurs/declarer", "/messages", "/messages/anonyme", "/messages/fiche",
                     "/messages/arbitre", "/equipe/partager", "/fichiers", "/fichiers/retirer")) | LEGACY_POSTS
@@ -57,6 +59,7 @@ class Board:
             "/aide": self._help, "/simulateur": self._simulator, "/fichiers": self._files,
             "/fichiers/voir": self._imported, "/equipe": self._team, "/joueurs": self._players, "/envoi": self._sending,
             "/simulation": self._simulation,
+            **{path: partial(self._reading, reading) for path, reading in READINGS.items()},
         }
 
         # Ces adresses lisent elles-mêmes ce que le navigateur envoie : un fichier, une conversation, un long texte.
@@ -122,6 +125,10 @@ class Board:
     def _help(self, desk: Desk, code: Optional[str], values: dict[str, str]) -> Answer:
         self._alone(values)
         return ok(pages.help_page(desk))
+
+    def _reading(self, reading, desk: Desk, code: Optional[str], values: dict[str, str]) -> Answer:
+        self._alone(values)
+        return ok(pages.reading_page(desk, reading))
 
     def _players(self, desk: Desk, code: Optional[str], values: dict[str, str]) -> Answer:
         if "joueur" not in values or values.keys() - {"joueur", "voir"}:

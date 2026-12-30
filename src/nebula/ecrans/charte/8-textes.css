@@ -1,0 +1,44 @@
+/* Les longues pages à lire : règles complètes et histoire du jeu. */
+.long-texte { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.long-texte .sommaire { max-height: calc(100vh - 2rem); overflow-y: auto; }
+.long-texte .sommaire a { min-height: 0; margin: 0; padding: .35rem .7rem; font-size: .95rem; }
+.long-texte .sommaire .niveau-2 a { font-weight: 650; color: #edf5fb; }
+.long-texte .sommaire .niveau-2 + .niveau-2, .long-texte .sommaire .niveau-3 + .niveau-2 { margin-top: .5rem; }
+.long-texte .sommaire .niveau-3 a { padding-left: 1.4rem; }
+.long-texte .aide { border: 1px solid var(--border); background: var(--panel); border-radius: .75rem; padding: 1.75rem 1.9rem; margin: 0; line-height: 1.6; }
+.long-texte .aide :is(h2, h3, h4) { scroll-margin-top: 1rem; }
+.long-texte .aide h2 { margin: 3rem 0 1rem; padding-top: 1.6rem; border-top: 1px solid var(--border); font-size: 1.6rem; font-weight: 700; }
+.long-texte .aide h2:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.long-texte .aide h3 { margin: 2.2rem 0 .7rem; font-size: 1.25rem; font-weight: 700; }
+.long-texte .aide h4 { margin: 1.4rem 0 .5rem; font-size: 1.05rem; }
+.long-texte li { margin: .4rem 0; }
+.long-texte .exemple { color: #c5d3e1; }
+.long-texte :is(p, div).exemple { margin: 1rem 0; padding: .7rem 1rem; max-width: 72ch; border-left: 3px solid var(--accent); background: var(--tile); border-radius: 0 .5rem .5rem 0; }
+.long-texte div.exemple > :first-child { margin-top: 0; }
+.long-texte div.exemple > :last-child { margin-bottom: 0; }
+.long-texte code { white-space: nowrap; }
+.long-texte pre.ordres { overflow-x: auto; padding: .9rem 1.1rem; border-radius: .5rem; background: var(--tile); }
+.long-texte .tableau :is(th, td) { padding: .5rem .8rem; border-bottom: 1px solid var(--border); }
+.long-texte .saisies { font-size: .95rem; }
+.long-texte .saisies code { color: var(--accent); }
+.long-texte .frise { list-style: none; margin: 1rem 0; padding: 0 0 0 1.4rem; border-left: 2px solid var(--border); }
+.long-texte .frise li { max-width: 76ch; margin: 0 0 1.4rem; }
+.long-texte .frise li > strong { color: var(--accent); }
+@media (max-width: 60rem) {
+  .long-texte { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .long-texte .sommaire { max-height: none; }
+  .long-texte .sommaire ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
+  .long-texte .sommaire a { white-space: normal; padding: .6rem .7rem; }
+  .long-texte .sommaire .niveau-2 { margin: 0 !important; }
+  .long-texte .sommaire .niveau-3 { display: none; }
+  .long-texte .aide { padding: 1.1rem 1rem; }
+}
+/* Sur un téléphone, chaque ordre devient un petit bloc : son nom, puis où et comment le donner. */
+@media (max-width: 39rem) {
+  .long-texte .tableau { font-size: .9rem; }
+  .long-texte .tableau :is(th, td) { padding: .45rem .35rem; }
+  .long-texte .saisies thead { display: none; }
+  .long-texte .saisies :is(table, tbody, tr, th, td) { display: block; }
+  .long-texte .saisies tr { padding: .6rem 0; border-bottom: 1px solid var(--border); }
+  .long-texte .saisies :is(th, td) { padding: .1rem 0; border: 0; }
+}

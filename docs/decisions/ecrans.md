@@ -407,3 +407,12 @@ Carte, fiches, compte rendu, historique, aide. [Toutes les décisions](README.md
 - **Décision** : sous 960 pixels de large, le bas de la fiche ne garde que « Monde suivant à traiter », sur une ligne, et l'avis qui suit une action. Quand il n'y a ni l'un ni l'autre, il disparaît. Un écran plus large ne change pas.
 - **Envoi** : le bouton « Mes ordres », toujours visible en haut, porte le nombre d'ordres et l'état de l'envoi, et mène à la relecture. Si l'envoi ne correspond plus au brouillon, l'onglet « Ordres » le dit aussi, dans les deux modes de saisie. « Rien à faire ici » se fait en écartant les rappels du monde un à un, dans « Ordres », « À vérifier ».
 - **Tests** : `tests/browser/recette_ecran_de_jeu.test.cjs`.
+
+## NBL-D518 — Règles complètes et histoire du jeu (acceptée le 30 décembre 2026)
+
+- **Origine** : le propriétaire garde l’aide comme règles simplifiées et demande une version complète qui reprend l’ancien règlement : auteurs cités, erreurs corrigées, deux façons de saisir les ordres, compléments pour CRUEL. Il demande aussi une page d’histoire qui cite les contributeurs.
+- **Décision** : `/regles` et `/histoire`, ouvertes depuis l’aide, avant la connexion, dans le hall et en partie. Un seul texte pour tous : il ne lit rien de la partie.
+- **Texte réécrit** : le plan du règlement de 2002 est gardé, pas ses phrases, car aucun accord de ses auteurs n’est connu. Les règles décrites sont celles du moteur ; l’annexe C liste les écarts.
+- **Personnes** : seuls figurent des noms déjà publiés par les sources citées, sans courriel. La page invite à demander un retrait.
+- **Conséquence** : barèmes et tableaux d’ordres viennent du moteur ; les phrases se relisent à chaque changement de règle.
+- **Tests** : `tests/ecrans/test_regles_completes.py`, `tests/site/test_lobby.py`, `tests/ecrans/test_board_web.py`.

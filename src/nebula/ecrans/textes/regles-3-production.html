@@ -1,0 +1,55 @@
+<h2 id="production">III. La production</h2>
+<p>Pour travailler, une industrie demande un habitant et une MP. Elle donne alors une <strong>unité de production</strong>, ou UP, et la MP disparaît. Un monde a donc autant d’UP que le plus petit de ces trois nombres : industries, population, MP. Des robots font le même travail que des habitants.</p>
+<p>Ce compte se fait à la fin du tour précédent. Le compte rendu l’affiche : ce sont les <strong>industries actives</strong>. Une UP ne se garde pas d’un tour à l’autre, et ne sert que sur son monde, sauf pour la recherche, qui profite à tout l’empire.</p>
+<p class="exemple">30 industries, 100 habitants et 25 MP : 25 industries actives. 30 industries, 22 habitants et 35 MP : 22 industries actives.</p>
+
+<h3 id="vaisseaux">III.1. Construire des vaisseaux</h3>
+<p>Chaque vaisseau coûte 1 UP. Des VC et des VT se construisent sur toute flotte en orbite, même neutre ou celle d’un autre joueur. Une flotte garnie ainsi peut partir le même tour.</p>
+<!--ordres BUILD_VC BUILD_VT BUILD_VI BUILD_VP-->
+
+<h3 id="emigration">III.2. Émigrer</h3>
+<p>Un monde industriel envoie des habitants ou des robots sur un monde voisin, pour 1 UP chacun. C’est le moyen le moins cher de prendre un monde neutre, avec ses VI et ses VP.</p>
+<ul>
+<li>Sur un monde <strong>neutre</strong>, celui qui envoie le plus d’habitants le prend. À égalité, il reste neutre.</li>
+<li>Sur un monde <strong>qui a un propriétaire</strong>, les arrivants s’ajoutent à sa population et il reste maître chez lui.</li>
+<li>Sur un monde <strong>robotisé</strong>, les habitants qui arrivent combattent les robots. S’ils gagnent, le monde redevient humain, mais garde son propriétaire.</li>
+<li>Des convertis comptent pour leur Foi, quel que soit celui qui les envoie : un monde neutre pris par eux va à leur Missionnaire.</li>
+<li>Des robots attaquent la population qu’ils trouvent. Voir <a href="#robotron">le Robotron</a>.</li>
+<li>Vers un trou noir, les habitants sont perdus. Les robots n’y vont pas : l’ordre reste sans effet.</li>
+</ul>
+<p>Le monde est pris aussitôt. Dans le même tour, ses industries actives peuvent construire des industries, ses VI se changer en industries, ses vaisseaux tirer ou rejoindre une flotte.</p>
+<!--ordres EMIGRATE EMIGRATE_CONVERTS EMIGRATE_POPULATIONS EMIGRATE_ROBOTS-->
+
+<h3 id="recherche">III.3. La recherche</h3>
+<p>Un point de recherche coûte 1 UP. Les points s’ajoutent d’un tour à l’autre et d’un monde à l’autre, mais ne passent pas d’une technologie à l’autre. Un niveau acquis sert dès le tour même : une flotte peut partir avec le DEP qui vient d’être gagné.</p>
+<!--tableau recherche-->
+<ul>
+<li><strong>DEP</strong>, déplacement : nombre de liaisons qu’une flotte parcourt en un tour.</li>
+<li><strong>ATT</strong>, attaque : force de tir de vos VC, VI et VP. <strong>DEF</strong>, défense : part des coups reçus qui détruisent un vaisseau. Plus le coefficient est bas, mieux on résiste. Leurs coefficients sont dans <a href="#tirs">les tirs</a>.</li>
+<li><strong>CAR</strong>, cargaison : unités que porte un VT.</li>
+<li><strong>RAD</strong>, radar : niveau 1, coordonnées de vos mondes ; niveau 2, de tous les mondes vus ; niveau 3, de leurs voisins aussi.</li>
+<li><strong>ALI</strong>, connaissance des civilisations : niveau 1, les VC et les VT d’une flotte étrangère sont comptés à part ; niveau 2, vous lisez la DEF des joueurs rencontrés ; niveau 3, leur ATT. À partir du niveau 4, vos propres niveaux ne se montrent plus qu’à qui a une ALI au moins égale à la vôtre.</li>
+</ul>
+<!--ordres RESEARCH_DEP RESEARCH_ATT RESEARCH_DEF RESEARCH_CAR RESEARCH_RAD RESEARCH_ALI-->
+
+<h3 id="espions">III.4. Les espions</h3>
+<p>Votre compte rendu donne vos propres statistiques. Des espions, à 1 UP pièce, vous montrent où en sont les autres sur un sujet. Vous y lisez votre rang, la moyenne, le premier, le dernier et les joueurs que vous avez rencontrés ; un inconnu reste sans nom. Les chiffres des autres sont faussés au hasard, dans une marge qui dépend du nombre d’espions. Le classement suit ces chiffres faussés, et ne vaut que pour ce tour.</p>
+<!--tableau espions-->
+<!--ordres SPY-->
+<p>Dans le texte, <code>y</code> est le sujet, par son code ou son numéro :</p>
+<!--tableau sujets-->
+<p class="exemple"><code class="ordre">M_254 C 4 E P</code> : le monde 254 envoie quatre espions compter les populations, à 10 % près. <code class="ordre">M_254 C 4 E 2</code> dit la même chose.</p>
+
+<h3 id="industries">III.5. Construire des industries</h3>
+<p>Deux moyens : dépenser des UP sur place, ou changer des VI en industries. Le second ne demande aucune UP et sert donc à industrialiser un monde nu. On ne construit pas une moitié d’industrie, et une industrie ne voyage pas.</p>
+<!--tableau industries-->
+<!--ordres BUILD_INDUSTRY CONVERT_VI_TO_INDUSTRY-->
+
+<h3 id="plafond">III.6. Le plafond de population</h3>
+<p>Une place de plus coûte 1 UP, sur le monde même. L’Explorateur en ajoute aussi par une <a href="#explorateur">mise en valeur</a>.</p>
+<!--ordres RAISE_POPULATION_CAP-->
+<p>On peut dépasser le plafond en y amenant du monde : de 10 au plus par déchargement, sans limite par émigration. Au début de chaque tour, chaque habitant en trop a une chance sur deux de mourir. Les robots ne meurent pas ainsi.</p>
+
+<h3 id="blocage">III.7. Quand l’ennemi bloque les industries</h3>
+<p>Des VC en guerre au-dessus d’un monde y arrêtent des industries, sans tirer. La défense du monde vaut 2 par VI, 1 par VP et 1 par VC de son propriétaire, même en paix. Chaque VC en guerre au-delà bloque une industrie. Les VC du neutre bloquent aussi. Ceux d’un joueur qui a déclaré le propriétaire allié ne bloquent rien. Le compte est fait à la fin du tour précédent : une alliance déclarée ce tour ne sert que pour le suivant.</p>
+<p class="exemple">10 VC ennemis au-dessus d’un monde qui a 3 VI et 1 VP : la défense vaut 7, donc 3 industries s’arrêtent.</p>

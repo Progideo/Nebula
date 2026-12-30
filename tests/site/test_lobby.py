@@ -993,6 +993,17 @@ class WebTests(SiteCase):
             for name in ("Empereur", "Marchand", "Pirate", "Robotron", "Missionnaire", "Explorateur", "Antiquaire"):
                 self.assertIn(name, text)
 
+    def test_regles_completes_et_histoire_lisibles_par_tous(self):
+        cookie = self.login("nouveau@exemple.test")
+        for path, name in (("/regles", "Damien Leveugle"), ("/histoire", "Olivier Gangloff")):
+            for session in ("", cookie):  # Avant même de créer un compte, puis dans le hall.
+                with self.subTest(path=path, connected=bool(session)):
+                    self.assertIn(f'href="{path[1:]}"', self.call("/aide", cookie=session)["body"])
+                    page = self.call(path, cookie=session)
+                    self.assertEqual(page["status"], 200)
+                    self.assertIn(name, page["body"])
+                    self.assertIn('href="aide"', page["body"])
+
     def test_mon_compte_et_sa_suppression(self):
         cookie = self.login("nouveau@exemple.test")
         account = self.account("nouveau")
