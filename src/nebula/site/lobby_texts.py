@@ -14,9 +14,8 @@ STATES = {State.OPEN: "Inscriptions ouvertes", State.LAUNCHING: "Départ en cour
 BLOCKING = ("Une adresse bloquée ne peut plus se connecter, s’inscrire ni recevoir de courriel. Elle est retirée des "
             "parties encore "
              "ouvertes aux inscriptions. Dans une partie déjà lancée, son joueur reste, sans pouvoir donner d’ordres.")
-THING = ("Ce trésor agit au hasard, un tour sur deux chez un joueur : il change son monde ou ses technologies, "
-         "déplace ses points de "
-          "1 000 au plus, ou s’en va ailleurs.")
+# Ses effets ne sont pas dits, comme dans le règlement de 2002 : les joueurs les découvrent (NBL-D518).
+THING = "Ce trésor capricieux agit au hasard, parfois pour le bien de son possesseur, parfois non."
 CRUEL_FACTS = (f"{CRUEL_PLAYERS} joueurs, tous Empereurs, {CRUEL_TURNS} tours. "
                "Les départs sont aussi égaux que possible, et les mondes plus peuplés.")
 NO_DIPLOMACY = ("Partie sans diplomatie : ni message, ni alliance, ni cadeau, ni carte partagée entre joueurs, et aucune "

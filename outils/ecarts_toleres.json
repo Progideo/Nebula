@@ -47,7 +47,7 @@
   "src/nebula/ecrans/diplomacy_html.py": 5,
   "src/nebula/ecrans/faith_odds.py": 15,
   "src/nebula/ecrans/forecast_html.py": 21,
-  "src/nebula/ecrans/help.py": 43,
+  "src/nebula/ecrans/help.py": 42,
   "src/nebula/ecrans/history.py": 15,
   "src/nebula/ecrans/page_frame.py": 18,
   "src/nebula/ecrans/replay.py": 63,
